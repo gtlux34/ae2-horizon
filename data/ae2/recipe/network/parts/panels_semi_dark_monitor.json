@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "minecraft:glowstone_dust",
+    "b": "ae2:quartz_glass",
+    "c": "minecraft:iron_ingot",
+    "d": "minecraft:redstone"
+  },
+  "pattern": [
+    " ab",
+    "cdb",
+    " ab"
+  ],
+  "result": {
+    "count": 3,
+    "id": "ae2:semi_dark_monitor"
+  }
+}

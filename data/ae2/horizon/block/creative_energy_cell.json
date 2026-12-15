@@ -1,0 +1,10 @@
+{
+  "template": "minecraft:iron_block",
+  "properties": {
+    "hardness": 2.2,
+    "sounds": "minecraft:glass",
+    "explosion_resistance": 11.0,
+    "requires_tool": false,
+    "map_color": 0
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "#ae2:all_certus_quartz",
+    "b": "ae2:fluix_dust",
+    "c": "ae2:logic_processor"
+  },
+  "pattern": [
+    "abc"
+  ],
+  "result": {
+    "count": 2,
+    "id": "ae2:formation_core"
+  }
+}

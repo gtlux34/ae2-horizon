@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "c": "minecraft:copper_ingot",
+    "f": "ae2:fluix_block",
+    "i": "minecraft:iron_ingot",
+    "q": "ae2:charged_certus_quartz_crystal"
+  },
+  "pattern": [
+    "cfc",
+    "cqc",
+    "iii"
+  ],
+  "result": {
+    "id": "ae2:crystal_resonance_generator"
+  }
+}

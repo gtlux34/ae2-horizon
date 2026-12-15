@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "ae2:sky_stone_block",
+    "ae2:mysterious_cube",
+    "ae2:quartz_block",
+    "ae2:damaged_budding_quartz",
+    "ae2:chipped_budding_quartz",
+    "ae2:flawed_budding_quartz",
+    "ae2:flawless_budding_quartz",
+    "ae2:small_quartz_bud",
+    "ae2:medium_quartz_bud",
+    "ae2:large_quartz_bud",
+    "ae2:quartz_cluster",
+    "ae2:inscriber"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "minecraft:iron_ingot",
+    "b": "ae2:engineering_processor",
+    "c": "ae2:fluix_glass_cable"
+  },
+  "pattern": [
+    "aba",
+    "c c",
+    "aba"
+  ],
+  "result": {
+    "id": "ae2:drive"
+  }
+}

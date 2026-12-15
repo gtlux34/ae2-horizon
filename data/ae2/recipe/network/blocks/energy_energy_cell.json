@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "#ae2:all_certus_quartz",
+    "b": "ae2:fluix_dust",
+    "c": "ae2:quartz_glass"
+  },
+  "pattern": [
+    "aba",
+    "bcb",
+    "aba"
+  ],
+  "result": {
+    "id": "ae2:energy_cell"
+  }
+}

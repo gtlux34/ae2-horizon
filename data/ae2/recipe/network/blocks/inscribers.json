@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "minecraft:iron_ingot",
+    "b": "minecraft:piston",
+    "c": "minecraft:copper_ingot"
+  },
+  "pattern": [
+    "aba",
+    "c a",
+    "aba"
+  ],
+  "result": {
+    "id": "ae2:inscriber"
+  }
+}

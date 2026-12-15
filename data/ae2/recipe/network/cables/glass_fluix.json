@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "ae2:quartz_fiber",
+    "ae2:fluix_crystal",
+    "ae2:fluix_crystal"
+  ],
+  "result": {
+    "count": 4,
+    "id": "ae2:fluix_glass_cable"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "ae2:quartz_glass",
+    "b": "minecraft:redstone",
+    "c": "minecraft:iron_ingot",
+    "d": "minecraft:copper_ingot"
+  },
+  "pattern": [
+    "aba",
+    "b b",
+    "cdc"
+  ],
+  "result": {
+    "id": "ae2:item_cell_housing"
+  }
+}

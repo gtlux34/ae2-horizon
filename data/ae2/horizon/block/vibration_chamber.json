@@ -1,0 +1,30 @@
+{
+  "template": "minecraft:barrel",
+  "properties": {
+    "hardness": 2.2,
+    "sounds": "minecraft:iron_block",
+    "explosion_resistance": 11.0,
+    "requires_tool": false
+  },
+  "state_properties": {
+    "spin": {
+      "type": "enum",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    "active": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "spin": "0",
+    "active": "false"
+  },
+  "components": {
+    "!minecraft:cooking_fuel": {}
+  }
+}

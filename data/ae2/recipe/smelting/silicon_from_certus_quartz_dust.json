@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "cookingtime": 200,
+  "experience": 0.35,
+  "ingredient": "ae2:certus_quartz_dust",
+  "result": {
+    "id": "ae2:silicon"
+  }
+}

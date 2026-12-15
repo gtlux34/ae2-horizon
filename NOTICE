@@ -1,0 +1,19 @@
+This development preview is a port for Horizon of parts of Applied Energistics 2.
+It adapts Joeypc6's Rust port at commit a5c364f of https://github.com/Joeypc6/AE2-Sunrise.
+Original mod: TeamAppliedEnergistics, https://github.com/AppliedEnergistics/Applied-Energistics-2.
+Original AE2 code copyright (c) 2013–2020 AlgorithmX2 et al.
+Original contributors: https://github.com/AppliedEnergistics/Applied-Energistics-2/graphs/contributors.
+
+The Rust code is under GNU LGPL version 3 or later (see LICENSE and COPYING.GPL-3.0).
+AE2 models and textures copyright (c) 2020 Ridanisaurus Rid and (c) 2013–2020
+AlgorithmX2 et al. The Inscriber block model also credits Sea_Kerman.
+These assets are distributed under
+Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported.
+https://creativecommons.org/licenses/by-nc-sa/3.0/
+
+Visual assets are based on the official Applied Energistics 2 26.3.3-alpha NeoForge release.
+https://modrinth.com/mod/ae2/version/xByGLM4z
+Compass pointer frames, menus and block models are adapted to Horizon's renderer.
+Upstream text and translations are distributed under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/v26.3.3-alpha/README.md#license

@@ -1,0 +1,136 @@
+{
+  "textures": {
+    "sides": "ae2:block/part/monitor_sides",
+    "sidesStatus": "ae2:block/part/monitor_sides_status",
+    "back": "ae2:block/part/monitor_back",
+    "front": "ae2:block/part/monitor_front",
+    "particle": "#front",
+    "lightsBright": "ae2:block/part/terminal_bright",
+    "lightsMedium": "ae2:block/part/terminal_medium",
+    "lightsDark": "ae2:block/part/terminal_dark"
+  },
+  "render_type": "minecraft:cutout",
+  "elements": [
+    {
+      "from": [
+        2,
+        2,
+        13
+      ],
+      "to": [
+        14,
+        14,
+        15
+      ],
+      "faces": {
+        "down": {
+          "texture": "#sides"
+        },
+        "up": {
+          "texture": "#sides"
+        },
+        "south": {
+          "texture": "#back"
+        },
+        "east": {
+          "texture": "#sides"
+        },
+        "north": {
+          "texture": "#front"
+        },
+        "west": {
+          "texture": "#sides"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        4,
+        15
+      ],
+      "to": [
+        12,
+        12,
+        16
+      ],
+      "faces": {
+        "down": {
+          "texture": "#sidesStatus"
+        },
+        "up": {
+          "texture": "#sidesStatus"
+        },
+        "south": {
+          "texture": "#back"
+        },
+        "east": {
+          "texture": "#sidesStatus"
+        },
+        "west": {
+          "texture": "#sidesStatus"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        12.999
+      ],
+      "to": [
+        14,
+        14,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#lightsBright",
+          "neoforge_data": {
+            "color": "#FFE2A3E3"
+          }
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        12.998
+      ],
+      "to": [
+        14,
+        14,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#lightsMedium",
+          "neoforge_data": {
+            "color": "#FF915DCD"
+          }
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        12.997
+      ],
+      "to": [
+        14,
+        14,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#lightsDark",
+          "neoforge_data": {
+            "color": "#FF5A479E"
+          }
+        }
+      }
+    }
+  ]
+}

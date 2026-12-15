@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "minecraft:iron_ingot",
+    "b": "minecraft:furnace",
+    "c": "ae2:energy_acceptor",
+    "d": "minecraft:copper_ingot",
+    "e": "ae2:fluix_crystal"
+  },
+  "pattern": [
+    "ded",
+    "aba",
+    "aca"
+  ],
+  "result": {
+    "id": "ae2:vibration_chamber"
+  }
+}
