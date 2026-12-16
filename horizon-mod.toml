@@ -1,8 +1,8 @@
 id = "ae2_horizon"
 namespaces = ["ae2"]
 name = "Applied Energistics 2 (Horizon preview)"
-version = "0.8.0"
-description = "Powered ME storage and Inscriber with survival recipes and AE2 26.3.3-alpha graphics."
+version = "0.8.2-preview.6"
+description = "Polishes the Charger and Inscriber and adds animated, directional Crank mounts."
 authors = ["TeamAppliedEnergistics", "Joeypc6"]
 api = "0.2"
 side = "both"
@@ -11,5 +11,5 @@ license = "LGPL-3.0-or-later AND CC-BY-NC-SA-3.0"
 credits = "Unofficial Horizon port based on Applied Energistics 2 by TeamAppliedEnergistics and AlgorithmX2 et al. and the Rust port by Joeypc6. Textures and models by Ridanisaurus Rid and AlgorithmX2 et al., including the Inscriber model by Sea_Kerman. See NOTICE."
 
 [wasm]
-sha512 = "6401f4895f8c9c05bf733c6fd20545460b0da65ca901df154ddc66abbfc7b571701fbff5994a4570c349640ab18b33fd8619db295e655c171ed14cf96fbe3dc1"
+sha512 = "75d082283cd8484e23934c8c2f459bd77a28bc73b6f488e09fd7af6dd69b132f3104e6a38985968483af7fe90d6ac10752c817708243a0e106de431b91883945"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

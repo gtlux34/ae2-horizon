@@ -1,6 +1,7 @@
 //! The NeoForge Inscriber recipes and the server-owned four-slot machine.
 
-use crate::{placement, power};
+use crate::{cables, crystal_processing, machine_visuals, placement, power};
+use machine_visuals::{INSCRIBER_ITEMS, PRESS_INPUTS, PRESS_RESULT, PRESS_STARTED};
 use mod_api::*;
 use std::sync::Arc;
 
@@ -18,9 +19,6 @@ const TEXTURE: &str = "ae2:gui/inscriber";
 const STATES: &str = "ae2:gui/ae2_states";
 const SLOTS: [Option<[f32; 2]>; 4] = [
     Some([39.0, 23.0]), Some([39.0, 55.0]), Some([63.0, 39.0]), Some([113.0, 40.0]),
-];
-const SIDES: [Direction; 6] = [
-    Direction::Down, Direction::Up, Direction::North, Direction::South, Direction::West, Direction::East,
 ];
 
 pub(crate) fn register(registrar: &mut dyn Registrar) {
@@ -164,6 +162,12 @@ impl BlockPart for Placement {
         let (facing, _) = placement::drive_orientation(event.context.yaw, 0.0);
         Some(Some(level.state_with_property(event.state, "facing", placement::face_name(facing))?))
     }
+
+    fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        let hand = ItemPlace::PlayerHand { player: event.click.player, hand: event.click.hand };
+        let crank = hand.stack(host).is_some_and(|stack| stack.item().id(host) == crystal_processing::CRANK);
+        crank.then_some(InteractionResult::Pass)
+    }
 }
 
 struct Machine(Arc<[ResolvedRecipe; RECIPES.len()]>);
@@ -203,12 +207,18 @@ impl Machine {
         if next <= WORK_TICKS {
             let stored_fe = integer(&event.entity.nbt, "energy").clamp(0, CAPACITY_FE) as u32;
             let local_fe = stored_fe.min(FE_PER_TICK);
-            let needed = (FE_PER_TICK - local_fe) * power::MILLI_AE_PER_FE;
+            let after_fe = (FE_PER_TICK - local_fe) * power::MILLI_AE_PER_FE;
+            let manual = crystal_processing::nbt_amount(&event.entity.nbt, crystal_processing::MANUAL, crystal_processing::CHARGE_CAP);
+            let local_manual = manual.min(after_fe);
+            let needed = after_fe - local_manual;
             if needed > 0 && !power::pay_machine(host, event.pos, needed) {
                 return Some((recipe_id, steps));
             }
             if local_fe > 0 {
                 event.entity.nbt.insert("energy".into(), Tag::Int((stored_fe - local_fe) as i32));
+            }
+            if local_manual > 0 {
+                crystal_processing::store(&mut event.entity.nbt, crystal_processing::MANUAL, manual - local_manual);
             }
         }
         if next == PRESS_TICK {
@@ -224,6 +234,8 @@ impl Machine {
                     }
                 }
             }
+            let result = product.item().id(host);
+            event.entity.nbt.insert(PRESS_RESULT.into(), Tag::String(result.as_str().into()));
             *updated.get_mut(OUTPUT)? = Some(product);
             event.entity.items = updated;
         }
@@ -339,7 +351,7 @@ fn send_output(host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) 
     }
     let separated = integer(&event.entity.nbt, "separate_sides") != 0;
     let resource = ItemResource::of(&output);
-    for (face, offset) in SIDES.into_iter().zip(crate::cables::NEIGHBORS) {
+    for (face, offset) in Direction::ALL.into_iter().zip(cables::NEIGHBORS) {
         if separated && matches!(face, Direction::Up | Direction::Down) {
             continue;
         }
@@ -378,6 +390,41 @@ fn integer(nbt: &Compound, key: &str) -> i32 {
     }
 }
 
+fn sync_visuals(host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>, previous: i32, ticks: i32) -> bool {
+    let Some(level) = host.level(host.dimension()) else { return false };
+    let Some(now) = level.game_time(host) else { return false };
+    if now % 16 == 0 {
+        cables::repair_inscriber_links(host, level, event.pos);
+    }
+    let press_started = ticks == WORK_TICKS + 1 && previous == WORK_TICKS;
+    let press_cancelled = (WORK_TICKS + 1..PRESS_TICK).contains(&previous) && ticks <= WORK_TICKS;
+    if now % 4 != 0 && !press_started && !press_cancelled && ticks != PRESS_TICK {
+        return false;
+    }
+    let items = Tag::List((0..4).map(|index| {
+        let id = event.entity.items.get(index).and_then(Option::as_ref)
+            .map_or_else(String::new, |stack| stack.item().id(host));
+        Tag::String(id.as_str().into())
+    }).collect());
+    let changed = event.entity.nbt.get(&INSCRIBER_ITEMS.into()) != Some(&items);
+    if changed {
+        event.entity.nbt.insert(INSCRIBER_ITEMS.into(), items);
+    }
+    if press_started {
+        let inputs = event.entity.nbt.get(&INSCRIBER_ITEMS.into()).cloned().unwrap_or(Tag::List(Vec::new()));
+        event.entity.nbt.insert(PRESS_INPUTS.into(), inputs);
+        event.entity.nbt.insert(PRESS_RESULT.into(), Tag::String("".into()));
+        event.entity.nbt.insert(PRESS_STARTED.into(), Tag::Long(now.saturating_sub(1)));
+    }
+    if press_cancelled {
+        event.entity.nbt.insert(PRESS_STARTED.into(), Tag::Long(-1));
+    }
+    if changed || press_started || press_cancelled || ticks == PRESS_TICK {
+        host.block_entity_sync(event.pos);
+    }
+    changed || press_started || press_cancelled || ticks == PRESS_TICK
+}
+
 #[mod_api::horizon_part]
 impl BlockEntityPart for Machine {
     fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
@@ -385,12 +432,14 @@ impl BlockEntityPart for Machine {
     }
 
     fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
+        let previous = integer(&event.entity.nbt, "process_ticks");
         let (recipe, ticks) = self.process(host, event).unwrap_or((0, 0));
         let exported = send_output(host, event);
+        let visual_changed = sync_visuals(host, event, previous, ticks);
         let shown = if ticks >= PRESS_TICK { 0 } else { ticks.min(WORK_TICKS) };
         let data = data_slots(&event.entity, shown);
-        if !exported && recipe == integer(&event.entity.nbt, "process_recipe")
-            && ticks == integer(&event.entity.nbt, "process_ticks")
+        if !visual_changed && !exported && recipe == integer(&event.entity.nbt, "process_recipe")
+            && ticks == previous
             && event.entity.data == data {
             *event.reply = BlockEntityTickReply::Unchanged;
             return;
@@ -405,6 +454,18 @@ impl BlockEntityPart for Machine {
         Some(self.valid_input(None, event.slot as usize, event.stack, |index| {
             event.entity.items.get(index).and_then(Option::as_ref).map(ItemStack::item)
         }))
+    }
+
+    fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+        Some([INSCRIBER_ITEMS, PRESS_STARTED, PRESS_INPUTS, PRESS_RESULT].into_iter().filter_map(|key| {
+            let key = key.into();
+            let value = event.entity.nbt.get(&key)?.clone();
+            Some((key, value))
+        }).collect())
+    }
+
+    fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+        machine_visuals::inscriber(host, event);
     }
 
     fn menu_button(&self, _: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {

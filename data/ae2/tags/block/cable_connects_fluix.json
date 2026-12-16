@@ -4,12 +4,15 @@
     "ae2:fluix_glass_cable",
     "ae2:drive",
     "ae2:terminal",
+    "ae2:inscriber",
     "ae2:vibration_chamber",
     "ae2:crystal_resonance_generator",
     "ae2:energy_cell",
     "ae2:dense_energy_cell",
     "ae2:creative_energy_cell",
     "ae2:energy_acceptor",
-    "ae2:cable_energy_acceptor"
+    "ae2:cable_energy_acceptor",
+    "ae2:charger",
+    "ae2:growth_accelerator"
   ]
 }

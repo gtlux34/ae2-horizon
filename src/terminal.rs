@@ -218,8 +218,8 @@ impl Session {
         self.view.row = self.view.row.min(self.view.last_row);
         self.view.status = match (self.powered, storage.as_ref().is_some_and(Storage::has_cells), entries.is_empty()) {
             (false, _, _) => Status::NoPower,
-            (_, false, _) => Status::NoCells,
             (_, _, true) if !self.query.search.trim().is_empty() => Status::NoResults,
+            (_, false, _) => Status::NoCells,
             _ => Status::Ready,
         };
         self.displayed = vec![None; SLOTS];

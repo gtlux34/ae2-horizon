@@ -3,7 +3,7 @@
   "block.ae2.terminal": "Terminal ME",
   "gui.ae2.horizon.controls": "Armazenamento ME",
   "gui.ae2.horizon.instructions": "Shift + clique para transferir itens",
-  "gui.ae2.horizon.no_cells": "Coloque uma célula em um gabinete conectado",
+  "gui.ae2.horizon.no_cells": "Insira uma célula no Gabinete ME",
   "gui.ae2.horizon.page": "Página %s de %s",
   "gui.ae2.horizon.previous": "Página anterior",
   "gui.ae2.horizon.next": "Próxima página",
@@ -77,5 +77,8 @@
   "gui.ae2.horizon.inscriber_sides": "Separar entradas e saída por face",
   "gui.ae2.horizon.inscriber_export": "Exportar o resultado automaticamente",
   "gui.ae2.horizon.inscriber_capacity": "Limite de itens por entrada",
-  "item.ae2.ender_dust": "Pó do Fim"
+  "item.ae2.ender_dust": "Pó do Fim",
+  "block.ae2.charger": "Carregador",
+  "block.ae2.growth_accelerator": "Acelerador de Crescimento",
+  "block.ae2.crank": "Manivela de Madeira"
 }

@@ -1,6 +1,6 @@
 //! Persistent item cells. The payload lives on the cell item, including when it leaves the drive.
 
-use crate::core::{Actionable, AeKey, BasicCellInventory, CellContents, CellType, CellUpgrades, FuzzyMode, StorageTier};
+use crate::core::{Actionable, AeKey, BasicCellInventory, CellContents, CellState, CellType, CellUpgrades, FuzzyMode, StorageTier};
 use crate::grid::NetworkStorage;
 use crate::DRIVE_SLOTS;
 use mod_api::*;
@@ -116,9 +116,16 @@ fn write_entries(contents: &CellContents) -> Tag {
 
 fn read_inventory(host: &dyn Host, stack: &ItemStack) -> Option<BasicCellInventory> {
     let cell_type = cell_type(&stack.item().id(host))?;
-    let nbt = Tag::Compound(stack.to_nbt(host)?);
-    let custom = nbt.get("components").and_then(|tag| tag.get(CUSTOM_DATA));
-    let contents = match custom.and_then(|tag| tag.get(CELL_KEY)) {
+    inventory_for_type(stack, cell_type)
+}
+
+pub(crate) fn cell_status(stack: &ItemStack, tier: StorageTier) -> CellState {
+    inventory_for_type(stack, CellType::item_cell(tier)).map_or(CellState::Absent, |cell| cell.status())
+}
+
+fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCellInventory> {
+    let patch = stack.components().map(Compound::from).unwrap_or_default();
+    let contents = match patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CELL_KEY)) {
         Some(tag) => read_entries(tag)?,
         None => CellContents::default(),
     };

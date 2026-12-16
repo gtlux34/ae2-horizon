@@ -21,6 +21,9 @@
     "update": {
       "type": "boolean"
     },
+    "powered": {
+      "type": "boolean"
+    },
     "spin": {
       "type": "enum",
       "values": [
@@ -34,6 +37,7 @@
   "default_state": {
     "facing": "north",
     "update": "false",
+    "powered": "false",
     "spin": "0"
   }
 }

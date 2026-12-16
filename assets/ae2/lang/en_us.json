@@ -3,7 +3,7 @@
   "block.ae2.terminal": "ME Terminal",
   "gui.ae2.horizon.controls": "ME Storage",
   "gui.ae2.horizon.instructions": "Shift-click to transfer items",
-  "gui.ae2.horizon.no_cells": "Put a storage cell in a connected ME Drive",
+  "gui.ae2.horizon.no_cells": "Install a cell in the ME Drive",
   "gui.ae2.horizon.page": "Page %s of %s",
   "gui.ae2.horizon.previous": "Previous page",
   "gui.ae2.horizon.next": "Next page",
@@ -77,5 +77,8 @@
   "gui.ae2.horizon.inscriber_sides": "Separate inputs and output by side",
   "gui.ae2.horizon.inscriber_export": "Export output automatically",
   "gui.ae2.horizon.inscriber_capacity": "Input slot capacity",
-  "item.ae2.ender_dust": "Ender Dust"
+  "item.ae2.ender_dust": "Ender Dust",
+  "block.ae2.charger": "Charger",
+  "block.ae2.growth_accelerator": "Growth Accelerator",
+  "block.ae2.crank": "Wooden Crank"
 }

@@ -1,0 +1,56 @@
+{
+  "variants": {
+    "facing=down,turning=false": {
+      "model": "ae2:block/crank",
+      "x": 180
+    },
+    "facing=down,turning=true": {
+      "model": "ae2:block/crank_base",
+      "x": 180
+    },
+    "facing=east,turning=false": {
+      "model": "ae2:block/crank",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,turning=true": {
+      "model": "ae2:block/crank_base",
+      "x": 90,
+      "y": 90
+    },
+    "facing=north,turning=false": {
+      "model": "ae2:block/crank",
+      "x": 90
+    },
+    "facing=north,turning=true": {
+      "model": "ae2:block/crank_base",
+      "x": 90
+    },
+    "facing=south,turning=false": {
+      "model": "ae2:block/crank",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,turning=true": {
+      "model": "ae2:block/crank_base",
+      "x": 90,
+      "y": 180
+    },
+    "facing=up,turning=false": {
+      "model": "ae2:block/crank"
+    },
+    "facing=up,turning=true": {
+      "model": "ae2:block/crank_base"
+    },
+    "facing=west,turning=false": {
+      "model": "ae2:block/crank",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,turning=true": {
+      "model": "ae2:block/crank_base",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

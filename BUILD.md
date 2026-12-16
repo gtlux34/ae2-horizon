@@ -1,4 +1,4 @@
-# Building the 0.8.0 source
+# Building AE2 Horizon
 
 The release uses the Horizon SDK for `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` and Rust `1.99.1` (`58cf8f9c35b355199727627d07ae34a4e2846d67`). The packaged `Cargo.toml` points to the SDK's local API path.
 

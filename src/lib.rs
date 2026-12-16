@@ -3,7 +3,9 @@
 mod cables;
 mod compass;
 mod core;
+mod crystal_processing;
 mod inscriber;
+mod machine_visuals;
 mod meteorite;
 mod placement;
 mod power;
@@ -31,14 +33,28 @@ struct Mod {
     terminal_ui: std::sync::Arc<terminal_ui::TerminalUi>,
     compass: compass::Compass,
     power: std::sync::Arc<power::Power>,
+    water: crystal_processing::WaterReactions,
 }
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn register_item_models(&self, _: &RegistrationContext, event: &mut RegisterItemModelsEvent<'_>) {
+        event.models.push(compass::NEEDLE_MODEL.to_owned());
+    }
+
+    fn item_model_update(&self, _: &dyn ClientHost, event: &mut ItemModelUpdateEvent<'_>) {
+        compass::draw_needle(event);
+    }
+
+    fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
+        event.models.push(crystal_processing::CRANK_HANDLE.to_owned());
+    }
+
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
         meteorite::register(registrar);
         quartz::register(registrar);
         self.power.register(registrar);
+        crystal_processing::register(registrar);
         inscriber::register(registrar);
         let cells = StorageTier::ALL.map(|tier| {
             registrar.item_key(&CellType::item_cell(tier).item_id(tier))
@@ -136,7 +152,18 @@ impl Hooks for Mod {
         if let HostSide::Server(host) = host {
             self.compass.update_index(host, event.level);
             self.power.tick(host, event.level);
+            self.water.finish_tick(host, event.level);
             self.terminals.refresh(host, &self.power, event.level);
+        }
+    }
+
+    fn entity_tick_listened(&self, _: &mut dyn ServerHost, event: &mut EntityTickListenedEvent) {
+        event.listened = true;
+    }
+
+    fn entity_tick_post(&self, host: &mut dyn ServerHost, event: &mut EntityTickPostEvent<'_>) {
+        if event.kind == "minecraft:item" {
+            self.water.observe(host, event.entity);
         }
     }
 
@@ -149,6 +176,7 @@ impl Hooks for Mod {
     fn server_stopping(&self, _: &mut dyn ServerHost, _: &mut ServerStoppingEvent) {
         self.compass.reset();
         self.power.reset();
+        self.water.reset();
     }
 }
 
@@ -169,15 +197,34 @@ impl BlockPart for DrivePlacement {
         let state = level.state_with_property(event.state, "facing", placement::face_name(facing))?;
         Some(Some(level.state_with_property(state, "spin", spin)?))
     }
+
 }
 
 #[mod_api::horizon_part]
-impl BlockPart for Drive {}
+impl BlockPart for Drive {
+    fn contents_changed(&self, host: &mut dyn ServerHost, event: &mut ContentsChangedEvent) {
+        host.block_entity_sync([event.pos.x, event.pos.y, event.pos.z]);
+    }
+}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for Drive {
     fn can_place_item(&self, event: &mut CanPlaceItemEvent<'_>) -> Option<bool> {
         Some(self.cells.contains(&event.stack.item()))
+    }
+
+    fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+        let bays = (0..DRIVE_SLOTS).map(|slot| {
+            let Some(stack) = event.entity.items.get(slot).and_then(Option::as_ref) else { return 0 };
+            let Some(tier) = self.cells.iter().position(|key| *key == stack.item()) else { return 0 };
+            let color = storage::cell_status(stack, StorageTier::ALL[tier]).state_color();
+            ((tier as i32 + 1) << 24) | color as i32
+        }).collect();
+        Some([("ae2:bays".into(), Tag::IntArray(bays))].into())
+    }
+
+    fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+        machine_visuals::drive(host, event);
     }
 
     fn screen(&self, _: &dyn Host, _: &mut ScreenEvent<'_>) -> Option<Screen> {

@@ -12,6 +12,7 @@ const SCROLLER_DISABLED: &str = "ae2:gui/ae2_big_scroller_disabled";
 const ROW_HEIGHT: f32 = ROWS as f32 * 18.0;
 const INK: u32 = 0xff404040;
 const WHITE: u32 = 0xffeeeeee;
+const NO_POWER_INK: u32 = 0xffa11e26;
 const SEARCH_DELAY: u64 = 80;
 
 #[derive(Default)]
@@ -44,7 +45,7 @@ struct Pane {
 impl Pane {
     fn new(host: &dyn ClientHost, origin: [f32; 2]) -> Self {
         let mut widgets = Widgets::new();
-        let mut field = TextField::new(search_box(origin), SEARCH_LENGTH);
+        let mut field = TextField::new(search_text_box(origin), SEARCH_LENGTH);
         field.bordered = false;
         field.text_color = WHITE;
         field.message = translated(host, "gui.ae2.horizon.search", "Search");
@@ -167,7 +168,7 @@ impl TerminalUi {
         draw.sprite(TEXT_FIELD, [1.0, skin_row, fw - 2.0, 12.0], [fx + 1.0, fy, fw - 2.0, fh], None);
         draw.sprite(TEXT_FIELD, [127.0, skin_row, 1.0, 12.0], [fx + fw - 1.0, fy, 1.0, fh], None);
         if let Some(field) = pane.widgets.text_field_mut(pane.search) {
-            field.rect = [fx + 3.0, fy, fw - 6.0, fh];
+            field.rect = search_text_box([x, y]);
             field.suggestion = (field.value().is_empty() && !focused).then(|| field.message.clone());
         }
         let _ = pane.widgets.draw(draw, host, screen.mouse);
@@ -193,14 +194,23 @@ impl TerminalUi {
         }
         let notice = match view.status {
             Status::NoPower => Some(("gui.ae2.horizon.no_power", "ME network has no power")),
-            Status::NoCells => Some(("gui.ae2.horizon.no_cells", "Install a storage cell in a connected ME Drive")),
-            Status::NoResults => Some(("gui.ae2.horizon.no_results", "No matching items")),
-            Status::Ready => None,
+            Status::NoCells => Some(("gui.ae2.horizon.no_cells", "Install a cell in the ME Drive")),
+            Status::NoResults if view.sequence == pane.sequence => {
+                Some(("gui.ae2.horizon.no_results", "No matching items"))
+            }
+            _ => None,
         };
         if let Some((key, fallback)) = notice {
             let message = translated(host, key, fallback);
             let width = draw.text_width(&message);
-            draw.text(&message, [x + (195.0 - width) / 2.0, y + 66.0], INK, false);
+            let label_x = x + (176.0 - width) / 2.0;
+            let (ink, background) = if view.status == Status::NoPower {
+                (NO_POWER_INK, 0xfff2d6d6)
+            } else {
+                (INK, 0xffe1e2e7)
+            };
+            draw.fill([label_x - 5.0, y + 63.0, width + 10.0, 15.0], background);
+            draw.text(&message, [label_x, y + 67.0], ink, false);
         }
         for count in &view.counts {
             let slot = usize::from(count.slot);
@@ -247,6 +257,7 @@ impl TerminalUi {
                 pane.change(host, true);
             } else {
                 pane.widgets.mouse_pressed(host, screen.mouse, event.button, event.modifiers);
+                pane.widgets.set_focus(host, Some(pane.search));
             }
             return Flow::Cancel;
         }
@@ -363,7 +374,11 @@ fn origin(screen: &ScreenView<'_>) -> [f32; 2] {
     [screen.rect[0], screen.rect[1]]
 }
 
-fn search_box([x, y]: [f32; 2]) -> [f32; 4] { [x + 80.0, y + 4.0, 89.0, 12.0] }
+fn search_box([x, y]: [f32; 2]) -> [f32; 4] { [x + 80.0, y + 5.0, 89.0, 12.0] }
+fn search_text_box(origin: [f32; 2]) -> [f32; 4] {
+    let [x, y, width, height] = search_box(origin);
+    [x + 3.0, y + 2.0, width - 6.0, height - 2.0]
+}
 fn scroll_bar([x, y]: [f32; 2]) -> [f32; 4] { [x + 176.0, y + 18.0, 13.0, ROW_HEIGHT - 1.0] }
 fn sort_box([x, y]: [f32; 2]) -> [f32; 4] { [x - 18.0, y + 17.0, 18.0, 18.0] }
 fn direction_box([x, y]: [f32; 2]) -> [f32; 4] { [x - 18.0, y + 36.0, 18.0, 18.0] }

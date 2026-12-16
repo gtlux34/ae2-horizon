@@ -18,6 +18,7 @@ struct Blocks {
     cube: BlockKey,
     quartz: [BlockKey; 5],
     buds: [BlockKey; 4],
+    surface_plants: [BlockKey; 5],
 }
 
 pub(crate) fn register(registrar: &mut dyn Registrar) {
@@ -28,6 +29,10 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
         cube: registrar.block_key(CUBE),
         quartz: QUARTZ.map(|id| registrar.block_key(id)),
         buds: BUDS.map(|id| registrar.block_key(id)),
+        surface_plants: [
+            "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern",
+            "minecraft:large_fern", "minecraft:leaf_litter",
+        ].map(|id| registrar.block_key(id)),
     };
     registrar.register_structure_type("ae2:meteorite", Meteorites(blocks));
 }
@@ -138,17 +143,39 @@ impl Meteorite {
         let piece = self.bounding_box();
         let chunk = context.chunk_box();
         let air = context.state(self.blocks.air);
-        let max_distance_squared = self.extent().pow(2);
+        let rim = self.extent() as f32;
         for bx in piece.min[0].max(chunk.min[0])..=piece.max[0].min(chunk.max[0]) {
             for bz in piece.min[2].max(chunk.min[2])..=piece.max[2].min(chunk.max[2]) {
                 let distance_squared = (x - bx).pow(2) + (z - bz).pow(2);
-                if distance_squared > max_distance_squared {
+                let distance = (distance_squared as f32).sqrt();
+                if distance >= rim {
                     continue;
                 }
-                let floor = (1.0 + y as f32 - self.radius + 0.02 * distance_squared as f32).floor() as i32;
-                let Some(top) = context.height(HeightmapType::WorldSurfaceWg, bx, bz) else { continue };
-                for by in (floor + 1).max(chunk.min[1])..=top.min(piece.max[1]).min(chunk.max[1]) {
+                let Some(first_air) = context.height(HeightmapType::WorldSurfaceWg, bx, bz) else { continue };
+                let surface = first_air - 1;
+                let bowl_floor = (1.0 + y as f32 - self.radius + 0.02 * distance_squared as f32).floor();
+                // Blend toward the height of each terrain column. A fixed bowl depth
+                // all the way to the rim cuts a vertical wall into hillsides.
+                let blend = ((rim - distance) / (rim * 0.55)).clamp(0.0, 1.0);
+                let blend = blend * blend * (3.0 - 2.0 * blend);
+                let depth = (surface as f32 - bowl_floor)
+                    .min(self.radius * 2.0 + 3.0)
+                    .min((piece.max[1].min(chunk.max[1]) - surface) as f32 + 1.0)
+                    .max(0.0);
+                let cut = (depth * blend).round() as i32;
+                if cut == 0 {
+                    continue;
+                }
+                for by in (surface - cut + 1).max(piece.min[1]).max(chunk.min[1])..=surface {
                     self.put(context, [bx, by, bz], air);
+                }
+                // The generation heightmap can predate vegetation placement. Remove
+                // low plants that lost their footing, including both halves of tall grass.
+                for by in first_air..=(first_air + 1).min(piece.max[1]).min(chunk.max[1]) {
+                    let pos = [bx, by, bz];
+                    if context.block(pos).is_some_and(|state| self.blocks.surface_plants.contains(&state.block())) {
+                        context.set_block(pos, air);
+                    }
                 }
             }
         }

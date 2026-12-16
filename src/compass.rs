@@ -10,6 +10,9 @@ const OVERWORLD: &str = "minecraft:overworld";
 const TRACKER: &str = "minecraft:lodestone_tracker";
 const RANGE_CHUNKS: i32 = 174;
 const READ_BUDGET: usize = 4;
+pub(crate) const NEEDLE_MODEL: &str = "ae2_horizon:meteorite_needle";
+const NEEDLE_FRAMES: i64 = 64;
+const NEAR_RADIUS_SQUARED: f64 = 36.0;
 type Position = [i32; 3];
 type Chunk = [i32; 2];
 
@@ -218,9 +221,7 @@ fn cubes_in(chunk: Chunk, sections: Vec<SectionData>) -> HashSet<Position> {
 }
 
 fn nearest(cubes: &HashSet<Position>, position: [f64; 3]) -> Option<Position> {
-    let distance = |cube: &Position| {
-        (f64::from(cube[0]) + 0.5 - position[0]).powi(2) + (f64::from(cube[2]) + 0.5 - position[2]).powi(2)
-    };
+    let distance = |cube: &Position| squared_distance(*cube, position);
     cubes.iter().copied().filter(|cube| distance(cube) <= f64::from(RANGE_CHUNKS * 16).powi(2))
         .min_by(|a, b| distance(a).total_cmp(&distance(b)).then_with(|| a.cmp(b)))
 }
@@ -233,4 +234,51 @@ fn tracker(pos: Position) -> Tag {
         ].into())),
         ("tracked".into(), Tag::Byte(0)),
     ].into())
+}
+
+pub(crate) fn draw_needle(event: &mut ItemModelUpdateEvent<'_>) {
+    if event.kind != NEEDLE_MODEL {
+        return;
+    }
+    let Some(level) = event.level else {
+        event.models.push("0".into());
+        return;
+    };
+    let distance = event.owner
+        .filter(|_| level.dimension.namespace() == "minecraft" && level.dimension.path() == "overworld")
+        .and_then(|owner| target_position(event.stack).map(|target| (owner, target)))
+        .map(|(owner, target)| squared_distance(target, owner.position));
+    let period = match distance {
+        Some(distance) if distance > NEAR_RADIUS_SQUARED => {
+            event.models.push("bearing".into());
+            return;
+        }
+        Some(_) => 10,
+        None => 60,
+    };
+    let frame = level.game_time.rem_euclid(period) * NEEDLE_FRAMES / period;
+    event.models.push(frame.to_string());
+}
+
+fn target_position(stack: &ItemStack) -> Option<Position> {
+    let patch = stack.components()?.as_nbt();
+    let Tag::Compound(tracker) = patch.get(&TRACKER.into())? else { return None };
+    let Tag::Compound(target) = tracker.get(&"target".into())? else { return None };
+    let Tag::String(dimension) = target.get(&"dimension".into())? else { return None };
+    if dimension.to_string().ok()?.as_str() != OVERWORLD {
+        return None;
+    }
+    match target.get(&"pos".into())? {
+        Tag::IntArray(pos) => pos.as_slice().try_into().ok(),
+        Tag::List(pos) => match pos.as_slice() {
+            [Tag::Int(x), Tag::Int(y), Tag::Int(z)] => Some([*x, *y, *z]),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn squared_distance(cube: Position, position: [f64; 3]) -> f64 {
+    (f64::from(cube[0]) + 0.5 - position[0]).powi(2)
+        + (f64::from(cube[2]) + 0.5 - position[2]).powi(2)
 }

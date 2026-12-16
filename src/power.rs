@@ -1,6 +1,6 @@
 //! Distribute AE within the loaded cable network and save charge with each cell.
 
-use crate::{DRIVE, DrivePlacement, cables, inscriber, placement, terminal};
+use crate::{DRIVE, DrivePlacement, cables, crystal_processing, inscriber, placement, terminal};
 use mod_api::*;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -30,6 +30,8 @@ enum Kind {
     Drive,
     Terminal,
     Inscriber,
+    Charger,
+    Accelerator,
 }
 
 impl Kind {
@@ -51,6 +53,8 @@ impl Kind {
             Self::Drive => DRIVE,
             Self::Terminal => terminal::BLOCK,
             Self::Inscriber => inscriber::BLOCK,
+            Self::Charger => crystal_processing::CHARGER,
+            Self::Accelerator => crystal_processing::ACCELERATOR,
         }
     }
 
@@ -77,6 +81,7 @@ struct DimensionPower {
     samples: BTreeMap<Pos, Sample>,
     chambers_with_room: HashSet<Pos>,
     powered_terminals: HashSet<Pos>,
+    powered_drives: HashSet<Pos>,
 }
 
 #[derive(Default)]
@@ -146,6 +151,11 @@ impl Power {
                 host.set_block_property_with(*pos, "powered", "false", BlockUpdateFlags::CLIENTS.bits() as i32);
             }
         }
+        for pos in previous.powered_drives.difference(&next.powered_drives) {
+            if level.block(host, *pos).and_then(|key| keys.get(&key)) == Some(&Kind::Drive) {
+                host.set_block_property_with(*pos, "powered", "false", BlockUpdateFlags::CLIENTS.bits() as i32);
+            }
+        }
         if !previous.samples.is_empty() || !next.powered_terminals.is_empty() {
             self.0.lock().unwrap().insert(dimension, next);
         }
@@ -171,27 +181,36 @@ impl Power {
 
 fn network_keys(host: &dyn Host) -> HashMap<BlockKey, Kind> {
     Kind::MACHINES.into_iter()
-        .chain([Kind::Cable, Kind::Drive, Kind::Terminal, Kind::Inscriber])
+        .chain([Kind::Cable, Kind::Drive, Kind::Terminal, Kind::Inscriber, Kind::Charger, Kind::Accelerator])
         .filter_map(|kind| Some((host.block_key(kind.id())?, kind)))
         .collect()
 }
 
 pub(crate) fn pay_machine(host: &mut dyn ServerHost, pos: Pos, amount: u32) -> bool {
-    let Some(level) = host.level(host.dimension()) else { return false };
+    draw_machine_power(host, pos, amount, false) == amount
+}
+
+pub(crate) fn fill_machine(host: &mut dyn ServerHost, pos: Pos, limit: u32) -> u32 {
+    draw_machine_power(host, pos, limit, true)
+}
+
+fn draw_machine_power(host: &mut dyn ServerHost, pos: Pos, limit: u32, partial: bool) -> u32 {
+    let Some(level) = host.level(host.dimension()) else { return 0 };
     let nodes = component(host, level, &network_keys(host), pos, &mut HashSet::new());
     let grid = GridPower::read(host, level, &nodes);
     if grid.creative {
-        return true;
+        return limit;
     }
-    if grid.available(host) < amount {
-        return false;
+    let amount = limit.min(grid.available(host));
+    if amount == 0 || (!partial && amount != limit) {
+        return 0;
     }
     host.transaction(|host, tx| {
         if grid.take(host, tx, amount) < amount {
             return Err(());
         }
-        Ok(())
-    }).is_ok()
+        Ok(amount)
+    }).unwrap_or(0)
 }
 
 fn component(
@@ -212,9 +231,29 @@ fn component(
         if nodes.len() == NETWORK_LIMIT {
             break;
         }
-        frontier.extend(cables::NEIGHBORS.map(|offset| std::array::from_fn(|axis| pos[axis] + offset[axis])));
+        for (side, offset) in Direction::ALL.into_iter().zip(cables::NEIGHBORS) {
+            let neighbor = std::array::from_fn(|axis| pos[axis] + offset[axis]);
+            if visited.contains(&neighbor) {
+                continue;
+            }
+            let Some(&other) = level.block(host, neighbor).and_then(|key| keys.get(&key)) else { continue };
+            if connection(host, level, pos, *kind, side)
+                && connection(host, level, neighbor, other, side.opposite())
+            {
+                frontier.push_back(neighbor);
+            }
+        }
     }
     nodes
+}
+
+fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Direction) -> bool {
+    if !matches!(kind, Kind::Charger | Kind::Accelerator) {
+        return true;
+    }
+    level.block_state(host, pos).is_some_and(|state| {
+        crystal_processing::power_side(host, state, kind == Kind::Charger, side)
+    })
 }
 
 fn distribute(
@@ -266,11 +305,14 @@ fn distribute(
         if kind == Kind::Chamber && (room || (!grid.creative && !powered)) {
             next.chambers_with_room.insert(pos);
         }
-        if kind == Kind::Terminal {
+        if matches!(kind, Kind::Terminal | Kind::Drive) {
             let state = if powered { "true" } else { "false" };
             host.set_block_property_with(pos, "powered", state, BlockUpdateFlags::CLIENTS.bits() as i32);
             if powered {
-                next.powered_terminals.insert(pos);
+                match kind {
+                    Kind::Terminal => next.powered_terminals.insert(pos),
+                    _ => next.powered_drives.insert(pos),
+                };
             }
         }
     }

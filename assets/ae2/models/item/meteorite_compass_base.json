@@ -98,12 +98,12 @@
     },
     "firstperson_righthand": {
       "rotation": [0, 45, 15],
-      "translation": [0, 5.25, 0.25],
+      "translation": [0, 7.25, 0.25],
       "scale": [0.75, 0.75, 0.75]
     },
     "firstperson_lefthand": {
       "rotation": [0, 45, 15],
-      "translation": [0, 5.25, 0.25],
+      "translation": [0, 7.25, 0.25],
       "scale": [0.75, 0.75, 0.75]
     },
     "ground": {
