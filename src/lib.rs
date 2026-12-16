@@ -45,7 +45,7 @@ impl Hooks for Mod {
         });
         let drive = registrar.block_key(DRIVE);
         registrar.block_part(drive, DrivePlacement);
-        let entity = registrar.block_entity_type("drive").blocks(&["drive"]).build();
+        let entity = registrar.block_entity_type(DRIVE).blocks(&[DRIVE]).build();
         registrar
             .block_entity_part(&entity, Drive { cells })
             .expect("register ME Drive block entity part");

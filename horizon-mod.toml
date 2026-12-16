@@ -11,5 +11,5 @@ license = "LGPL-3.0-or-later AND CC-BY-NC-SA-3.0"
 credits = "Unofficial Horizon port based on Applied Energistics 2 by TeamAppliedEnergistics and AlgorithmX2 et al. and the Rust port by Joeypc6. Textures and models by Ridanisaurus Rid and AlgorithmX2 et al., including the Inscriber model by Sea_Kerman. See NOTICE."
 
 [wasm]
-sha512 = "5d0e9a7f75565d79fb5a4f625605bafab055f4f6c0192a89e5dc66a9fd5f3bb83cc7b429f0e3694e4f16e717dbe6ffe8b71f55371a8b76f5642e2fb182f8cfc4"
+sha512 = "6401f4895f8c9c05bf733c6fd20545460b0da65ca901df154ddc66abbfc7b571701fbff5994a4570c349640ab18b33fd8619db295e655c171ed14cf96fbe3dc1"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

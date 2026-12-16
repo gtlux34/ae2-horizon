@@ -25,7 +25,7 @@ const SIDES: [Direction; 6] = [
 
 pub(crate) fn register(registrar: &mut dyn Registrar) {
     let block = registrar.block_key(BLOCK);
-    let entity = registrar.block_entity_type("inscriber").blocks(&["inscriber"]).build();
+    let entity = registrar.block_entity_type(BLOCK).blocks(&[BLOCK]).build();
     let rules = Arc::new(RECIPES.map(|recipe| recipe.resolve(registrar)));
     registrar.block_part(block, Placement);
     registrar.block_entity_part(&entity, Machine(rules.clone())).expect("register Inscriber entity");

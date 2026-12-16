@@ -89,9 +89,8 @@ impl Power {
     pub(crate) fn register(self: &Arc<Self>, registrar: &mut dyn Registrar) {
         for kind in Kind::MACHINES {
             let id = kind.id();
-            let name = id.trim_start_matches("ae2:");
             let key = registrar.block_key(id);
-            let entity = registrar.block_entity_type(name).blocks(&[name]).build();
+            let entity = registrar.block_entity_type(id).blocks(&[id]).build();
             registrar.block_entity_part(&entity, Machine { power: self.clone(), kind })
                 .expect("register AE2 energy block entity");
             let capacity = kind.capacity() as i32;

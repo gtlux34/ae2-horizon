@@ -29,7 +29,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
         quartz: QUARTZ.map(|id| registrar.block_key(id)),
         buds: BUDS.map(|id| registrar.block_key(id)),
     };
-    registrar.register_structure_type("meteorite", Meteorites(blocks));
+    registrar.register_structure_type("ae2:meteorite", Meteorites(blocks));
 }
 
 struct Meteorites(Blocks);
