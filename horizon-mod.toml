@@ -1,4 +1,5 @@
 id = "ae2_horizon"
+namespaces = ["ae2"]
 name = "Applied Energistics 2 (Horizon preview)"
 version = "0.8.0"
 description = "Powered ME storage and Inscriber with survival recipes and AE2 26.3.3-alpha graphics."
