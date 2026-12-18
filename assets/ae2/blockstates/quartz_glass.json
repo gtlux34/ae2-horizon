@@ -1,7 +1,1198 @@
 {
-  "variants": {
-    "": {
-      "model": "ae2:item/quartz_glass"
+  "multipart": [
+    {
+      "when": {
+        "down": "false"
+      },
+      "apply": [
+        {
+          "model": "ae2:block/quartz_glass/down/a"
+        },
+        {
+          "model": "ae2:block/quartz_glass/down/b"
+        },
+        {
+          "model": "ae2:block/quartz_glass/down/c"
+        },
+        {
+          "model": "ae2:block/quartz_glass/down/d"
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "true",
+        "north": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/0001"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "true",
+        "east": "false",
+        "north": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/0010"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "false",
+        "north": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/0011"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "true",
+        "east": "true",
+        "north": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/0100"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "true",
+        "north": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/0101"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "true",
+        "east": "false",
+        "north": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/0110"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "false",
+        "north": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/0111"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "true",
+        "east": "true",
+        "north": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1000"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "true",
+        "north": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1001"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "true",
+        "east": "false",
+        "north": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1010"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "false",
+        "north": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1011"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "true",
+        "east": "true",
+        "north": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1100"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "true",
+        "north": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1101"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "true",
+        "east": "false",
+        "north": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1110"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "south": "false",
+        "east": "false",
+        "north": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/down/1111"
+      }
+    },
+    {
+      "when": {
+        "up": "false"
+      },
+      "apply": [
+        {
+          "model": "ae2:block/quartz_glass/up/a"
+        },
+        {
+          "model": "ae2:block/quartz_glass/up/b"
+        },
+        {
+          "model": "ae2:block/quartz_glass/up/c"
+        },
+        {
+          "model": "ae2:block/quartz_glass/up/d"
+        }
+      ]
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "true",
+        "north": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/0001"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "true",
+        "west": "false",
+        "north": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/0010"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "false",
+        "north": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/0011"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "true",
+        "west": "true",
+        "north": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/0100"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "true",
+        "north": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/0101"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "true",
+        "west": "false",
+        "north": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/0110"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "false",
+        "north": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/0111"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "true",
+        "west": "true",
+        "north": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1000"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "true",
+        "north": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1001"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "true",
+        "west": "false",
+        "north": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1010"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "false",
+        "north": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1011"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "true",
+        "west": "true",
+        "north": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1100"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "true",
+        "north": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1101"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "true",
+        "west": "false",
+        "north": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1110"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "south": "false",
+        "west": "false",
+        "north": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/up/1111"
+      }
+    },
+    {
+      "when": {
+        "north": "false"
+      },
+      "apply": [
+        {
+          "model": "ae2:block/quartz_glass/north/a"
+        },
+        {
+          "model": "ae2:block/quartz_glass/north/b"
+        },
+        {
+          "model": "ae2:block/quartz_glass/north/c"
+        },
+        {
+          "model": "ae2:block/quartz_glass/north/d"
+        }
+      ]
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "true",
+        "down": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/0001"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "true",
+        "west": "false",
+        "down": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/0010"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "false",
+        "down": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/0011"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "true",
+        "west": "true",
+        "down": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/0100"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "true",
+        "down": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/0101"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "true",
+        "west": "false",
+        "down": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/0110"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "false",
+        "down": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/0111"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "true",
+        "west": "true",
+        "down": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1000"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "true",
+        "down": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1001"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "true",
+        "west": "false",
+        "down": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1010"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "false",
+        "down": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1011"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "true",
+        "west": "true",
+        "down": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1100"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "true",
+        "down": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1101"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "true",
+        "west": "false",
+        "down": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1110"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "up": "false",
+        "west": "false",
+        "down": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/north/1111"
+      }
+    },
+    {
+      "when": {
+        "south": "false"
+      },
+      "apply": [
+        {
+          "model": "ae2:block/quartz_glass/south/a"
+        },
+        {
+          "model": "ae2:block/quartz_glass/south/b"
+        },
+        {
+          "model": "ae2:block/quartz_glass/south/c"
+        },
+        {
+          "model": "ae2:block/quartz_glass/south/d"
+        }
+      ]
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "true",
+        "down": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/0001"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "true",
+        "east": "false",
+        "down": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/0010"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "false",
+        "down": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/0011"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "true",
+        "east": "true",
+        "down": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/0100"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "true",
+        "down": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/0101"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "true",
+        "east": "false",
+        "down": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/0110"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "false",
+        "down": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/0111"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "true",
+        "east": "true",
+        "down": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1000"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "true",
+        "down": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1001"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "true",
+        "east": "false",
+        "down": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1010"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "false",
+        "down": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1011"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "true",
+        "east": "true",
+        "down": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1100"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "true",
+        "down": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1101"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "true",
+        "east": "false",
+        "down": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1110"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "up": "false",
+        "east": "false",
+        "down": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/south/1111"
+      }
+    },
+    {
+      "when": {
+        "west": "false"
+      },
+      "apply": [
+        {
+          "model": "ae2:block/quartz_glass/west/a"
+        },
+        {
+          "model": "ae2:block/quartz_glass/west/b"
+        },
+        {
+          "model": "ae2:block/quartz_glass/west/c"
+        },
+        {
+          "model": "ae2:block/quartz_glass/west/d"
+        }
+      ]
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "true",
+        "down": "true",
+        "north": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/0001"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "true",
+        "south": "false",
+        "down": "true",
+        "north": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/0010"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "false",
+        "down": "true",
+        "north": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/0011"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "true",
+        "south": "true",
+        "down": "false",
+        "north": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/0100"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "true",
+        "down": "false",
+        "north": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/0101"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "true",
+        "south": "false",
+        "down": "false",
+        "north": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/0110"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "false",
+        "down": "false",
+        "north": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/0111"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "true",
+        "south": "true",
+        "down": "true",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1000"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "true",
+        "down": "true",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1001"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "true",
+        "south": "false",
+        "down": "true",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1010"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "false",
+        "down": "true",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1011"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "true",
+        "south": "true",
+        "down": "false",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1100"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "true",
+        "down": "false",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1101"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "true",
+        "south": "false",
+        "down": "false",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1110"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "up": "false",
+        "south": "false",
+        "down": "false",
+        "north": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/west/1111"
+      }
+    },
+    {
+      "when": {
+        "east": "false"
+      },
+      "apply": [
+        {
+          "model": "ae2:block/quartz_glass/east/a"
+        },
+        {
+          "model": "ae2:block/quartz_glass/east/b"
+        },
+        {
+          "model": "ae2:block/quartz_glass/east/c"
+        },
+        {
+          "model": "ae2:block/quartz_glass/east/d"
+        }
+      ]
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "true",
+        "down": "true",
+        "south": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/0001"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "true",
+        "north": "false",
+        "down": "true",
+        "south": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/0010"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "false",
+        "down": "true",
+        "south": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/0011"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "true",
+        "north": "true",
+        "down": "false",
+        "south": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/0100"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "true",
+        "down": "false",
+        "south": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/0101"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "true",
+        "north": "false",
+        "down": "false",
+        "south": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/0110"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "false",
+        "down": "false",
+        "south": "true"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/0111"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "true",
+        "north": "true",
+        "down": "true",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1000"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "true",
+        "down": "true",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1001"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "true",
+        "north": "false",
+        "down": "true",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1010"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "false",
+        "down": "true",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1011"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "true",
+        "north": "true",
+        "down": "false",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1100"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "true",
+        "down": "false",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1101"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "true",
+        "north": "false",
+        "down": "false",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1110"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "up": "false",
+        "north": "false",
+        "down": "false",
+        "south": "false"
+      },
+      "apply": {
+        "model": "ae2:block/quartz_glass/east/1111"
+      }
     }
-  }
+  ]
 }

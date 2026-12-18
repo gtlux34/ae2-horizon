@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:iron_pickaxe",
+  "components": {
+    "minecraft:repairable": {
+      "items": "minecraft:quartz"
+    }
+  }
+}

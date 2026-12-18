@@ -161,7 +161,7 @@ impl ChargerClick {
             }
             Ok(())
         }).is_ok();
-        changed.then_some(InteractionResult::SuccessServer)
+        changed.then(|| crate::swing_and_consume(host, click.player, click.hand))
     }
 }
 
@@ -403,7 +403,7 @@ impl Crank {
         let Some(name) = crank_target(host, level, target, side) else {
             // Invalid cranks in worlds saved before placement was checked can be reclaimed.
             level.destroy_block(host, click.pos, true, None, false).ok()??;
-            return Some(InteractionResult::SuccessServer);
+            return Some(crate::swing_and_consume(host, click.player, click.hand));
         };
         let (_, _, available) = crank_buffer(host, level, target, &name)?;
         if available > 0 && state.property(&states, "turning").ok().flatten() != Some("true") {
@@ -420,11 +420,7 @@ impl Crank {
             host.set_block_property_with(click.pos, "turning", "true", flags.bits() as i32);
             host.block_entity_sync(click.pos);
         }
-        // The client does not predict the native block part's swing in this Nightly.
-        if let Some(player) = host.player(click.player).and_then(|player| host.living(player.entity())) {
-            player.swing(host, click.hand, true);
-        }
-        Some(InteractionResult::Consume)
+        Some(crate::swing_and_consume(host, click.player, click.hand))
     }
 }
 

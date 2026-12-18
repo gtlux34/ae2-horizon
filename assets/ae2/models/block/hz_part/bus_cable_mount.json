@@ -1,0 +1,59 @@
+{
+  "textures": {
+    "base": "ae2:block/part/cable/glass/transparent",
+    "particle": "ae2:block/part/cable/glass/transparent"
+  },
+  "elements": [
+    {
+      "from": [
+        6,
+        6,
+        5
+      ],
+      "to": [
+        10,
+        10,
+        6
+      ],
+      "faces": {
+        "down": {
+          "texture": "#base",
+          "uv": [
+            6,
+            5,
+            10,
+            6
+          ]
+        },
+        "up": {
+          "texture": "#base",
+          "uv": [
+            6,
+            5,
+            10,
+            6
+          ]
+        },
+        "west": {
+          "texture": "#base",
+          "uv": [
+            5,
+            6,
+            6,
+            10
+          ]
+        },
+        "east": {
+          "texture": "#base",
+          "uv": [
+            5,
+            6,
+            6,
+            10
+          ]
+        }
+      }
+    }
+  ],
+  "render_type": "minecraft:cutout"
+}

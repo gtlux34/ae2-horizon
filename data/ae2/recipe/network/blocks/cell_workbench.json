@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "#minecraft:wool",
+    "b": "ae2:calculation_processor",
+    "c": "minecraft:iron_ingot",
+    "d": "minecraft:chest"
+  },
+  "pattern": [
+    "aba",
+    "cdc",
+    "ccc"
+  ],
+  "result": {
+    "id": "ae2:cell_workbench"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:iron_hoe",
+  "components": {
+    "minecraft:repairable": {
+      "items": "#c:gems/certus_quartz"
+    }
+  }
+}

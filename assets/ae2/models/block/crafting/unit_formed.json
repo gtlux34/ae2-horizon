@@ -1,0 +1,6 @@
+{
+  "textures": {
+    "all": "ae2:block/crafting/unit_base"
+  },
+  "parent": "minecraft:block/cube_all"
+}

@@ -1,21 +1,31 @@
 #![allow(dead_code)]
 
 mod cables;
+mod autocrafting;
+mod buses;
 mod compass;
 mod core;
+mod crafting_terminal;
 mod crystal_processing;
 mod inscriber;
 mod machine_visuals;
 mod meteorite;
+mod network_status;
 mod placement;
+mod pattern_terminal;
+mod patterns;
 mod power;
 mod quartz;
+mod quartz_glass;
+mod smart_cables;
 mod storage;
 mod terminal;
+mod terminal_transfer;
 mod terminal_ui;
 mod terminal_view;
+mod upgrades;
+mod workbench;
 
-#[cfg(test)]
 mod crafting;
 #[cfg(test)]
 mod execution;
@@ -27,13 +37,33 @@ use mod_api::*;
 const DRIVE: &str = "ae2:drive";
 const DRIVE_SLOTS: usize = 10;
 
+fn swing_hand(host: &mut dyn ServerHost, player: u128, hand: Hand, send_to_self: bool) {
+    if let Some(living) = host.player(player).and_then(|player| host.living(player.entity())) {
+        living.swing(host, hand, send_to_self);
+    }
+}
+
+pub(crate) fn swing_and_consume(host: &mut dyn ServerHost, player: u128, hand: Hand) -> InteractionResult {
+    // Horizon relays a server-side swing started during a use to the acting
+    // client. Sending a second packet explicitly restarts that animation.
+    swing_hand(host, player, hand, false);
+    InteractionResult::Consume
+}
+
 #[derive(Default)]
 struct Mod {
     terminals: std::sync::Arc<terminal::Terminals>,
+    buses: std::sync::Arc<buses::Buses>,
+    bus_items: std::sync::OnceLock<[ItemKey; 2]>,
     terminal_ui: std::sync::Arc<terminal_ui::TerminalUi>,
+    network_status: std::sync::Arc<network_status::NetworkStatus>,
+    toolbox: upgrades::Toolbox,
+    workbenches: std::sync::Arc<workbench::Workbenches>,
+    pattern_terminals: std::sync::Arc<pattern_terminal::PatternTerminals>,
     compass: compass::Compass,
     power: std::sync::Arc<power::Power>,
     water: crystal_processing::WaterReactions,
+    glass: quartz_glass::QuartzGlass,
 }
 
 #[mod_api::horizon_mod]
@@ -48,12 +78,19 @@ impl Hooks for Mod {
 
     fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
         event.models.push(crystal_processing::CRANK_HANDLE.to_owned());
+        event.models.push(machine_visuals::DRIVE_LED.to_owned());
+        cables::models(event.models);
+        smart_cables::models(event.models);
     }
 
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
         meteorite::register(registrar);
         quartz::register(registrar);
+        self.glass.register(registrar);
         self.power.register(registrar);
+        let _ = self.bus_items.set(self.buses.register(registrar));
+        cables::register(registrar);
+        smart_cables::register(registrar, self.power.clone());
         crystal_processing::register(registrar);
         inscriber::register(registrar);
         let cells = StorageTier::ALL.map(|tier| {
@@ -79,43 +116,93 @@ impl Hooks for Mod {
             },
         );
         let terminal = registrar.block_key(terminal::BLOCK);
-        registrar.block_part(terminal, terminal::TerminalBlock(self.terminals.clone(), self.power.clone()));
-        terminal_view::register(registrar, self.terminals.clone(), self.terminal_ui.clone());
+        registrar.block_part(terminal, terminal::TerminalBlock(self.terminals.clone(), self.power.clone(), false));
+        crafting_terminal::register(registrar, self.terminals.clone(), self.power.clone());
+        terminal_view::register(registrar, self.terminals.clone(), self.pattern_terminals.clone(), self.terminal_ui.clone());
+        self.network_status.register(registrar);
+        self.toolbox.register(registrar);
+        self.workbenches.register(registrar);
+        autocrafting::register(registrar);
+        self.pattern_terminals.register(registrar);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         self.terminal_ui.tick(host);
+        self.toolbox.client_tick(host);
+    }
+
+    fn block_animate_tick(&self, host: &mut dyn ClientHost, event: &mut BlockAnimateTickEvent<'_>) {
+        self.glass.animate(host, event);
+    }
+
+    fn register_particle_providers(&self, _: &RegistrationContext, event: &mut RegisterParticleProvidersEvent<'_>) {
+        event.providers.register(quartz_glass::PARTICLE.to_owned(), std::sync::Arc::new(quartz_glass::Spark));
+    }
+
+    fn register_particle_groups(&self, _: &RegistrationContext, event: &mut RegisterParticleGroupsEvent<'_>) {
+        event.groups.push(ParticleGroup {
+            id: quartz_glass::PARTICLE.to_owned(), blend: ParticleBlend::Opaque,
+            particles: vec![quartz_glass::PARTICLE.to_owned()],
+        });
     }
 
     fn client_resources_reloaded(&self, _: &mut dyn ClientHost, _: &mut ClientResourcesReloadedEvent) {
         self.terminal_ui.reload();
+        autocrafting::reset_cpu_view();
     }
 
-    fn screen_closing(&self, _: &dyn ClientHost, _: &mut ScreenClosingEvent<'_>) {
+    fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
         self.terminal_ui.close();
+        if event.screen.menu == Some(network_status::MENU) { self.network_status.screen_closed(); }
+    }
+
+    fn screen_render_pre(&self, host: &dyn ClientHost, event: &mut ScreenRenderPreEvent<'_>) -> Flow {
+        self.terminal_ui.modal(host, event.draw, event.screen)
     }
 
     fn screen_render_background(&self, host: &dyn ClientHost, event: &mut ScreenRenderBackgroundEvent<'_>) {
         self.terminal_ui.background(host, event.draw, event.screen);
+        buses::background(host, event.draw, event.screen);
+        self.network_status.background(event.draw, event.screen);
+        self.toolbox.draw(host, event.draw, event.screen);
+        workbench::background(host, event.draw, event.screen);
     }
 
     fn screen_render_foreground(&self, host: &dyn ClientHost, event: &mut ScreenRenderForegroundEvent<'_>) {
         self.terminal_ui.foreground(host, event.draw, event.screen);
+        buses::foreground(host, event.draw, event.screen);
+        workbench::foreground(host, event.draw, event.screen);
+        self.toolbox.foreground(host, event.draw, event.screen);
+        self.network_status.foreground(host, event.draw, event.screen);
+    }
+
+    fn render_tooltip_pre(&self, _: &dyn ClientHost, _: &mut RenderTooltipPreEvent<'_>) -> Flow {
+        if self.terminal_ui.amount_open() { Flow::Cancel } else { Flow::Continue }
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        if event.screen.menu == Some(network_status::MENU) { return self.network_status.press(event); }
+        if self.toolbox.press(host, event) == Flow::Cancel { return Flow::Cancel; }
         self.terminal_ui.press(host, event)
     }
 
+    fn screen_exclusion_areas(&self, host: &dyn ClientHost, event: &mut ScreenExclusionAreasEvent<'_>) {
+        self.toolbox.exclusion(host, event);
+    }
+
     fn screen_mouse_button_released_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {
+        if event.screen.menu == Some(network_status::MENU) { return self.network_status.release(event); }
+        if self.toolbox.release(event) == Flow::Cancel { return Flow::Cancel; }
         self.terminal_ui.release(host, event)
     }
 
     fn screen_mouse_dragged_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
+        if event.screen.menu == Some(network_status::MENU) { return self.network_status.drag(event); }
         self.terminal_ui.drag(host, event)
     }
 
     fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if event.screen.menu == Some(network_status::MENU) { return self.network_status.wheel(event); }
         self.terminal_ui.wheel(host, event)
     }
 
@@ -129,31 +216,81 @@ impl Hooks for Mod {
 
     fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut MenuClickedEvent) {
         self.terminals.click(host, &self.power, event);
+        self.buses.click(host, event);
+        self.workbenches.click(host, event);
+        self.pattern_terminals.click(host, event);
+    }
+
+    fn player_container_open(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
+        // These machines use Horizon's block-backed menus, which bypass our
+        // explicit interaction handlers. Only animate once the menu actually opens.
+        let native_machine = matches!(event.menu, DRIVE | inscriber::BLOCK | "ae2:vibration_chamber"
+            | autocrafting::PROVIDER | autocrafting::ASSEMBLER) || autocrafting::CPU_BLOCKS.contains(&event.menu);
+        if native_machine && let Some(pos) = event.pos
+            && let Some(level) = host.player(event.player).and_then(|player| player.level(host))
+            && storage::block_is(host, level, pos, event.menu)
+        {
+            // The native block menu is the main-hand empty-hand use branch.
+            swing_hand(host, event.player, Hand::Main, true);
+        }
     }
 
     fn menu_closed(&self, _: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
         self.terminals.close(event.uuid, event.window);
+        self.buses.close(event.uuid, event.window);
+        self.network_status.close(event.uuid, event.window);
+        self.workbenches.close(event.uuid, event.window);
+        self.pattern_terminals.close(event.uuid, event.window);
     }
 
     fn chunk_load(&self, _: &mut dyn ServerHost, event: &mut ChunkLoadEvent<'_>) {
         self.compass.chunk_loaded(event);
+        self.glass.chunk_loaded(event);
     }
 
     fn block_changed(&self, level: &dyn LevelHost, event: &mut BlockChangedEvent) {
         self.compass.block_changed(level, event);
+        self.glass.block_changed(level, event);
     }
 
     fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
         power::retain_charge(level, event);
+        autocrafting::drop_job(level, event);
+        if let Some(&items) = self.bus_items.get() {
+            cables::add_drops(level, event, items);
+        }
+        Flow::Continue
+    }
+
+    fn use_item_on_block(&self, host: HostSide<'_>, event: &mut UseItemOnBlockEvent<'_>) -> Flow {
+        let phase = if event.click.stack.is_some() { UsePhase::ItemBeforeBlock } else { UsePhase::Block };
+        if event.phase == UsePhase::ItemBeforeBlock && let HostSide::Client(client) = &host
+            && network_status::predict_interact(*client, event.click) {
+            // The block-use packet is still sent. Consuming prediction prevents
+            // the same right click from also opening the tool's air-use menu.
+            *event.cancellation_result = InteractionResult::Consume;
+            return Flow::Cancel;
+        }
+        if event.phase == phase && let HostSide::Server(host) = host
+            && let Some(result) = self.network_status.interact(&self.power, host, event.click)
+                .or_else(|| cables::interact(&self.buses, host, event.click))
+        {
+            *event.cancellation_result = result;
+            return Flow::Cancel;
+        }
         Flow::Continue
     }
 
     fn level_tick_post(&self, host: HostSide<'_>, event: &mut LevelTickPostEvent) {
         if let HostSide::Server(host) = host {
+            self.glass.tick(host, event.level);
             self.compass.update_index(host, event.level);
             self.power.tick(host, event.level);
+            autocrafting::level_tick(host, event.level);
+            self.network_status.tick(&self.power, host, event.level);
             self.water.finish_tick(host, event.level);
             self.terminals.refresh(host, &self.power, event.level);
+            self.pattern_terminals.refresh(host, event.level);
         }
     }
 
@@ -175,13 +312,20 @@ impl Hooks for Mod {
 
     fn server_stopping(&self, _: &mut dyn ServerHost, _: &mut ServerStoppingEvent) {
         self.compass.reset();
+        autocrafting::reset_cpu_server();
         self.power.reset();
+        self.network_status.reset();
         self.water.reset();
+        self.glass.reset();
     }
 }
 
 struct Drive {
     cells: [ItemKey; 5],
+}
+
+fn drive_slot(slot: usize) -> [f32; 2] {
+    [71.0 + (slot % 2) as f32 * 18.0, 14.0 + (slot / 2) as f32 * 18.0]
 }
 
 struct DrivePlacement;
@@ -231,13 +375,7 @@ impl BlockEntityPart for Drive {
         Some(Screen {
             width: 176.0,
             height: 201.0,
-            slots: (0..DRIVE_SLOTS)
-                .map(|slot| {
-                    let column = (slot % 2) as f32;
-                    let row = (slot / 2) as f32;
-                    Some([71.0 + column * 18.0, 14.0 + row * 18.0])
-                })
-                .collect(),
+            slots: (0..DRIVE_SLOTS).map(|slot| Some(drive_slot(slot))).collect(),
             inventory_x: 8.0,
             inventory_y: 117.0,
             own_background: true,
@@ -245,9 +383,16 @@ impl BlockEntityPart for Drive {
         })
     }
 
-    fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+    fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         let [x, y] = event.origin;
         event.draw.sprite("ae2:gui/drive", [0.0, 0.0, 176.0, 201.0], [x, y, 176.0, 201.0], None);
+        let menu = host.local_player().and_then(|player| player.container_menu(host));
+        for slot in 0..DRIVE_SLOTS {
+            if menu.and_then(|menu| menu.slot(host, slot)).flatten().is_none() {
+                let [sx, sy] = drive_slot(slot);
+                event.draw.sprite("ae2:gui/ae2_states", [240.0, 0.0, 16.0, 16.0], [x + sx, y + sy, 16.0, 16.0], None);
+            }
+        }
     }
 }
 

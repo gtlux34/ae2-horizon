@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ae2-horizon-drive"
-version = "0.8.2-preview.6"
+version = "0.8.6-preview.8"
 dependencies = [
  "horizon-mod-api",
 ]

@@ -46,21 +46,27 @@ pub struct NodeKind {
     pub max_channels: u32,
     /// Dense cable: paths through it are tried first (`DENSE_CAPACITY`).
     pub dense: bool,
+    /// Ordinary cables precede paths through machines of the same capacity.
+    pub preferred: bool,
     /// AE per tick the device draws while on.
     pub idle_power: f64,
 }
 
 impl NodeKind {
-    pub const CABLE: Self = Self { controller: false, requires_channel: false, max_channels: 8, dense: false, idle_power: 0.0 };
-    pub const DENSE_CABLE: Self = Self { controller: false, requires_channel: false, max_channels: 32, dense: true, idle_power: 0.0 };
-    pub const CONTROLLER: Self = Self { controller: true, requires_channel: false, max_channels: 32, dense: true, idle_power: 3.0 };
+    pub const CABLE: Self = Self { controller: false, requires_channel: false, max_channels: 8, dense: false, preferred: true, idle_power: 0.0 };
+    pub const DENSE_CABLE: Self = Self { controller: false, requires_channel: false, max_channels: 32, dense: true, preferred: true, idle_power: 0.0 };
+    pub const CONTROLLER: Self = Self { controller: true, requires_channel: false, max_channels: 32, dense: true, preferred: false, idle_power: 6.0 };
     /// A terminal, bus, drive, interface: one channel.
     pub fn device(idle_power: f64) -> Self {
-        Self { controller: false, requires_channel: true, max_channels: 8, dense: false, idle_power }
+        Self { controller: false, requires_channel: true, max_channels: 8, dense: false, preferred: false, idle_power }
     }
     /// An energy cell, acceptor or other block that needs no channel.
     pub fn passive(idle_power: f64) -> Self {
-        Self { controller: false, requires_channel: false, max_channels: 8, dense: false, idle_power }
+        Self { controller: false, requires_channel: false, max_channels: 8, dense: false, preferred: false, idle_power }
+    }
+
+    fn route_queue(self) -> usize {
+        if self.dense { 0 } else if self.preferred { 1 } else { 2 }
     }
 }
 
@@ -164,7 +170,7 @@ impl Network {
         // From the top of the range: `pack` only comes near it for a block at x and z -1, y 4095 and down.
         let outer = u64::MAX - self.outers.len() as u64;
         let pos = self.positions.get(&main).copied().unwrap_or([0; 3]);
-        self.add_node(outer, NodeKind { controller: false, requires_channel: false, max_channels: 32, dense: true, idle_power: 0.0 }, pos);
+        self.add_node(outer, NodeKind::DENSE_CABLE, pos);
         self.outers.insert(main, outer);
         self.outer_nodes.insert(outer);
         outer
@@ -352,7 +358,7 @@ impl Network {
     /// channel-hungry device taking one channel on every node up its route while none is full.
     fn path_from_controllers(&self, grid: &mut Grid) {
         let mut route: HashMap<NodeId, Option<NodeId>> = HashMap::new();
-        let mut queues: [VecDeque<NodeId>; 2] = [VecDeque::new(), VecDeque::new()];
+        let mut queues: [VecDeque<NodeId>; 3] = std::array::from_fn(|_| VecDeque::new());
         let controllers: Vec<NodeId> = grid.nodes.iter().copied().filter(|n| self.kinds[n].controller).collect();
         for &c in &controllers {
             route.insert(c, None);
@@ -361,12 +367,12 @@ impl Network {
             for &o in &self.links[&c] {
                 if !route.contains_key(&o) {
                     route.insert(o, Some(c));
-                    queues[if self.kinds[&o].dense { 0 } else { 1 }].push_back(o);
+                    queues[self.kinds[&o].route_queue()].push_back(o);
                     self.try_use_channel(o, &route, grid);
                 }
             }
         }
-        for q in 0..2 {
+        for q in 0..queues.len() {
             while let Some(n) = queues[q].pop_front() {
                 for &o in &self.links[&n] {
                     if route.contains_key(&o) {
@@ -374,7 +380,7 @@ impl Network {
                     }
                     route.insert(o, Some(n));
                     self.try_use_channel(o, &route, grid);
-                    let index = if self.kinds[&o].dense { 0 } else { 1 }.max(q);
+                    let index = self.kinds[&o].route_queue().max(q);
                     queues[index].push_back(o);
                 }
             }

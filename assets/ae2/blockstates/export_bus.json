@@ -1,0 +1,234 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "powered": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_unlit"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "powered": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_lit"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "linked": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/bus_cable"
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "powered": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_unlit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "powered": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "linked": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/bus_cable",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "powered": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_unlit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "powered": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "linked": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/bus_cable",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "powered": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_unlit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "powered": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "linked": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/bus_cable",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "up"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "powered": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_unlit",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "powered": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_lit",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "linked": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/bus_cable",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "powered": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_unlit",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "powered": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/export_bus_lit",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "linked": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_part/bus_cable",
+        "x": 90
+      }
+    }
+  ]
+}

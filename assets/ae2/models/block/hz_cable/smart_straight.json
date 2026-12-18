@@ -1,0 +1,110 @@
+{
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "base": "ae2:block/part/cable/smart/transparent",
+    "core": "ae2:block/part/cable/core/covered/transparent",
+    "particle": "ae2:block/part/cable/smart/transparent"
+  },
+  "elements": [
+    {
+      "from": [
+        5.012,
+        5.012,
+        -0.006
+      ],
+      "to": [
+        10.988,
+        10.988,
+        16.006
+      ],
+      "faces": {
+        "down": {
+          "texture": "#core",
+          "uv": [
+            5.25,
+            5.25,
+            5.75,
+            5.75
+          ]
+        },
+        "up": {
+          "texture": "#core",
+          "uv": [
+            5.25,
+            5.25,
+            5.75,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#core",
+          "uv": [
+            5.25,
+            5.25,
+            5.75,
+            5.75
+          ]
+        },
+        "east": {
+          "texture": "#core",
+          "uv": [
+            5.25,
+            5.25,
+            5.75,
+            5.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        5,
+        -0.006
+      ],
+      "to": [
+        11,
+        11,
+        16.006
+      ],
+      "faces": {
+        "down": {
+          "texture": "#base",
+          "uv": [
+            5,
+            5,
+            11,
+            0
+          ]
+        },
+        "up": {
+          "texture": "#base",
+          "uv": [
+            5,
+            0,
+            11,
+            5
+          ]
+        },
+        "west": {
+          "texture": "#base",
+          "uv": [
+            0,
+            5,
+            5,
+            11
+          ]
+        },
+        "east": {
+          "texture": "#base",
+          "uv": [
+            5,
+            5,
+            0,
+            11
+          ]
+        }
+      }
+    }
+  ]
+}

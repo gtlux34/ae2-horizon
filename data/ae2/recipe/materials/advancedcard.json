@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "minecraft:diamond",
+    "b": "minecraft:iron_ingot",
+    "c": "minecraft:redstone",
+    "d": "ae2:calculation_processor"
+  },
+  "pattern": [
+    "ab ",
+    "cdb",
+    "ab "
+  ],
+  "result": {
+    "count": 2,
+    "id": "ae2:advanced_card"
+  }
+}

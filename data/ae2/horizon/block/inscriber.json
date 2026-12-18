@@ -3,7 +3,8 @@
   "properties": {
     "hardness": 2.2,
     "sounds": "minecraft:iron_block",
-    "explosion_resistance": 11.0
+    "explosion_resistance": 11,
+    "light": 2
   },
   "default_state": {
     "facing": "north"

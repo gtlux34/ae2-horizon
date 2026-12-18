@@ -1,0 +1,1063 @@
+use crate::core::{Actionable, AeKey, GenericStack, KeyCounter};
+use crate::crafting::{self, CalculationStrategy, Pattern, PatternBook, PatternInput};
+use crate::storage::{self, Storage, key_for_stack, key_text, parse_key, stack_for_key};
+use crate::{buses, patterns::{self, Mode, GRID}, power::{self, PoweredStorage}, terminal, upgrades::{self, Card}};
+use mod_api::*;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Mutex;
+
+pub(crate) type Pos = [i32; 3];
+pub(crate) const PROVIDER: &str = "ae2:pattern_provider";
+pub(crate) const ASSEMBLER: &str = "ae2:molecular_assembler";
+pub(crate) const BLANK: &str = "ae2:blank_pattern";
+pub(crate) const MONITOR: &str = "ae2:crafting_monitor";
+pub(crate) const CPU_BLOCKS: [&str; 8] = ["ae2:crafting_unit", "ae2:crafting_accelerator", "ae2:crafting_monitor",
+    "ae2:1k_crafting_storage", "ae2:4k_crafting_storage", "ae2:16k_crafting_storage",
+    "ae2:64k_crafting_storage", "ae2:256k_crafting_storage"];
+const JOB_DATA: &str = "ae2_crafting_job";
+const MACHINE_TIME: &str = "ae2_crafting_until";
+const MONITOR_DATA: &str = "ae2_crafting_display";
+const PATTERNS: usize = 9;
+const RETURNED: usize = 9;
+const ASSEMBLER_PATTERN: usize = GRID;
+const ASSEMBLER_OUTPUT: usize = GRID + 1;
+const UPGRADES: usize = 5;
+const UPGRADE_START: usize = ASSEMBLER_OUTPUT + 1;
+const ASSEMBLER_SLOTS: usize = UPGRADE_START + UPGRADES;
+pub(crate) const MAX_REQUEST: u32 = 4096;
+const MAX_PATTERNS: usize = 256;
+const CPU_FRAME: f32 = 185.0;
+const CPU_HEIGHT: f32 = CPU_FRAME + 94.0;
+const CPU_DETAIL_SIZE: usize = 7;
+const CPU_PAGE_SIZE: usize = 18;
+const CPU_DATA_SLOTS: usize = 10 + CPU_PAGE_SIZE * CPU_DETAIL_SIZE;
+static CPU_PAGES: Mutex<Option<HashMap<(LevelRef, Pos), usize>>> = Mutex::new(None);
+static CPU_ITEMS: Mutex<Option<HashMap<u16, ItemKey>>> = Mutex::new(None);
+static MACHINE_TICKS: Mutex<Vec<(LevelRef, Machine, Pos)>> = Mutex::new(Vec::new());
+static CPU_ACTIONS: Mutex<Vec<(LevelRef, Pos, i32)>> = Mutex::new(Vec::new());
+
+pub(crate) fn neighbor(pos: Pos, side: Direction) -> Pos {
+    let offset = side.normal();
+    std::array::from_fn(|axis| pos[axis] + offset[axis])
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Cluster {
+    pub(crate) anchor: Pos,
+    pub(crate) members: Vec<Pos>,
+    pub(crate) bytes: i64,
+    pub(crate) coprocessors: usize,
+}
+
+pub(crate) fn clusters(host: &dyn Host, level: LevelRef, positions: impl IntoIterator<Item = Pos>) -> Vec<Cluster> {
+    let mut remaining: BTreeSet<_> = positions.into_iter().collect();
+    let mut result = Vec::new();
+    while let Some(anchor) = remaining.pop_first() {
+        let mut members = vec![anchor];
+        let mut scan = 0;
+        let mut min = anchor;
+        let mut max = anchor;
+        let mut bytes = 0;
+        let mut coprocessors = 0;
+        while scan < members.len() {
+            let pos = members[scan];
+            scan += 1;
+            match level.block(host, pos).map(|block| block.id(host)).as_deref() {
+                Some("ae2:1k_crafting_storage") => bytes += 1_024,
+                Some("ae2:4k_crafting_storage") => bytes += 4_096,
+                Some("ae2:16k_crafting_storage") => bytes += 16_384,
+                Some("ae2:64k_crafting_storage") => bytes += 65_536,
+                Some("ae2:256k_crafting_storage") => bytes += 262_144,
+                Some("ae2:crafting_accelerator") => coprocessors += 1,
+                _ => {}
+            }
+            for axis in 0..3 {
+                min[axis] = min[axis].min(pos[axis]);
+                max[axis] = max[axis].max(pos[axis]);
+            }
+            for side in Direction::ALL {
+                let next = neighbor(pos, side);
+                if remaining.remove(&next) { members.push(next); }
+            }
+        }
+        let edges = std::array::from_fn::<_, 3, _>(|axis| i64::from(max[axis]) - i64::from(min[axis]) + 1);
+        if bytes > 0 && edges.iter().all(|&edge| edge <= 16) && edges.iter().product::<i64>() == members.len() as i64 {
+            result.push(Cluster { anchor, members, bytes, coprocessors });
+        }
+    }
+    result
+}
+
+struct Decoded {
+    mode: Mode,
+    pattern: Pattern,
+    input: KeyCounter,
+    results: KeyCounter,
+}
+
+fn decode(host: &dyn Host, level: LevelRef, stack: &ItemStack) -> Option<Decoded> {
+    let layout = patterns::layout(host, stack)?;
+    let (outputs, remainders) = if layout.mode == Mode::Processing {
+        (layout.outputs, Vec::new())
+    } else {
+        let matched = patterns::recipe(host, level, layout.mode, &layout.grid, Some(&layout.recipe))?;
+        (vec![Some(matched.output)], matched.remainders)
+    };
+    let mut inputs = Vec::new();
+    let mut input = KeyCounter::new();
+    let mut results = KeyCounter::new();
+    let outputs = outputs.iter().flatten().map(|stack| {
+        let key = key_for_stack(host, stack)?;
+        let amount = i64::from(stack.count());
+        results.add(&key, amount);
+        Some(GenericStack { what: key, amount })
+    }).collect::<Option<Vec<_>>>()?;
+    for (index, stack) in layout.grid.iter().enumerate() {
+        let Some(stack) = stack else { continue; };
+        let key = key_for_stack(host, stack)?;
+        let amount = i64::from(stack.count());
+        let mut spec = PatternInput::of(key.clone(), amount);
+        if let Some(remainder) = remainders.get(index).and_then(Option::as_ref) {
+            let remains = key_for_stack(host, remainder)?;
+            spec.remainders.push((key.clone(), remains.clone()));
+            results.add(&remains, i64::from(remainder.count()));
+        }
+        input.add(&key, amount);
+        inputs.push(spec);
+    }
+    let pattern = Pattern { definition: key_for_stack(host, stack)?, inputs, outputs };
+    Some(Decoded { mode: layout.mode, pattern, input, results })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Requester { pub(crate) pos: Pos, pub(crate) face: Direction, pub(crate) mounted: bool }
+
+#[derive(Clone)]
+struct Job {
+    output: AeKey,
+    remaining: u32,
+    requester: Option<Requester>,
+    inventory: KeyCounter,
+    tasks: Vec<(AeKey, i64)>,
+    work: Vec<Work>,
+    pending: KeyCounter,
+    paused: bool,
+}
+
+#[derive(Clone)]
+struct Work { pattern: AeKey, machine: Pos, until: i64 }
+
+impl Job {
+    fn read(data: &Compound) -> Option<Self> {
+        let Tag::Compound(job) = data.get(&JOB_DATA.into())? else { return None; };
+        let Tag::String(output) = job.get(&"output".into())? else { return None; };
+        let Tag::Int(remaining) = job.get(&"remaining".into())? else { return None; };
+        let requester = if let Some(Tag::IntArray(bus)) = job.get(&"bus".into()) {
+            let &[x, y, z, face, mount] = bus.as_slice() else { return None; };
+            Some(Requester { pos: [x, y, z], face: *Direction::ALL.get(usize::try_from(face).ok()?)?, mounted: mount != 0 })
+        } else { None };
+        let mut inventory = KeyCounter::new();
+        for (key, count) in read_keys(job.get(&"inventory".into())?)? { inventory.add(&key, count); }
+        let mut work = Vec::new();
+        if let Some(Tag::List(entries)) = job.get(&"work".into()) {
+            for entry in entries {
+                let (Tag::String(pattern), Tag::IntArray(pos), Tag::Long(until)) =
+                    (entry.get("pattern")?, entry.get("machine")?, entry.get("until")?) else { return None; };
+                work.push(Work { pattern: parse_key(&pattern.to_string().ok()?)?, machine: pos.as_slice().try_into().ok()?, until: *until });
+            }
+        }
+        let mut pending = KeyCounter::new();
+        if let Some(tag) = job.get(&"pending".into()) {
+            for (key, count) in read_keys(tag)? { pending.add(&key, count); }
+        }
+        Some(Self { output: parse_key(&output.to_string().ok()?)?, remaining: u32::try_from(*remaining).ok()?, requester, inventory,
+            tasks: read_keys(job.get(&"tasks".into())?)?, work, pending,
+            paused: matches!(job.get(&"paused".into()), Some(Tag::Byte(1))) })
+    }
+
+    fn write(&self, data: &mut Compound) {
+        if self.tasks.is_empty() && self.inventory.iter().all(|(_, count)| count <= 0) && !self.waiting() {
+            data.remove(&JOB_DATA.into());
+            return;
+        }
+        let mut job: Compound = [("output".into(), Tag::String(key_text(&self.output).as_str().into())),
+            ("remaining".into(), Tag::Int(self.remaining as i32)),
+            ("inventory".into(), write_keys(self.inventory.iter())),
+            ("tasks".into(), write_keys(self.tasks.iter().map(|(key, count)| (key, *count))))].into();
+        if let Some(bus) = self.requester {
+            let [x, y, z] = bus.pos;
+            job.insert("bus".into(), Tag::IntArray(vec![x, y, z, bus.face as i32, i32::from(bus.mounted)]));
+        }
+        job.insert("work".into(), Tag::List(self.work.iter().map(|work| Tag::Compound([
+            ("pattern".into(), Tag::String(key_text(&work.pattern).as_str().into())),
+            ("machine".into(), Tag::IntArray(work.machine.to_vec())), ("until".into(), Tag::Long(work.until)),
+        ].into())).collect()));
+        if self.waiting() { job.insert("pending".into(), write_keys(self.pending.iter())); }
+        if self.paused { job.insert("paused".into(), Tag::Byte(1)); }
+        data.insert(JOB_DATA.into(), Tag::Compound(job));
+    }
+
+    fn waiting(&self) -> bool { self.pending.iter().any(|(_, count)| count > 0) }
+
+    fn cancel(&mut self) {
+        self.tasks.clear();
+        self.work.clear();
+        self.pending = KeyCounter::new();
+        self.requester = None;
+        self.remaining = 0;
+        self.paused = false;
+    }
+}
+
+fn read_keys(tag: &Tag) -> Option<Vec<(AeKey, i64)>> {
+    let Tag::List(items) = tag else { return None; };
+    items.iter().map(|entry| {
+        let (Tag::String(key), Tag::Long(count)) = (entry.get("key")?, entry.get("count")?) else { return None; };
+        (*count > 0).then_some((parse_key(&key.to_string().ok()?)?, *count))
+    }).collect()
+}
+
+fn write_keys<'a>(items: impl Iterator<Item = (&'a AeKey, i64)>) -> Tag {
+    Tag::List(items.filter(|(_, count)| *count > 0).map(|(key, count)| Tag::Compound([
+        ("key".into(), Tag::String(key_text(key).as_str().into())), ("count".into(), Tag::Long(count)),
+    ].into())).collect())
+}
+
+struct Catalog {
+    book: PatternBook,
+    entries: HashMap<AeKey, (Decoded, Vec<Pos>)>,
+}
+
+pub(crate) fn craftables(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> impl Iterator<Item = AeKey> {
+    catalog(host, level, network).entries.into_values().flat_map(|(entry, _)| entry.pattern.outputs.into_iter().map(|stack| stack.what))
+}
+
+fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalog {
+    let mut catalog = Catalog { book: PatternBook::new(), entries: HashMap::new() };
+    for &provider in &network.providers {
+        let Some(entity) = host.block_entity(level, provider) else { continue; };
+        let assemblers: Vec<_> = Direction::ALL.into_iter().map(|side| neighbor(provider, side))
+            .filter(|&pos| storage::block_is(host, level, pos, ASSEMBLER)).collect();
+        for index in 0..PATTERNS {
+            let Some(stack) = entity.item_slot(host, index as u32).ok().flatten() else { continue; };
+            let Some(pattern) = decode(host, level, &stack) else { continue; };
+            let destinations = if pattern.mode == Mode::Processing { vec![provider] } else { assemblers.clone() };
+            if destinations.is_empty() { continue; }
+            let key = pattern.pattern.definition.clone();
+            if let Some((_, available)) = catalog.entries.get_mut(&key) {
+                for pos in destinations { if !available.contains(&pos) { available.push(pos); } }
+            } else if catalog.entries.len() < MAX_PATTERNS {
+                catalog.book.add(pattern.pattern.clone(), 0);
+                catalog.entries.insert(key, (pattern, destinations));
+            }
+        }
+    }
+    catalog
+}
+
+pub(crate) fn active_cpu_count(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> u16 {
+    network.cpus.iter().filter(|cluster| !job_holders(host, level, cluster).is_empty()).count().min(u16::MAX as usize) as u16
+}
+
+fn job_holders(host: &dyn Host, level: LevelRef, cluster: &Cluster) -> Vec<(Pos, BlockEntityRef, Compound)> {
+    cluster.members.iter().filter_map(|&pos| {
+        let entity = host.block_entity(level, pos)?;
+        let data = entity.data(host)?;
+        data.contains_key(&JOB_DATA.into()).then_some((pos, entity, data))
+    }).collect()
+}
+
+pub(crate) fn preview(host: &dyn ServerHost, level: LevelRef, network: &PoweredStorage,
+    key: &AeKey, amount: u32, order: &crate::terminal_view::CraftOrder) -> crate::terminal_view::CraftPlan {
+    use crate::terminal_view::{CraftPlan, CpuChoice, PlanEntry};
+    let mut report = CraftPlan { window: order.window, request: order.request, ..Default::default() };
+    if amount == 0 || network.providers.is_empty() { return report; }
+    let catalog = catalog(host, level, network);
+    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let mut stock = KeyCounter::new();
+    for (key, count) in storage.entries() { stock.add(&key, count); }
+    crafting::limit_calculation(20_000, None);
+    let Ok(plan) = crafting::calculate(&catalog.book, &stock, key, i64::from(amount), CalculationStrategy::ReportMissingItems) else { return report; };
+    report.bytes = plan.bytes;
+    let mut entries = HashMap::<AeKey, PlanEntry>::new();
+    for (item, count) in plan.used_items.iter() { entries.entry(item.clone()).or_default().available = count; }
+    for (item, count) in plan.missing_items.iter() { entries.entry(item.clone()).or_default().missing = count; }
+    for (pattern, times) in &plan.pattern_times {
+        for output in &pattern.outputs {
+            let entry = entries.entry(output.what.clone()).or_default();
+            entry.craft = entry.craft.saturating_add(output.amount.saturating_mul(*times));
+        }
+    }
+    let mut entries: Vec<_> = entries.into_iter().collect();
+    entries.sort_by(|(a, _), (b, _)| (a != key).cmp(&(b != key)).then_with(|| a.cmp(b)));
+    report.entries = entries.into_iter().take(256).map(|(key, mut entry)| { entry.item = key.id().to_owned(); entry }).collect();
+    report.cpus = network.cpus.iter().filter(|cpu| cpu.bytes >= plan.bytes && job_holders(host, level, cpu).is_empty())
+        .take(64).map(|cpu| CpuChoice { x: cpu.anchor[0], y: cpu.anchor[1], z: cpu.anchor[2], bytes: cpu.bytes, coprocessors: cpu.coprocessors.min(u16::MAX as usize) as u16 }).collect();
+    report.cpus.sort_by_key(|cpu| (cpu.bytes, cpu.x, cpu.y, cpu.z));
+    report.possible = !plan.simulation && !plan.pattern_times.is_empty() && !report.cpus.is_empty();
+    report
+}
+
+pub(crate) fn request(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
+    key: &AeKey, amount: u32, requester: Option<Requester>,
+) -> bool {
+    request_with_cpu(host, level, network, key, amount, requester, None, CalculationStrategy::CraftLess)
+}
+
+pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
+    key: &AeKey, amount: u32, requester: Option<Requester>, selected: Option<Pos>, strategy: CalculationStrategy,
+) -> bool {
+    if network.providers.is_empty() || network.cpus.is_empty() || !(1..=MAX_REQUEST).contains(&amount) { return false; }
+    let mut available = Vec::new();
+    for cluster in &network.cpus {
+        if selected.is_some_and(|pos| cluster.anchor != pos) { continue; }
+        let active = job_holders(host, level, cluster);
+        if !active.is_empty() {
+            if requester.is_some() && active.iter().any(|(_, _, data)| Job::read(data).is_some_and(|job| job.requester == requester)) { return false; }
+            continue;
+        }
+        let Some(entity) = host.block_entity(level, cluster.anchor) else { continue; };
+        let Some(data) = entity.data(host) else { continue; };
+        available.push((cluster.bytes, entity, data));
+    }
+    if available.is_empty() { return false; }
+    let catalog = catalog(host, level, network);
+    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let mut stock = KeyCounter::new();
+    for (key, count) in storage.entries() { stock.add(&key, count); }
+    crafting::limit_calculation(20_000, None);
+    let Ok(plan) = crafting::calculate(&catalog.book, &stock, key, i64::from(amount), strategy) else { return false; };
+    if plan.simulation || plan.pattern_times.is_empty() { return false; }
+    available.sort_by_key(|(bytes, _, _)| *bytes);
+    let Some((_, cpu, mut data)) = available.into_iter().find(|(bytes, _, _)| *bytes >= plan.bytes) else { return false; };
+    for (ingredient, count) in plan.used_items.iter().filter(|(_, count)| *count > 0) {
+        let Ok(count) = u32::try_from(count) else { return false; };
+        if storage.extract(ingredient, count, Actionable::Modulate) != count { return false; }
+    }
+    let job = Job { output: key.clone(), remaining: plan.final_output.amount as u32, requester, inventory: plan.used_items,
+        tasks: plan.pattern_times.iter().map(|(pattern, count)| (pattern.definition.clone(), *count)).collect(), work: Vec::new(), pending: KeyCounter::new(), paused: false };
+    job.write(&mut data);
+    let changed = host.transaction(|host, tx| {
+        let changed = storage.write(host, tx)?;
+        if cpu.replace_data(host, data) != Ok(true) { return Err(()); }
+        Ok(changed)
+    });
+    let success = changed.is_ok();
+    terminal::mark_changed(host, changed);
+    success
+}
+
+fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, cpu: BlockEntityRef, origin: Pos,
+    mut data: Compound, mut job: Job, time: i64, parallel: usize,
+) {
+    let catalog = catalog(host, level, network);
+    let mut reserved = KeyCounter::new();
+    let mut running = KeyCounter::new();
+    let mut work = std::mem::take(&mut job.work);
+    let mut modified = false;
+    for work in work.drain(..) {
+        let Some((pattern, positions)) = catalog.entries.get(&work.pattern) else { modified = true; continue; };
+        let machine = host.block_entity(level, work.machine);
+        let tag = machine.and_then(|entity| entity.data(host));
+        if !positions.contains(&work.machine) || !tag.as_ref().is_some_and(|tag| {
+            matches!(tag.get(&"ae2_crafting_cpu".into()), Some(Tag::IntArray(pos)) if *pos == origin)
+            && matches!(tag.get(&MACHINE_TIME.into()), Some(Tag::Long(until)) if *until == work.until)
+        }) {
+            modified = true;
+            continue;
+        }
+        if work.until > time {
+            reserved.add_all(&pattern.input);
+            running.add(&work.pattern, 1);
+            job.work.push(work);
+        } else {
+            modified = true;
+            let Some((_, count)) = job.tasks.iter_mut().find(|(key, count)| *key == work.pattern && *count > 0) else { continue; };
+            if pattern.input.iter().any(|(key, count)| job.inventory.get(key) < count) { continue; }
+            job.inventory.remove_all(&pattern.input);
+            job.inventory.add_all(&pattern.results);
+            *count -= 1;
+        }
+    }
+    if modified {
+        job.tasks.retain(|(_, count)| *count > 0);
+        job.write(&mut data);
+        if cpu.replace_data(host, data.clone()) != Ok(true) { return; }
+    }
+    for _ in job.work.len()..parallel.min(16) {
+        let dispatched = job.tasks.iter().enumerate().find_map(|(index, (key, _))| {
+            let (pattern, providers) = catalog.entries.get(key)?;
+            if pattern.mode != Mode::Processing || pattern.input.iter().any(|(key, count)| job.inventory.get(key) - reserved.get(key) < count) {
+                return None;
+            }
+            send_processing(host, level, network, cpu, &mut data, &job, index, pattern, providers)
+        });
+        if let Some(next) = dispatched {
+            job = next;
+            continue;
+        }
+        let selected = job.tasks.iter().find_map(|(key, count)| {
+            if *count <= running.get(key) { return None; }
+            let (pattern, positions) = catalog.entries.get(key)?;
+            if pattern.mode == Mode::Processing { return None; }
+            if pattern.input.iter().any(|(key, count)| job.inventory.get(key) - reserved.get(key) < count) { return None; }
+            let (pos, machine, nbt) = positions.iter().find_map(|&pos| {
+                let entity = host.block_entity(level, pos)?;
+                let nbt = entity.data(host)?;
+                (machine_ready(host, entity, &nbt, time) && entity.item_slot(host, ASSEMBLER_PATTERN as u32).ok()?.is_none())
+                    .then_some((pos, entity, nbt))
+            })?;
+            Some((key.clone(), pattern, pos, machine, nbt))
+        });
+        let Some((key, pattern, pos, machine, mut machine_data)) = selected else { break; };
+        let end = time + cycle_time(host, machine);
+        machine_data.insert(MACHINE_TIME.into(), Tag::Long(end));
+        machine_data.insert("ae2_crafting_start".into(), Tag::Long(time));
+        machine_data.insert("ae2_crafting_cpu".into(), Tag::IntArray(origin.to_vec()));
+        job.work.push(Work { pattern: key.clone(), machine: pos, until: end });
+        job.write(&mut data);
+        let result = host.transaction(|host, tx| {
+            if !network.pay(host, tx, 5) { return Err(()); }
+            if machine.replace_data(host, machine_data) != Ok(true) || cpu.replace_data(host, data.clone()) != Ok(true) { return Err(()); }
+            Ok(())
+        });
+        if result.is_err() { break; }
+        reserved.add_all(&pattern.input);
+        running.add(&key, 1);
+    }
+}
+
+fn send_processing(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, cpu: BlockEntityRef,
+    data: &mut Compound, job: &Job, task: usize, pattern: &Decoded, providers: &[Pos],
+) -> Option<Job> {
+    let ingredients = pattern.input.iter().map(|(key, count)| {
+        let stack = stack_for_key(host, key, 1)?;
+        Some((ItemResource::of(&stack), u32::try_from(count).ok()?))
+    }).collect::<Option<Vec<_>>>()?;
+    let mut next = job.clone();
+    next.inventory.remove_all(&pattern.input);
+    next.pending.add_all(&pattern.results);
+    next.tasks[task].1 -= 1;
+    next.tasks.retain(|(_, count)| *count > 0);
+    let mut saved = data.clone();
+    next.write(&mut saved);
+    for &provider in providers {
+        for side in Direction::ALL {
+            let target = neighbor(provider, side);
+            let Some(block) = level.block(host, target) else { continue; };
+            if matches!(block.id(host).as_str(), PROVIDER | crate::DRIVE) { continue; }
+            let Some(handler) = level.capability(host, &ITEMS, target, Some(side.opposite())) else { continue; };
+            let sent = host.transaction(|host, tx| {
+                for (resource, amount) in &ingredients {
+                    if handler.insert_any(host, tx, resource, *amount) != *amount { return Err(()); }
+                }
+                if !network.pay(host, tx, 5) || cpu.replace_data(host, saved.clone()) != Ok(true) { return Err(()); }
+                Ok(())
+            });
+            if sent.is_ok() {
+                *data = saved;
+                return Some(next);
+            }
+        }
+    }
+    None
+}
+
+/// Credits items awaiting a machine return. Caller extracts the source in the same transaction.
+pub(crate) fn accept_processing(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
+    key: &AeKey, amount: u32,
+) -> Result<u32, ()> {
+    let mut remaining = amount;
+    for cluster in &network.cpus {
+        for (_, cpu, mut data) in job_holders(host, level, cluster) {
+            let Some(mut job) = Job::read(&data) else { continue; };
+            let accepted = job.pending.get(key).clamp(0, i64::from(remaining)) as u32;
+            if accepted == 0 { continue; }
+            job.pending.remove(key, i64::from(accepted));
+            job.inventory.add(key, i64::from(accepted));
+            job.write(&mut data);
+            if cpu.replace_data(host, data) != Ok(true) { return Err(()); }
+            remaining -= accepted;
+            if remaining == 0 { return Ok(amount); }
+        }
+    }
+    Ok(amount - remaining)
+}
+
+fn flush(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, cpu: BlockEntityRef,
+    mut data: Compound, mut job: Job,
+) {
+    let handler = job.requester.and_then(|bus| buses::crafting_destination(host, level, network, bus, &job.output));
+    let claimed = if handler.is_some() { job.inventory.get(&job.output).clamp(0, i64::from(job.remaining)) as u32 } else { 0 };
+    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let changed = host.transaction(|host, tx| {
+        let mut modified = false;
+        if let Some(handler) = handler && claimed > 0 {
+            let stack = stack_for_key(host, &job.output, 1).ok_or(())?;
+            let moved = handler.insert_any(host, tx, &ItemResource::of(&stack), claimed);
+            job.inventory.remove(&job.output, i64::from(moved));
+            job.remaining -= moved;
+            modified = moved > 0;
+        }
+        let contents: Vec<_> = job.inventory.iter().map(|(key, count)| (key.clone(), count)).collect();
+        for (key, count) in contents {
+            let reserved = if claimed > 0 && key == job.output { i64::from(job.remaining) } else { 0 };
+            let moved = storage.insert(&key, count.saturating_sub(reserved).clamp(0, i64::from(u32::MAX)) as u32);
+            job.inventory.remove(&key, i64::from(moved));
+            modified |= moved > 0;
+        }
+        if !modified { return Err(()); }
+        let changed = storage.write(host, tx)?;
+        job.write(&mut data);
+        if cpu.replace_data(host, data) != Ok(true) { return Err(()); }
+        Ok(changed)
+    });
+    terminal::mark_changed(host, changed);
+}
+
+fn machine_ready(host: &dyn Host, machine: BlockEntityRef, data: &Compound, time: i64) -> bool {
+    !matches!(data.get(&MACHINE_TIME.into()), Some(Tag::Long(end)) if end.saturating_add(4) > time)
+        && (0..GRID).all(|slot| machine.item_slot(host, slot as u32).is_ok_and(|stack| stack.is_none()))
+}
+
+pub(crate) fn register(registrar: &mut dyn Registrar) {
+    for (id, kind, slots) in [(PROVIDER, Machine::Provider, PATTERNS + RETURNED), (ASSEMBLER, Machine::Assembler, ASSEMBLER_SLOTS)]
+        .into_iter().chain(CPU_BLOCKS.into_iter().map(|id| (id, Machine::Cpu, 1))) {
+        let key = registrar.block_key(id);
+        let entity = registrar.block_entity_type(id).blocks(&[id]).build();
+        registrar.block_entity_part(&entity, kind).expect("register autocrafting block entity");
+        registrar.menu_part(id, kind);
+        let (inputs, outputs) = match kind {
+            Machine::Provider => ((PATTERNS..slots).collect::<Vec<_>>(), Vec::new()),
+            Machine::Assembler => ((0..GRID).collect(), vec![ASSEMBLER_OUTPUT]),
+            Machine::Cpu => (Vec::new(), Vec::new()),
+        };
+        registrar.block_container(&key, ModContainer { slots, faces: std::array::from_fn(|_| inputs.iter().chain(&outputs).copied().collect()),
+            inputs, outputs, menu: Some(id.to_owned()) });
+    }
+}
+
+
+#[derive(Clone, Copy)]
+enum Machine { Provider, Cpu, Assembler }
+
+impl Machine {
+    fn texture(self) -> (&'static str, f32, f32) {
+        match self {
+            Self::Provider => ("ae2:gui/pattern_provider", 176.0, 215.0),
+            Self::Assembler => ("ae2:gui/molecular_assembler", 176.0, 199.0),
+            Self::Cpu => ("ae2:gui/craftingcpu", 238.0, CPU_FRAME),
+        }
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for Machine {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for Machine {
+    fn screen(&self, _: &dyn Host, _: &mut ScreenEvent<'_>) -> Option<Screen> {
+        let (_, width, height) = self.texture();
+        let slots = match self {
+            Self::Provider => (0..PATTERNS + RETURNED).map(|slot| Some([8.0 + (slot % 9) as f32 * 18.0, if slot < PATTERNS { 45.0 } else { 97.0 }])).collect(),
+            Self::Assembler => (0..GRID).map(|slot| Some([29.0 + (slot % 3) as f32 * 18.0, 31.0 + (slot / 3) as f32 * 18.0]))
+                .chain([Some([126.0, 16.0]), Some([126.0, 49.0])]).chain((0..UPGRADES).map(|slot| Some(upgrades::upgrade_slot(slot)))).collect(),
+            Self::Cpu => vec![None],
+        };
+        let height = if matches!(self, Self::Cpu) { CPU_HEIGHT } else { height };
+        Some(Screen { width, height, slots, inventory_x: if matches!(self, Self::Cpu) { 39.0 } else { 8.0 },
+            inventory_y: height - 84.0, own_background: true, own_labels: true, ..Screen::default() })
+    }
+
+    fn screen_click(&self, host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
+        match self {
+            Self::Assembler => upgrades::machine_button(host, event, 199.0),
+            Self::Cpu if !event.right && event.data.get(2).is_some_and(|&tasks| tasks != 0) && (160.0..180.0).contains(&event.at[1]) => {
+                if (163.0..213.0).contains(&event.at[0]) { Some(1) }
+                else if (103.0..153.0).contains(&event.at[0]) { Some(2) }
+                else { None }
+            }
+            Self::Cpu if !event.right && (218.0..232.0).contains(&event.at[0]) && (19.0..157.0).contains(&event.at[1]) => {
+                let pages = cpu_detail_count(event.data).div_ceil(CPU_PAGE_SIZE).max(1);
+                let fraction = ((event.at[1] - 19.0) / 137.0).clamp(0.0, 1.0);
+                Some(100 + (fraction * (pages - 1) as f32).round() as i32)
+            }
+            _ => None,
+        }
+    }
+
+    fn screen_tooltip(&self, host: &dyn ClientHost, event: &mut ScreenTooltipEvent<'_>) {
+        if !matches!(self, Self::Cpu) || !(9.0..213.0).contains(&event.at[0]) || !(20.0..157.0).contains(&event.at[1]) { return; }
+        let index = ((event.at[1] - 20.0) / 23.0) as usize * 3 + ((event.at[0] - 9.0) / 68.0) as usize;
+        let Some((item, counts)) = cpu_detail(host, event.data, index) else { return; };
+        let id = item.id(host);
+        event.lines.push(crate::terminal_view::default_name(&id, |key| host.translate(key)));
+        for (key, count) in ["cpu_stored", "cpu_crafting", "cpu_scheduled"].into_iter().zip(counts) {
+            let key = format!("gui.ae2.horizon.{key}");
+            event.lines.push(format!("{} {count}", host.translate(&key).unwrap_or(key)));
+        }
+    }
+
+    fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+        let (sprite, width, height) = self.texture();
+        let [x, y] = event.origin;
+        event.draw.sprite(sprite, [0.0, 0.0, width, height], [x, y, width, height], None);
+        let title = match self {
+            Self::Provider => "block.ae2.pattern_provider",
+            Self::Assembler => "block.ae2.molecular_assembler",
+            Self::Cpu => "gui.ae2.horizon.crafting_cpu",
+        };
+        upgrades::label(host, event.draw, title, [x + 8.0, y + 6.0]);
+        if !matches!(self, Self::Cpu) { upgrades::label(host, event.draw, "container.inventory", [x + 8.0, y + height - 95.0]); }
+        match self {
+            Self::Provider => {
+                upgrades::label(host, event.draw, "gui.ae2.horizon.patterns", [x + 8.0, y + 34.0]);
+                upgrades::label(host, event.draw, "gui.ae2.horizon.crafting_returns", [x + 8.0, y + 86.0]);
+                for slot in 0..PATTERNS { upgrades::empty_slot_icon(host, event.draw, slot, [x + 8.0 + slot as f32 * 18.0, y + 45.0], [240.0, 112.0]); }
+            }
+            Self::Assembler => {
+                upgrades::draw_slots(host, event.draw, [x, y], UPGRADE_START, UPGRADES);
+                upgrades::empty_slot_icon(host, event.draw, ASSEMBLER_PATTERN, [x + 126.0, y + 16.0], [240.0, 112.0]);
+                for slot in 0..GRID {
+                    upgrades::draw_filter_slot(event.draw, [x + 29.0 + (slot % 3) as f32 * 18.0, y + 31.0 + (slot / 3) as f32 * 18.0]);
+                }
+                let bar = event.data.first().copied().unwrap_or(0).clamp(0, 18) as f32;
+                if bar > 0.0 { event.draw.sprite(sprite, [176.0, 18.0 - bar, 6.0, bar], [x + 148.0, y + 66.0 - bar, 6.0, bar], None); }
+            }
+            Self::Cpu => draw_cpu(host, event, width),
+        }
+    }
+    fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) { event.ticks = true; }
+
+    fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+        if event.entity.id() != MONITOR { return None; }
+        Some(event.entity.nbt.get(&MONITOR_DATA.into()).map(|value| (MONITOR_DATA.into(), value.clone())).into_iter().collect())
+    }
+
+    fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+        if event.state.block().id(host) != MONITOR { return; }
+        let Some(Tag::List(display)) = event.entity.nbt.get(&MONITOR_DATA.into()) else { return; };
+        let Some(Tag::Compound(data)) = display.first() else { return; };
+        let Some(Tag::Compound(stack)) = data.get(&"item".into()) else { return; };
+        let Some(stack) = ItemStack::from_nbt(host, stack) else { return; };
+        let Some(Tag::Int(remaining)) = data.get(&"remaining".into()) else { return; };
+        let light = event.draw.light();
+        event.draw.push();
+        crate::machine_visuals::orient(host, event);
+        event.draw.set_light(0xf0f0);
+        event.draw.push();
+        event.draw.translate([0.5, 0.58, -0.035]);
+        event.draw.rotate_about([0.0, 1.0, 0.0], 180.0, [0.0; 3]);
+        event.draw.scale([0.47; 3]);
+        event.draw.item(&stack, ItemDisplayContext::Fixed, None, 0);
+        event.draw.pop();
+        let text = Text::literal(remaining.to_string());
+        event.draw.translate([0.5, 0.37, -0.017]);
+        event.draw.rotate_about([0.0, 1.0, 0.0], 180.0, [0.0; 3]);
+        event.draw.scale([0.014, -0.014, 0.014]);
+        let left = -0.5 * event.draw.text_width(&text).unwrap_or(0.0);
+        let _ = event.draw.text(&text, [left, 0.0], 0xd8f4ff, true, Some(0x19142a));
+        event.draw.set_light(light);
+        event.draw.pop();
+        event.draw.keep();
+    }
+
+    fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
+        *event.reply = BlockEntityTickReply::Unchanged;
+        let Some(level) = host.level(host.dimension()) else { return; };
+        let Some(now) = level.game_time(host) else { return; };
+        let offset: i64 = event.pos.into_iter().map(i64::from).sum();
+        match self {
+            Self::Provider if (now + offset).rem_euclid(5) == 0 && event.entity.items.iter().skip(PATTERNS).any(Option::is_some) => {
+                MACHINE_TICKS.lock().unwrap().push((level, *self, event.pos));
+            }
+            Self::Cpu if (now + offset).rem_euclid(3) == 0 => {
+                MACHINE_TICKS.lock().unwrap().push((level, *self, event.pos));
+            }
+            Self::Assembler => {
+                assembler_tick(host, level, event, now);
+                if (now + offset).rem_euclid(4) == 0 && event.entity.items.get(ASSEMBLER_OUTPUT).is_some_and(Option::is_some) {
+                    MACHINE_TICKS.lock().unwrap().push((level, *self, event.pos));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+        if matches!(self, Self::Assembler) { upgrades::machine_click(host, event); return; }
+        if !matches!(self, Self::Cpu) || !matches!(event.context.id, 1 | 2 | 100..=32767) { return; }
+        let Some(level) = host.level(host.dimension()) else { return; };
+        // The menu callback borrows the clicked block entity and temporarily detaches it.
+        // Resolve the whole cluster afterwards, including a job held by that exact block.
+        CPU_ACTIONS.lock().unwrap().push((level, event.context.pos, event.context.id));
+    }
+}
+
+fn draw_cpu(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>, width: f32) {
+    let [x, y] = event.origin;
+    let storage = event.data.first().copied().unwrap_or(0) as u16 as u32
+        | ((event.data.get(1).copied().unwrap_or(0) as u16 as u32) << 16);
+    let tasks = event.data.get(2).copied().unwrap_or(0);
+    let workers = event.data.get(3).copied().unwrap_or(0);
+    let paused = event.data.get(4) == Some(&1);
+    let waiting = event.data.get(5) == Some(&1);
+    let total = event.data.get(6).copied().unwrap_or(0);
+    let remaining = event.data.get(7).copied().unwrap_or(0);
+    let status = if storage == 0 { "gui.ae2.horizon.cpu_unavailable" } else if paused { "gui.ae2.horizon.cpu_paused" }
+        else if tasks == 0 { "gui.ae2.horizon.cpu_idle" } else if waiting { "gui.ae2.horizon.cpu_waiting" } else { "gui.ae2.horizon.cpu_working" };
+    let status = host.translate(status).unwrap_or_else(|| status.to_owned());
+    let status_width = event.draw.text_width(&status);
+    event.draw.text(&status, [x + width - status_width - 8.0, y + 6.0], 0xff404040, false);
+    event.draw.text(&format!("{} KiB · {workers}×", storage / 1024), [x + 8.0, y + 165.0], 0xff404040, false);
+    if total > 0 {
+        let progress = (total - remaining).clamp(0, total);
+        event.draw.text(&format!("{progress} / {total}"), [x + 8.0, y + 175.0], 0xff404040, false);
+    }
+    let page = cpu_page(event.data);
+    let pages = cpu_detail_count(event.data).div_ceil(CPU_PAGE_SIZE).max(1);
+    let scroll = if pages > 1 { page as f32 / (pages - 1) as f32 * 122.0 } else { 0.0 };
+    let scroller = if pages > 1 { "ae2:gui/big_scroller" } else { "ae2:gui/big_scroller_disabled" };
+    event.draw.sprite(scroller, [0.0, 0.0, 12.0, 15.0], [x + 219.0, y + 19.0 + scroll, 12.0, 15.0], None);
+    for i in 0..CPU_PAGE_SIZE {
+        let Some((item, [stored, crafting, scheduled])) = cpu_detail(host, event.data, i) else { continue; };
+        let left = x + 10.0 + (i % 3) as f32 * 68.0;
+        let top = y + 20.0 + (i / 3) as f32 * 23.0;
+        event.draw.item(item, [left + 2.0, top + 3.0], 16.0);
+        let lines = [(stored, "S", 0xff30394c), (crafting, "C", 0xff187a39), (scheduled, "P", 0xff655197)];
+        let mut line = 0;
+        for (count, prefix, color) in lines {
+            if count == 0 { continue; }
+            event.draw.text(&format!("{prefix}:{}", cpu_amount(count)), [left + 21.0, top + 1.0 + line as f32 * 7.0], color, false);
+            line += 1;
+        }
+    }
+    for (left, key) in [(103.0, if paused { "gui.ae2.horizon.resume_job" } else { "gui.ae2.horizon.pause_job" }),
+        (163.0, "gui.ae2.horizon.cancel_job")] {
+        event.draw.fill([x + left, y + 160.0, 50.0, 20.0], 0xff61657b);
+        event.draw.fill([x + left + 1.0, y + 161.0, 48.0, 18.0], if tasks == 0 { 0xffa7a9bb } else { 0xffcbcddd });
+        let text = host.translate(key).unwrap_or_else(|| key.to_owned());
+        let label = left + (50.0 - event.draw.text_width(&text)) / 2.0;
+        event.draw.text(&text, [x + label, y + 166.0], if tasks == 0 { 0xff696b80 } else { 0xff404040 }, false);
+    }
+    event.draw.fill([x + 1.0, y + CPU_FRAME - 1.0, width - 2.0, CPU_HEIGHT - CPU_FRAME], 0xffc7c8d0);
+    for slot in 0..36 {
+        let sx = x + 39.0 + (slot % 9) as f32 * 18.0;
+        let sy = y + CPU_HEIGHT - 84.0 + (slot / 9) as f32 * 18.0 + if slot >= 27 { 4.0 } else { 0.0 };
+        upgrades::draw_filter_slot(event.draw, [sx, sy]);
+    }
+    upgrades::label(host, event.draw, "container.inventory", [x + 39.0, y + CPU_HEIGHT - 95.0]);
+}
+
+fn cpu_amount(amount: u32) -> String {
+    if amount >= 1_000_000 { format!("{}M", amount / 1_000_000) }
+    else if amount >= 10_000 { format!("{}K", amount / 1000) }
+    else { amount.to_string() }
+}
+
+fn cpu_detail_count(data: &[i32]) -> usize { data.get(8).copied().unwrap_or(0).max(0) as usize }
+
+fn cpu_page(data: &[i32]) -> usize { data.get(9).copied().unwrap_or(0).max(0) as usize }
+
+fn cpu_detail(host: &dyn ClientHost, data: &[i32], index: usize) -> Option<(ItemKey, [u32; 3])> {
+    if index >= CPU_PAGE_SIZE || cpu_page(data) * CPU_PAGE_SIZE + index >= cpu_detail_count(data) { return None; }
+    let start = 10 + index * CPU_DETAIL_SIZE;
+    let detail = data.get(start..start + CPU_DETAIL_SIZE)?;
+    let mut cache = CPU_ITEMS.lock().unwrap();
+    let items = cache.get_or_insert_with(|| host.item_keys().into_iter().filter_map(|key| {
+        let id = crate::terminal_view::item_registry_id(host, &key.id(host))?;
+        Some((u16::try_from(id).ok()?, key))
+    }).collect());
+    let item = *items.get(&(detail[0] as u16))?;
+    let counts = std::array::from_fn(|i| u32::from(detail[1 + i * 2] as u16) | (u32::from(detail[2 + i * 2] as u16) << 16));
+    Some((item, counts))
+}
+
+pub(crate) fn reset_cpu_view() {
+    *CPU_ITEMS.lock().unwrap() = None;
+}
+
+pub(crate) fn reset_cpu_server() {
+    *CPU_PAGES.lock().unwrap() = None;
+    CPU_ACTIONS.lock().unwrap().clear();
+    MACHINE_TICKS.lock().unwrap().clear();
+}
+
+#[mod_api::horizon_part]
+impl MenuPart for Machine {
+    fn menu_slot_rules(&self, host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
+        if event.container != MenuContainer::Main { return; }
+        match self {
+            Self::Provider if event.slot < PATTERNS => {
+                event.may_place &= patterns::layout(host, event.stack).is_some();
+                event.max_stack = 1;
+            }
+            Self::Assembler if event.slot >= UPGRADE_START => upgrades::slot_rule(host, event, UPGRADE_START, ASSEMBLER_SLOTS),
+            Self::Assembler if event.slot == ASSEMBLER_PATTERN => {
+                event.may_place &= patterns::layout(host, event.stack).is_some_and(|pattern| pattern.mode != Mode::Processing);
+                event.max_stack = 1;
+            }
+            Self::Assembler if event.slot < GRID => {
+                // A shift-click is routed to the first accepting slot. Reserve upgrade
+                // cards and encoded patterns for their dedicated slots unless the
+                // currently encoded recipe actually calls for that exact ingredient.
+                let id = event.stack.item().id(host);
+                let special = id == Card::Speed.id() || Mode::ALL.into_iter().any(|mode| id == mode.item());
+                if special {
+                    let required = event.context.slot(MenuContainer::Main, ASSEMBLER_PATTERN)
+                        .and_then(|stack| patterns::layout(host, stack))
+                        .and_then(|pattern| pattern.grid.get(event.slot).cloned().flatten());
+                    event.may_place &= required.and_then(|stack| key_for_stack(host, &stack))
+                        .is_some_and(|key| key_for_stack(host, event.stack).as_ref() == Some(&key));
+                }
+            }
+            _ => event.may_place = false,
+        }
+    }
+}
+
+fn set_flag(host: &mut dyn ServerHost, pos: Pos, name: &str, value: bool) {
+    host.set_block_property_with(pos, name, if value { "true" } else { "false" }, BlockUpdateFlags::CLIENTS.bits() as i32);
+}
+
+pub(crate) fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
+    // Horizon temporarily detaches the entity during its own tick. Commit work after it is back.
+    let actions: Vec<_> = CPU_ACTIONS.lock().unwrap().extract_if(.., |(queued, _, _)| *queued == level).collect();
+    for (_, pos, action) in actions { cpu_action(host, level, pos, action); }
+    let ready: Vec<_> = MACHINE_TICKS.lock().unwrap().extract_if(.., |(queued, _, _)| *queued == level).collect();
+    let Some(now) = level.game_time(host) else { return; };
+    let mut visited = HashSet::new();
+    for (_, machine, pos) in ready {
+        match machine {
+            Machine::Cpu if visited.insert(pos) => cpu_tick(host, level, pos, now, &mut visited),
+            Machine::Provider => provider_tick(host, level, pos),
+            Machine::Assembler => eject_assembly(host, level, pos),
+            _ => {}
+        }
+    }
+}
+
+fn cpu_action(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, action: i32) {
+    let Some(network) = power::autocrafting_network(host, level, pos) else { return; };
+    let Some(cluster) = network.cpus.iter().find(|cluster| cluster.members.contains(&pos)) else { return; };
+    if action >= 100 {
+        CPU_PAGES.lock().unwrap().get_or_insert_with(HashMap::new).insert((level, pos), (action - 100) as usize);
+        return;
+    }
+    let Some((cpu, mut data, mut job)) = job_holders(host, level, cluster).into_iter().find_map(|(_, cpu, data)| {
+        let job = Job::read(&data)?;
+        Some((cpu, data, job))
+    }) else { return; };
+    if action == 1 { job.cancel(); } else { job.paused = !job.paused; }
+    job.write(&mut data);
+    let _ = cpu.replace_data(host, data);
+}
+
+fn eject_assembly(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) {
+    if !storage::block_is(host, level, pos, ASSEMBLER) { return; }
+    let Some(machine) = host.block_entity(level, pos) else { return; };
+    let Some(output) = machine.item_slot(host, ASSEMBLER_OUTPUT as u32).ok().flatten() else { return; };
+    let product = ItemResource::of(&output);
+    for side in Direction::ALL {
+        let target = neighbor(pos, side);
+        if storage::block_is(host, level, target, ASSEMBLER) || storage::block_is(host, level, target, crate::DRIVE) { continue; }
+        let Some(inventory) = level.capability(host, &ITEMS, target, Some(side.opposite())) else { continue; };
+        if host.transaction(|host, tx| {
+            let moved = inventory.insert_any(host, tx, &product, output.count());
+            if moved == 0 || !machine.set_item_slot(host, tx, ASSEMBLER_OUTPUT as u32, output.clone().shrink(moved)).map_err(|_| ())? {
+                return Err(());
+            }
+            Ok(())
+        }).is_ok() {
+            let _ = machine.set_changed(host);
+            break;
+        }
+    }
+}
+
+fn cpu_details(host: &dyn Host, level: LevelRef, job: Option<&Job>) -> Vec<(u16, [i64; 3])> {
+    let mut details = HashMap::<AeKey, [i64; 3]>::new();
+    if let Some(job) = job {
+        for (key, count) in job.inventory.iter() { details.entry(key.clone()).or_default()[0] += count; }
+        for (key, count) in job.pending.iter() { details.entry(key.clone()).or_default()[1] += count; }
+        let mut running = KeyCounter::new();
+        for work in &job.work { running.add(&work.pattern, 1); }
+        for (key, count) in &job.tasks {
+            let Some(pattern) = stack_for_key(host, key, 1).and_then(|stack| decode(host, level, &stack)) else { continue; };
+            let active = running.get(key).min(*count);
+            for (output, amount) in pattern.results.iter() {
+                let values = details.entry(output.clone()).or_default();
+                values[1] = values[1].saturating_add(amount.saturating_mul(active));
+                values[2] = values[2].saturating_add(amount.saturating_mul(count - active));
+            }
+        }
+    }
+    let mut details: Vec<_> = details.into_iter().filter(|(_, values)| values.iter().any(|&amount| amount > 0)).collect();
+    details.sort_by_cached_key(|(key, _)| key_text(key));
+    details.into_iter().filter_map(|(key, values)| Some((u16::try_from(crate::terminal_view::item_registry_id(host, key.id())?).ok()?, values))).take(i16::MAX as usize).collect()
+}
+
+fn append_cpu_details(status: &mut Vec<i32>, details: &[(u16, [i64; 3])], page: usize) {
+    let page = page.min(details.len().div_ceil(CPU_PAGE_SIZE).saturating_sub(1));
+    status.extend([details.len() as i32, page as i32]);
+    for &(item, values) in details.iter().skip(page * CPU_PAGE_SIZE).take(CPU_PAGE_SIZE) {
+        status.push(i32::from(item as i16));
+        for count in values {
+            let amount = count.clamp(0, i64::from(u32::MAX)) as u32;
+            status.extend([i32::from(amount as i16), i32::from((amount >> 16) as i16)]);
+        }
+    }
+    status.resize(CPU_DATA_SLOTS, 0);
+}
+
+fn cpu_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, now: i64, visited: &mut HashSet<Pos>) {
+    let Some(entity) = host.block_entity(level, pos) else { return; };
+    let network = power::autocrafting_network(host, level, pos);
+    let Some((network, cluster)) = network.as_ref().and_then(|network| {
+        network.cpus.iter().find(|cluster| cluster.members.contains(&pos)).map(|cluster| (network, cluster))
+    }) else {
+        set_flag(host, pos, "busy", false);
+        let _ = entity.set_data_slots(host, vec![0; CPU_DATA_SLOTS]);
+        sync_monitor(host, level, pos, entity, None);
+        return;
+    };
+    visited.extend(cluster.members.iter().copied());
+    let active = job_holders(host, level, cluster).into_iter().find_map(|(owner, cpu, data)| {
+        let job = Job::read(&data)?;
+        Some((owner, cpu, data, job))
+    });
+    let tasks = active.as_ref().map_or(0, |(_, _, _, job)| job.tasks.iter().map(|(_, count)| *count).sum::<i64>().max(1));
+    let job = active.as_ref().map(|(_, _, _, job)| job);
+    let total = job.map_or(0, |job| job.remaining as i32);
+    let remaining = job.map_or(0, |job| (i64::from(job.remaining) - job.inventory.get(&job.output)).clamp(0, i64::from(job.remaining)) as i32);
+    let status = vec![i32::from(cluster.bytes as i16), i32::from((cluster.bytes >> 16) as i16),
+        tasks.min(i64::from(i16::MAX)) as i32, (cluster.coprocessors + 1) as i32,
+        i32::from(job.is_some_and(|job| job.paused)), i32::from(job.is_some_and(Job::waiting)), total, remaining];
+    let details = cpu_details(host, level, job);
+    for &member in &cluster.members {
+        set_flag(host, member, "busy", active.is_some());
+        if let Some(entity) = host.block_entity(level, member) {
+            let mut status = status.clone();
+            let page = {
+                let mut pages = CPU_PAGES.lock().unwrap();
+                let pages = pages.get_or_insert_with(HashMap::new);
+                if details.is_empty() { pages.remove(&(level, member)); 0 } else { pages.get(&(level, member)).copied().unwrap_or(0) }
+            };
+            append_cpu_details(&mut status, &details, page);
+            let _ = entity.set_data_slots(host, status);
+            sync_monitor(host, level, member, entity, active.as_ref().map(|(_, _, _, job)| job));
+        }
+    }
+    if let Some((owner, cpu, data, job)) = active {
+        if job.paused { return; }
+        if job.tasks.is_empty() {
+            if !job.waiting() { flush(host, level, network, cpu, data, job); }
+        }
+        else { craft(host, level, network, cpu, owner, data, job, now, cluster.coprocessors + 1); }
+    }
+}
+
+fn sync_monitor(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, entity: BlockEntityRef, job: Option<&Job>) {
+    if !storage::block_is(host, level, pos, MONITOR) { return; }
+    let entry = job.and_then(|job| {
+        let stack = stack_for_key(host, &job.output, 1)?.to_nbt(host)?;
+        let remaining = (i64::from(job.remaining) - job.inventory.get(&job.output)).clamp(0, i64::from(i32::MAX));
+        Some(Tag::Compound([("item".into(), Tag::Compound(stack)), ("remaining".into(), Tag::Int(remaining as i32))].into()))
+    });
+    let display = Tag::List(entry.into_iter().collect());
+    let previous = entity.data(host).and_then(|value| value.get(&MONITOR_DATA.into()).cloned());
+    if previous.as_ref() == Some(&display) || (previous.is_none() && job.is_none()) { return; }
+    if entity.merge_data(host, [(MONITOR_DATA.into(), display)].into()) == Ok(true) { host.block_entity_sync(pos); }
+}
+
+fn provider_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) {
+    let Some(network) = power::autocrafting_network(host, level, pos) else { return; };
+    let Some(entity) = host.block_entity(level, pos) else { return; };
+    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let changed = host.transaction(|host, tx| {
+        for slot in PATTERNS..PATTERNS + RETURNED {
+            let Some(stack) = entity.item_slot(host, slot as u32).ok().flatten() else { continue; };
+            let Some(key) = key_for_stack(host, &stack) else { continue; };
+            let credited = accept_processing(host, level, &network, &key, stack.count())?;
+            let amount = credited + storage.insert(&key, stack.count() - credited);
+            if amount > 0 && !entity.set_item_slot(host, tx, slot as u32, stack.clone().shrink(amount)).map_err(|_| ())? { return Err(()); }
+        }
+        storage.write(host, tx)
+    });
+    terminal::mark_changed(host, changed);
+}
+
+fn menu_data(event: &mut BlockEntityTickEvent<'_>, data: Vec<i32>) {
+    if event.entity.data != data {
+        event.entity.data = data;
+        *event.reply = BlockEntityTickReply::Changed;
+    }
+}
+
+fn assembler_tick(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEvent<'_>, now: i64) {
+    let progress = if let (Some(Tag::Long(start)), Some(Tag::Long(end))) =
+        (event.entity.nbt.get(&"ae2_crafting_start".into()), event.entity.nbt.get(&MACHINE_TIME.into())) {
+        if *end > now { ((now - *start + 1) * 18 / (*end - *start).max(1)).clamp(1, 18) as i32 } else { 0 }
+    } else { 0 };
+    set_flag(host, event.pos, "working", progress > 0);
+    menu_data(event, vec![progress]);
+    if progress > 0 || now.rem_euclid(3) != 0 { return; }
+    let Some(pattern) = event.entity.items.get(ASSEMBLER_PATTERN).and_then(Option::as_ref) else { return; };
+    let Some(layout) = patterns::layout(host, pattern).filter(|pattern| pattern.mode != Mode::Processing) else { return; };
+    let inputs = &event.entity.items[..GRID];
+    if inputs.iter().zip(&layout.grid).any(|(actual, required)| match (actual, required) {
+        (Some(actual), Some(required)) => key_for_stack(host, actual) != key_for_stack(host, required),
+        (None, None) => false,
+        _ => true,
+    }) { return; }
+    let Some(result) = patterns::recipe(host, level, layout.mode, &layout.grid, Some(&layout.recipe)) else { return; };
+    let output = match event.entity.items.get(ASSEMBLER_OUTPUT).and_then(Option::as_ref) {
+        Some(old) if key_for_stack(host, old) == key_for_stack(host, &result.output) => {
+            let count = old.count() + result.output.count();
+            if count > terminal::stack_limit(host, old) { return; }
+            let mut stack = old.clone();
+            if stack.set_count(count).is_err() { return; }
+            stack
+        }
+        Some(_) => return,
+        None => result.output,
+    };
+    let mut next = Vec::with_capacity(GRID);
+    for (slot, input) in inputs.iter().enumerate() {
+        let remainder = result.remainders.get(slot).cloned().flatten();
+        let left = input.as_ref().and_then(|stack| stack.clone().shrink(1));
+        if left.is_some() && remainder.is_some() { return; }
+        next.push(left.or(remainder));
+    }
+    if !power::pay_machine(host, event.pos, 5_000) { return; }
+    let end = now + delay(upgrades::count(host, &event.entity.items, UPGRADE_START, Card::Speed));
+    for (index, stack) in next.into_iter().enumerate() { event.entity.items[index] = stack; }
+    event.entity.items[ASSEMBLER_OUTPUT] = Some(output);
+    event.entity.nbt.insert("ae2_crafting_start".into(), Tag::Long(now));
+    event.entity.nbt.insert(MACHINE_TIME.into(), Tag::Long(end));
+    event.entity.nbt.remove(&"ae2_crafting_cpu".into());
+    *event.reply = BlockEntityTickReply::Changed;
+}
+
+pub(crate) fn drop_job(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) {
+    let Some(id) = level.state_block(event.state).filter(|id| CPU_BLOCKS.contains(id)) else { return; };
+    let Some(mut data) = event.block_entity.and_then(|entity| level.block_entity_data(entity)) else { return; };
+    let Some(mut job) = Job::read(&data) else { return; };
+    job.cancel();
+    job.write(&mut data);
+    let Some(job) = data.remove(&JOB_DATA.into()) else { return; };
+    let saved: Compound = [("id".into(), Tag::String(id.into())), (JOB_DATA.into(), job)].into();
+    if let Some(drop) = event.drops.first_mut() {
+        let mut components = drop.stack.components().map(Compound::from).unwrap_or_default();
+        components.insert("minecraft:block_entity_data".into(), Tag::Compound(saved));
+        let _ = drop.stack.set_components(components);
+    }
+}
+
+fn cycle_time(host: &dyn Host, assembler: BlockEntityRef) -> i64 {
+    delay((UPGRADE_START..ASSEMBLER_SLOTS).filter(|&slot| assembler.item_slot(host, slot as u32).ok().flatten()
+        .is_some_and(|stack| Card::of(host, &stack) == Some(Card::Speed))).count())
+}
+
+fn delay(cards: usize) -> i64 { [20, 14, 10, 7, 5, 3][cards.min(UPGRADES)] }
+

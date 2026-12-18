@@ -7,12 +7,13 @@ use mod_api::*;
 
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 const CELL_KEY: &str = "ae2:cell";
+const CONFIG_KEY: &str = "ae2:cell_config";
 
 pub(crate) fn block_is(host: &dyn Host, level: LevelRef, pos: [i32; 3], id: &str) -> bool {
     level.block(host, pos).is_some_and(|block| block.id(host) == id)
 }
 
-fn cell_type(id: &str) -> Option<CellType> {
+pub(crate) fn cell_type(id: &str) -> Option<CellType> {
     let size = id.strip_prefix("ae2:item_storage_cell_")?;
     StorageTier::ALL.into_iter().find(|tier| tier.name_prefix == size).map(CellType::item_cell)
 }
@@ -48,11 +49,11 @@ fn decode_components(encoded: &str) -> Option<Compound> {
     }
 }
 
-fn key_text(key: &AeKey) -> String {
+pub(crate) fn key_text(key: &AeKey) -> String {
     format!("{}|{}|{}|{}", key.id(), key.fuzzy_search_value(), key.fuzzy_search_max_value(), key.components())
 }
 
-fn parse_key(text: &str) -> Option<AeKey> {
+pub(crate) fn parse_key(text: &str) -> Option<AeKey> {
     let mut parts = text.splitn(4, '|');
     let id = parts.next()?;
     Identifier::parse(id).ok()?;
@@ -65,7 +66,8 @@ pub(crate) fn key_for_stack(host: &dyn Host, stack: &ItemStack) -> Option<AeKey>
     let id = stack.item().id(host);
     let stack_nbt = Tag::Compound(stack.to_nbt(host)?);
     let patch = stack_nbt.get("components");
-    if cell_type(&id).is_some() && patch.and_then(|tag| tag.get(CUSTOM_DATA)).and_then(|tag| tag.get(CELL_KEY)).is_some() {
+    if cell_type(&id).is_some() && patch.and_then(|tag| tag.get(CUSTOM_DATA))
+        .is_some_and(|tag| tag.get(CELL_KEY).is_some() || tag.get(CONFIG_KEY).is_some()) {
         return None;
     }
     let components = match patch {
@@ -133,7 +135,75 @@ fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCel
     if contents.item_count > cell_type.total_bytes * cell_type.key_type.amount_per_byte() {
         return None;
     }
-    Some(BasicCellInventory::new(cell_type, &[], FuzzyMode::IgnoreAll, CellUpgrades::default(), &contents))
+    let settings = cell_settings(stack);
+    let has = |card| settings.cards.contains(&Some(card));
+    use crate::upgrades::Card;
+    let upgrades = CellUpgrades { inverter: has(Card::Inverter), fuzzy: has(Card::Fuzzy),
+        equal_distribution: has(Card::Equal), void: has(Card::Void) };
+    let fuzzy = settings.fuzzy();
+    let config: Vec<_> = settings.filters.into_iter().flatten().collect();
+    Some(BasicCellInventory::new(cell_type, &config, fuzzy, upgrades, &contents))
+}
+
+pub(crate) struct CellSettings {
+    pub filters: [Option<AeKey>; 63],
+    pub cards: [Option<crate::upgrades::Card>; 4],
+    pub mode: usize,
+}
+
+impl CellSettings {
+    fn fuzzy(&self) -> FuzzyMode { FuzzyMode::VALUES[self.mode] }
+}
+
+pub(crate) fn cell_settings(stack: &ItemStack) -> CellSettings {
+    let mut settings = CellSettings { filters: std::array::from_fn(|_| None), cards: [None; 4], mode: 0 };
+    let patch = stack.components().map(Compound::from).unwrap_or_default();
+    let Some(config) = patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CONFIG_KEY)) else { return settings };
+    if let Some(Tag::List(filters)) = config.get("filters") {
+        for (slot, filter) in settings.filters.iter_mut().zip(filters) {
+            if let Tag::String(text) = filter { *slot = text.to_string().ok().and_then(|text| parse_key(&text)); }
+        }
+    }
+    if let Some(Tag::List(cards)) = config.get("cards") {
+        for (slot, card) in settings.cards.iter_mut().zip(cards) {
+            if let Tag::String(id) = card { *slot = id.to_string().ok().and_then(|id| crate::upgrades::Card::from_id(&id)); }
+        }
+    }
+    if let Some(Tag::Byte(mode)) = config.get("fuzzy") { settings.mode = (*mode).clamp(0, 4) as usize; }
+    settings
+}
+
+pub(crate) fn cell_keys(stack: &ItemStack) -> Vec<AeKey> {
+    let patch = stack.components().map(Compound::from).unwrap_or_default();
+    patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CELL_KEY)).and_then(read_entries)
+        .map(|contents| contents.keys).unwrap_or_default()
+}
+
+pub(crate) fn write_cell_settings(mut stack: ItemStack, settings: &CellSettings) -> Option<ItemStack> {
+    let mut patch = stack.components().map(Compound::from).unwrap_or_default();
+    let mut custom = match patch.remove(&CUSTOM_DATA.into()) {
+        Some(Tag::Compound(data)) => data,
+        None => Compound::new(),
+        Some(_) => return None,
+    };
+    if settings.filters.iter().all(Option::is_none) && settings.cards.iter().all(Option::is_none) && settings.mode == 0 {
+        custom.remove(&CONFIG_KEY.into());
+    } else {
+        let mut config = Compound::new();
+        config.insert("filters".into(), Tag::List(settings.filters.iter().map(|key| {
+            let value = key.as_ref().map(key_text).unwrap_or_default();
+            Tag::String(value.as_str().into())
+        }).collect()));
+        config.insert("cards".into(), Tag::List(settings.cards.iter().map(|card| Tag::String(card.map_or("", |card| card.id()).into())).collect()));
+        config.insert("fuzzy".into(), Tag::Byte(settings.mode as i8));
+        custom.insert(CONFIG_KEY.into(), Tag::Compound(config));
+    }
+    if !custom.is_empty() {
+        patch.remove(&"!minecraft:custom_data".into());
+        patch.insert(CUSTOM_DATA.into(), Tag::Compound(custom));
+    }
+    stack.set_components(patch).ok()?;
+    Some(stack)
 }
 
 fn write_inventory(stack: &mut ItemStack, contents: &CellContents) -> Result<(), ()> {

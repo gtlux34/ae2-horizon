@@ -1,0 +1,48 @@
+{
+  "textures": {
+    "indicator": "ae2:block/part/monitor_sides_status_has_channel",
+    "particle": "ae2:block/transparent"
+  },
+  "elements": [
+    {
+      "from": [
+        6,
+        6,
+        4
+      ],
+      "to": [
+        10,
+        10,
+        5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#indicator",
+          "neoforge_data": {
+            "color": "#FFD5BDF4"
+          }
+        },
+        "up": {
+          "texture": "#indicator",
+          "neoforge_data": {
+            "color": "#FFD5BDF4"
+          }
+        },
+        "east": {
+          "texture": "#indicator",
+          "neoforge_data": {
+            "color": "#FFD5BDF4"
+          }
+        },
+        "west": {
+          "texture": "#indicator",
+          "neoforge_data": {
+            "color": "#FFD5BDF4"
+          }
+        }
+      },
+      "light_emission": 15,
+      "shade": false
+    }
+  ]
+}

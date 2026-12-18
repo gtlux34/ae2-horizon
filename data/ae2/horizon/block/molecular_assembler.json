@@ -1,0 +1,27 @@
+{
+  "state_light": {
+    "properties": [
+      "working"
+    ],
+    "values": {
+      "true": 6,
+      "false": 0
+    }
+  },
+  "template": "minecraft:beacon",
+  "state_properties": {
+    "working": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "working": "false"
+  },
+  "properties": {
+    "explosion_resistance": 11,
+    "requires_tool": true,
+    "light": 0,
+    "sounds": "minecraft:iron_block",
+    "hardness": 3.0
+  }
+}

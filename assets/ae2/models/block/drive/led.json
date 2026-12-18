@@ -1,0 +1,44 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "led": "ae2:block/drive/led_white"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        -0.001,
+        -0.001
+      ],
+      "to": [
+        5,
+        1,
+        0.999
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "north": {
+          "texture": "#led",
+          "tintindex": 0
+        },
+        "up": {
+          "texture": "#led",
+          "tintindex": 0
+        },
+        "down": {
+          "texture": "#led",
+          "tintindex": 0
+        },
+        "east": {
+          "texture": "#led",
+          "tintindex": 0
+        },
+        "west": {
+          "texture": "#led",
+          "tintindex": 0
+        }
+      }
+    }
+  ]
+}

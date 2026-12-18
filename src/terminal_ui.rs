@@ -1,5 +1,7 @@
-use crate::terminal_view::{self, CATALOG_LIMIT, COLUMNS, Order, Query, ROWS, SEARCH_LENGTH, Status, TITLE, View};
+use crate::{crafting_terminal, pattern_terminal};
+use crate::terminal_view::{self, CATALOG_LIMIT, COLUMNS, Order, Query, ROWS, SEARCH_LENGTH, Status, StockFilter, TITLE, View};
 use mod_api::client::widgets::{Outcome, TextField, WidgetId, Widgets};
+use mod_api::client::hud_layout::{GuiDraw, PoseOp};
 use mod_api::text::TextContent;
 use mod_api::*;
 use std::sync::Mutex;
@@ -9,7 +11,6 @@ const TEXT_FIELD: &str = "ae2:gui/ae2_text_field";
 const STATES: &str = "ae2:gui/ae2_states";
 const SCROLLER: &str = "ae2:gui/ae2_big_scroller";
 const SCROLLER_DISABLED: &str = "ae2:gui/ae2_big_scroller_disabled";
-const ROW_HEIGHT: f32 = ROWS as f32 * 18.0;
 const INK: u32 = 0xff404040;
 const WHITE: u32 = 0xffeeeeee;
 const NO_POWER_INK: u32 = 0xffa11e26;
@@ -23,6 +24,7 @@ struct ClientState {
     pane: Option<Pane>,
     view: Option<View>,
     catalog: Option<Vec<CatalogEntry>>,
+    craft_open: Option<terminal_view::CraftOpen>,
 }
 
 struct CatalogEntry {
@@ -40,10 +42,157 @@ struct Pane {
     sent: i32,
     edited_at: u64,
     scrolling: bool,
+    frozen: bool,
+    compact: bool,
+    pattern_rows: u8,
+    pattern_drag: bool,
+    pattern_intercepted: bool,
+    pattern_scroll: Option<u16>,
+    filter: StockFilter,
+    layout_sequence: i32,
+    amount: Option<AmountDialog>,
+}
+
+struct AmountDialog {
+    target: terminal_view::Craftable,
+    item: ItemKey,
+    widgets: Widgets,
+    field: WidgetId,
+    invalid: bool,
+    order: Option<terminal_view::CraftOrder>,
+    plan: Option<terminal_view::CraftPlan>,
+    cpu: usize,
+    plan_row: usize,
+    plan_scrolling: bool,
+}
+
+impl AmountDialog {
+    fn new(host: &dyn ClientHost, screen: &ScreenView<'_>, item: ItemKey, target: terminal_view::Craftable) -> Self {
+        let [x, y] = amount_origin(screen);
+        let mut widgets = Widgets::new();
+        let mut input = TextField::new([x + 48.0, y + 55.0, 66.0, 12.0], 48);
+        input.bordered = false;
+        input.text_color = WHITE;
+        input.set_value("1");
+        input.edit.select_all();
+        let field = widgets.add_text_field(input);
+        widgets.set_focus(host, Some(field));
+        Self { target, item, widgets, field, invalid: false, order: None, plan: None, cpu: 0, plan_row: 0, plan_scrolling: false }
+    }
+
+    fn value(&self) -> &str { self.widgets.text_field(self.field).map_or("", TextField::value) }
+
+    fn next(&mut self, host: &dyn ClientHost, window: i32) {
+        if self.order.is_some() { return; }
+        let Some((amount, ensure)) = amount_expression(self.value()) else { self.invalid = true; return; };
+        let order = terminal_view::CraftOrder { window, target: self.target, amount: amount as u16, ensure,
+            preview: true, request: host.millis() as i32, cpu: None };
+        if terminal_view::send_order(host, &order) { self.order = Some(order); self.widgets.set_focus(host, None); }
+    }
+
+    fn start(&self, host: &dyn ClientHost) -> bool {
+        let (Some(plan), Some(order)) = (&self.plan, &self.order) else { return false; };
+        if !plan.possible { return false; }
+        let mut order = order.clone();
+        order.preview = false;
+        order.cpu = self.cpu.checked_sub(1).and_then(|index| plan.cpus.get(index)).cloned();
+        terminal_view::send_order(host, &order)
+    }
+
+    fn scroll_plan(&mut self, screen: &ScreenView<'_>) {
+        if let Some(plan) = &self.plan {
+            let range = plan.entries.len().div_ceil(3).saturating_sub(5);
+            let [_,y] = plan_origin(screen);
+            self.plan_row = (((screen.mouse[1]-y-26.5)/99.0).clamp(0.0,1.0)*range as f32).round() as usize;
+        }
+    }
+
+    fn adjust(&mut self, increment: i64) {
+        let (amount, ensure) = amount_expression(self.value()).unwrap_or((1, false));
+        let count = (i64::from(amount) + increment).clamp(1, i64::from(crate::autocrafting::MAX_REQUEST));
+        if let Some(field) = self.widgets.text_field_mut(self.field) { field.set_value(&format!("{}{count}", if ensure { "=" } else { "" })); }
+        self.invalid = false;
+    }
+
+    fn draw(&mut self, host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
+        let [x, y] = amount_origin(screen);
+        let [width,height] = draw.size();
+        draw.fill([0.0,0.0,width,height], 0x90000000);
+        if self.order.is_some() {
+            self.draw_plan(host, draw, screen);
+            return;
+        }
+        draw.sprite("ae2:gui/craft_amt", [0.0, 0.0, 176.0, 107.0], [x, y, 176.0, 107.0], None);
+        draw.text(&translated(host, "gui.ae2.horizon.craft_amount", "Select Amount"), [x + 8.0, y + 6.0], INK, false);
+        modal_icon(draw,[x-18.0,y+2.0],[176.0,0.0]);
+        draw.item(self.item, [x + 23.0, y + 53.0], 16.0);
+        for (button, text, _) in amount_buttons(screen) { dialog_button(draw, button, text, screen.mouse); }
+        dialog_button(draw, [x + 120.0, y + 51.0, 38.0, 20.0], &translated(host, "gui.ae2.horizon.next", "Next"), screen.mouse);
+        modal_icon(draw,[x+152.0,y-5.0],[96.0,16.0]);
+        draw.sprite(TEXT_FIELD,[0.0,24.0,66.0,12.0],[x+48.0,y+55.0,66.0,12.0],None);
+        if let Some(field) = self.widgets.text_field_mut(self.field) { field.rect = [x + 50.0, y + 57.0, 62.0, 10.0]; }
+        let _ = self.widgets.draw(draw, host, screen.mouse);
+        if self.invalid {
+            draw.text(&translated(host, "gui.ae2.horizon.invalid_amount", "Invalid amount"), [x + 20.0, y + 92.0], NO_POWER_INK, false);
+        }
+    }
+
+    fn draw_plan(&self, host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
+        let [x,y] = plan_origin(screen);
+        draw.sprite("ae2:gui/craftingreport",[0.0,0.0,238.0,206.0],[x,y,238.0,206.0],None);
+        modal_icon(draw,[x-18.0,y+2.0],[176.0,0.0]);
+        let Some(plan) = &self.plan else {
+            draw.text(&translated(host,"gui.ae2.horizon.plan_calculating","Calculating crafting plan..."),[x+8.0,y+7.0],INK,false);
+            dialog_button(draw,[x+6.0,y+181.0,50.0,20.0],&translated(host,"gui.ae2.horizon.cancel","Cancel"),screen.mouse);
+            return;
+        };
+        let title = translated(host,"gui.ae2.horizon.plan_title","Crafting Plan - %s Bytes Used").replace("%s",&plan.bytes.to_string());
+        draw.text(&title,[x+8.0,y+7.0],INK,false);
+        for (index,entry) in plan.entries.iter().skip(self.plan_row*3).take(15).enumerate() {
+            let left=x+8.0+(index%3) as f32*68.0;
+            let top=y+19.0+(index/3) as f32*23.0;
+            if let Ok(id) = Identifier::parse(&entry.item) && let Some(item) = host.item_key(&id) {
+                draw.item(item,[left+49.0,top+3.0],16.0);
+            }
+            let lines: Vec<_> = [("gui.ae2.horizon.plan_available", "Available", entry.available, INK),
+                ("gui.ae2.horizon.plan_craft", "To Craft", entry.craft,INK),
+                ("gui.ae2.horizon.plan_missing", "Missing",entry.missing,NO_POWER_INK)].into_iter().filter(|(_,_,n,_)| *n>0).collect();
+            for (line,(key, fallback, count, ink)) in lines.iter().enumerate() {
+                let text=format!("{}: {}",translated(host,key,fallback),count);
+                let scale=0.55;
+                let py=top+11.0-lines.len() as f32*3.0+line as f32*6.0;
+                let px = left+47.0-draw.text_width(&text)*scale;
+                scaled_text(draw,&text,[px,py],scale,*ink,false);
+            }
+        }
+        let max=plan.entries.len().div_ceil(3).saturating_sub(5);
+        let fraction=if max==0 {0.0} else {self.plan_row.min(max) as f32/max as f32};
+        tile(draw,if max==0 {SCROLLER_DISABLED}else{SCROLLER},[0.0,0.0,12.0,15.0],[x+218.0,y+19.0+fraction*99.0]);
+        let selected=self.cpu.checked_sub(1).and_then(|index| plan.cpus.get(index));
+        let label=selected.map_or_else(||translated(host,"gui.ae2.horizon.cpu_auto","Automatic"),|cpu|format!("{} {}, {}, {}",translated(host,"gui.ae2.horizon.cpu","CPU"),cpu.x,cpu.y,cpu.z));
+        dialog_button(draw,[x+19.0,y+138.0,180.0,20.0],&format!("{}: {label}",translated(host,"gui.ae2.horizon.crafting_cpu","Crafting CPU")),screen.mouse);
+        let status=selected.map_or_else(||translated(host,"gui.ae2.horizon.cpu_na","Storage: N/A · Co-Processors: N/A"),|cpu|format!("{}: {} B · {}: {}",translated(host,"gui.ae2.horizon.cpu_storage","Storage"),cpu.bytes,translated(host,"gui.ae2.horizon.cpu_coprocessors","Co-Processors"),cpu.coprocessors));
+        let status=if !plan.possible {
+            if plan.entries.iter().any(|entry|entry.missing>0) { translated(host,"gui.ae2.horizon.plan_missing_status","Missing ingredients") }
+            else if plan.cpus.is_empty() { translated(host,"gui.ae2.horizon.plan_no_cpu","No available crafting CPU") }
+            else { translated(host,"gui.ae2.horizon.plan_unavailable","Plan unavailable") }
+        } else { status };
+        let scale=(206.0/draw.text_width(&status).max(1.0)).min(1.0);
+        let px=x+109.0-draw.text_width(&status)*scale/2.0;
+        scaled_text(draw,&status,[px,y+165.0],scale,if plan.possible{INK}else{NO_POWER_INK},false);
+        dialog_button(draw,[x+6.0,y+181.0,50.0,20.0],&translated(host,"gui.ae2.horizon.cancel","Cancel"),screen.mouse);
+        if plan.possible {
+            dialog_button(draw,[x+162.0,y+181.0,50.0,20.0],&translated(host,"gui.ae2.horizon.start_craft","Start"),screen.mouse);
+        } else {
+            button_skin(draw,[x+162.0,y+181.0,50.0,20.0],"ae2:gui/button_disabled");
+            let text=translated(host,"gui.ae2.horizon.start_craft","Start");
+            draw.text(&text,[x+187.0-draw.text_width(&text)/2.0,y+187.0],0xffb5b5b5,true);
+        }
+    }
 }
 
 impl Pane {
-    fn new(host: &dyn ClientHost, origin: [f32; 2]) -> Self {
+    fn new(host: &dyn ClientHost, origin: [f32; 2], compact: bool, pattern_rows: u8) -> Self {
         let mut widgets = Widgets::new();
         let mut field = TextField::new(search_text_box(origin), SEARCH_LENGTH);
         field.bordered = false;
@@ -52,13 +201,14 @@ impl Pane {
         let search = widgets.add_text_field(field);
         Self {
             widgets, search, order: Order::Name, descending: false, row: 0,
-            sequence: 1, sent: 0, edited_at: host.millis(), scrolling: false,
+            sequence: 1, sent: 0, edited_at: host.millis(), scrolling: false, frozen: false, compact, pattern_rows, pattern_drag: false, pattern_intercepted: false, pattern_scroll: None, filter: StockFilter::All, layout_sequence: 1, amount: None,
         }
     }
 
     fn change(&mut self, host: &dyn ClientHost, reset_row: bool) {
         if reset_row { self.row = 0; }
         self.sequence = self.sequence.saturating_add(1);
+        self.layout_sequence = self.sequence;
         self.edited_at = host.millis();
     }
 
@@ -73,8 +223,8 @@ impl Pane {
     }
 
     fn scroll_to(&mut self, host: &dyn ClientHost, screen: &ScreenView<'_>, view: &View) {
-        let [_, y, _, _] = scroll_bar(origin(screen));
-        let fraction = ((screen.mouse[1] - y - 7.5) / (ROW_HEIGHT - 16.0)).clamp(0.0, 1.0);
+        let [_, y, _, _] = scroll_bar(screen);
+        let fraction = ((screen.mouse[1] - y - 7.5) / (row_height(screen) - 16.0)).clamp(0.0, 1.0);
         let row = (fraction * view.last_row as f32).round() as i32;
         if self.row != row {
             self.row = row;
@@ -84,18 +234,52 @@ impl Pane {
 }
 
 impl TerminalUi {
+    pub(crate) fn modal(&self, host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) -> Flow {
+        if !is_terminal(screen) { return Flow::Continue; }
+        let mut state = self.0.lock().unwrap();
+        if let Some(open) = state.craft_open.take()
+            && state.view.as_ref().is_some_and(|view| view.window == open.window)
+            && let Some(pane) = &mut state.pane
+            && pane.amount.is_none()
+            && let Ok(id) = Identifier::parse(&open.item)
+            && let Some(item) = host.item_key(&id) {
+            pane.amount = Some(AmountDialog::new(host, screen, item, open.target));
+        }
+        if let Some(amount) = state.pane.as_mut().and_then(|pane| pane.amount.as_mut()) {
+            amount.draw(host, draw, screen);
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
+    pub(crate) fn receive_open(&self, open: terminal_view::CraftOpen) {
+        let mut state = self.0.lock().unwrap();
+        if state.view.as_ref().is_some_and(|view| view.window == open.window) { state.craft_open = Some(open); }
+    }
+
+    pub(crate) fn receive_plan(&self, plan: terminal_view::CraftPlan) {
+        let mut state = self.0.lock().unwrap();
+        if let Some(amount) = state.pane.as_mut().and_then(|pane| pane.amount.as_mut())
+            && amount.order.as_ref().is_some_and(|order| order.window == plan.window && order.request == plan.request) {
+            amount.plan = Some(plan);
+        }
+    }
+
     pub(crate) fn receive(&self, mut view: View) {
         view.last_row = view.last_row.max(0);
         view.row = view.row.clamp(0, view.last_row);
-        view.counts.retain(|entry| usize::from(entry.slot) < terminal_view::SLOTS && entry.amount > 0);
+        view.counts.retain(|entry| usize::from(entry.slot) < terminal_view::SLOTS && entry.amount >= 0);
         let mut state = self.0.lock().unwrap();
         if state.view.as_ref().is_some_and(|shown| shown.window != view.window) {
             state.pane = None;
+            state.craft_open = None;
         }
+        let mode_changed = state.view.as_ref().is_some_and(|old| old.pattern_mode != view.pattern_mode);
         if let Some(pane) = &mut state.pane
             && pane.sequence == view.sequence
         {
             pane.row = view.row;
+            if mode_changed || pane.pattern_scroll == Some(view.pattern_row) { pane.pattern_scroll = None; }
         }
         state.view = Some(view);
     }
@@ -104,15 +288,25 @@ impl TerminalUi {
         let mut state = self.0.lock().unwrap();
         state.pane = None;
         state.view = None;
+        state.craft_open = None;
     }
 
     pub(crate) fn reload(&self) {
         self.0.lock().unwrap().catalog = None;
     }
 
+    pub(crate) fn amount_open(&self) -> bool {
+        self.0.lock().unwrap().pane.as_ref().is_some_and(|pane| pane.amount.is_some())
+    }
+
     pub(crate) fn tick(&self, host: &mut dyn ClientHost) {
         let mut state = self.0.lock().unwrap();
-        let ClientState { pane: Some(pane), view: Some(view), catalog } = &mut *state else { return };
+        let ClientState { pane: Some(pane), view: Some(view), catalog, .. } = &mut *state else { return };
+        let frozen = host.modifiers().shift() || pane.amount.is_some();
+        if pane.frozen != frozen {
+            pane.frozen = frozen;
+            pane.sequence = pane.sequence.saturating_add(1);
+        }
         if pane.sequence == pane.sent || host.millis().saturating_sub(pane.edited_at) < SEARCH_DELAY {
             return;
         }
@@ -131,6 +325,10 @@ impl TerminalUi {
             order: pane.order,
             descending: pane.descending,
             row: pane.row,
+            frozen: pane.frozen,
+            compact: pane.compact,
+            pattern_rows: pane.pattern_rows,
+            filter: pane.filter,
             matching_ids,
             localized_order: catalog.iter().map(|entry| entry.id).collect(),
         });
@@ -143,23 +341,44 @@ impl TerminalUi {
         if !is_terminal(screen) { return }
         let mut state = self.0.lock().unwrap();
         let [x, y] = origin(screen);
-        let last_row = state.view.as_ref().map_or(0, |view| view.last_row);
-        let pane = state.pane.get_or_insert_with(|| Pane::new(host, [x, y]));
-        tile(draw, TERMINAL, [0.0, 0.0, 195.0, 17.0], [x, y]);
-        for row in 0..ROWS {
+        let view = state.view.clone().unwrap_or_default();
+        let last_row = view.last_row;
+        let pane = state.pane.get_or_insert_with(|| Pane::new(host, [x, y], compact(screen), if is_pattern(screen) || is_crafting(screen) { rows(screen) as u8 } else { 0 }));
+        if pane.amount.is_some() { return; }
+        let crafting = is_crafting(screen);
+        let pattern = is_pattern(screen);
+        let texture = if pattern { "ae2:gui/pattern" } else if crafting { "ae2:gui/ae2_crafting" } else { TERMINAL };
+        let rows = rows(screen);
+        tile(draw, texture, [0.0, 0.0, 195.0, 17.0], [x, y]);
+        for row in 0..rows {
             let source_y = match row {
                 0 => 17.0,
-                row if row == ROWS - 1 => 53.0,
+                row if row == rows - 1 => 53.0,
                 _ => 35.0,
             };
-            tile(draw, TERMINAL, [0.0, source_y, 195.0, 18.0], [x, y + 17.0 + f32::from(row) * 18.0]);
+            tile(draw, texture, [0.0, source_y, 195.0, 18.0], [x, y + 17.0 + row as f32 * 18.0]);
         }
-        tile(draw, TERMINAL, [0.0, 71.0, 195.0, 99.0], [x, y + 17.0 + ROW_HEIGHT]);
+        let bottom = if crafting || pattern { 180.0 } else { 99.0 };
+        tile(draw, texture, [0.0, 71.0, 195.0, bottom], [x, y + 17.0 + row_height(screen)]);
+        if pattern {
+            draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], INK, false);
+            pattern_terminal::background(host, draw, screen, &view);
+        } else if crafting {
+            draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], INK, false);
+            modal_icon(draw,[x+171.0,y-6.0],[48.0,144.0]);
+            let count = view.pattern_jobs.to_string();
+            let count_x=x+189.0-draw.text_width(&count)*0.75;
+            scaled_text(draw,&count,[count_x,y+4.0],0.75,WHITE,true);
+        }
+        if crafting {
+            draw.text(&translated(host, "gui.ae2.horizon.crafting_terminal_title", "Crafting Terminal"), [x + 8.0, y + screen.rect[3] - 177.0], INK, false);
+            draw.text(&translated(host, "container.inventory", "Inventory"), [x + 8.0, y + screen.rect[3] - 95.0], INK, false);
+        }
 
         let fraction = if last_row == 0 { 0.0 } else { pane.row.min(last_row) as f32 / last_row as f32 };
-        let [sx, sy, _, _] = scroll_bar([x, y]);
+        let [sx, sy, _, _] = scroll_bar(screen);
         let sprite = if last_row == 0 { SCROLLER_DISABLED } else { SCROLLER };
-        tile(draw, sprite, [0.0, 0.0, 12.0, 15.0], [sx + 1.0, sy + fraction * (ROW_HEIGHT - 16.0)]);
+        tile(draw, sprite, [0.0, 0.0, 12.0, 15.0], [sx + 1.0, sy + fraction * (row_height(screen) - 16.0)]);
 
         let [fx, fy, fw, fh] = search_box([x, y]);
         let focused = pane.widgets.focused() == Some(pane.search);
@@ -169,31 +388,49 @@ impl TerminalUi {
         draw.sprite(TEXT_FIELD, [127.0, skin_row, 1.0, 12.0], [fx + fw - 1.0, fy, 1.0, fh], None);
         if let Some(field) = pane.widgets.text_field_mut(pane.search) {
             field.rect = search_text_box([x, y]);
-            field.suggestion = (field.value().is_empty() && !focused).then(|| field.message.clone());
+            field.suggestion = (!pattern && !crafting && field.value().is_empty() && !focused).then(|| field.message.clone());
         }
         let _ = pane.widgets.draw(draw, host, screen.mouse);
+        if (pattern || crafting) && !focused && pane.widgets.text_field(pane.search).is_some_and(|field| field.value().is_empty()) {
+            draw.text(&translated(host,"gui.ae2.horizon.search","Search..."),[fx+3.0,fy+2.0],WHITE,false);
+        }
 
         let sort_icon = match pane.order {
             Order::Name => [0.0, 64.0],
             Order::Amount => [16.0, 64.0],
             Order::Mod => [96.0, 64.0],
         };
-        tab(draw, sort_box([x, y]), sort_icon);
-        tab(draw, direction_box([x, y]), if pane.descending { [16.0, 48.0] } else { [0.0, 48.0] });
+        if pattern || crafting {
+            pattern_toolbar(draw, screen, 0, [176.0,0.0]);
+            pattern_toolbar(draw, screen, 1, sort_icon);
+            pattern_toolbar(draw, screen, 2, [match pane.filter { StockFilter::All => 32.0, StockFilter::Stored => 0.0, StockFilter::Craftable => 48.0 }, 16.0]);
+            let direction = if pattern { 4 } else { 3 };
+            if pattern { pattern_toolbar(draw, screen, 3, [160.0,16.0]); }
+            pattern_toolbar(draw, screen, direction, if pane.descending { [16.0,48.0] } else { [0.0,48.0] });
+            pattern_toolbar(draw, screen, direction+1, [32.0,64.0]);
+            pattern_toolbar(draw, screen, direction+2, [(pane.pattern_rows.saturating_sub(2) as f32)*16.0,208.0]);
+            return;
+        }
+        tab(draw, sort_box(screen), sort_icon);
+        tab(draw, direction_box(screen), if pane.descending { [16.0, 48.0] } else { [0.0, 48.0] });
+        tab(draw, size_box(screen), if pane.compact { [0.0, 208.0] } else { [16.0, 208.0] });
+        tab(draw, filter_box(screen), [match pane.filter { StockFilter::All => 32.0, StockFilter::Stored => 0.0, StockFilter::Craftable => 48.0 }, 16.0]);
     }
 
     pub(crate) fn foreground(&self, host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
         if !is_terminal(screen) { return }
-        let state = self.0.lock().unwrap();
-        let (Some(view), Some(pane)) = (&state.view, &state.pane) else { return };
+        let mut state = self.0.lock().unwrap();
+        let ClientState { view: Some(view), pane: Some(pane), .. } = &mut *state else { return };
+        if let Some(amount) = &mut pane.amount { amount.draw(host, draw, screen); return; }
         let [x, y] = origin(screen);
-        if view.results > 0 {
+        if view.results > 0 && !is_pattern(screen) && !is_crafting(screen) {
             let count = view.results.to_string();
             let width = draw.text_width(&count);
             draw.text(&count, [x + 190.0 - width, y + 6.0], INK, false);
         }
         let notice = match view.status {
             Status::NoPower => Some(("gui.ae2.horizon.no_power", "ME network has no power")),
+            Status::NoChannel => Some(("gui.ae2.horizon.no_channel", "ME terminal has no channel")),
             Status::NoCells => Some(("gui.ae2.horizon.no_cells", "Install a cell in the ME Drive")),
             Status::NoResults if view.sequence == pane.sequence => {
                 Some(("gui.ae2.horizon.no_results", "No matching items"))
@@ -204,22 +441,52 @@ impl TerminalUi {
             let message = translated(host, key, fallback);
             let width = draw.text_width(&message);
             let label_x = x + (176.0 - width) / 2.0;
-            let (ink, background) = if view.status == Status::NoPower {
+            let (ink, background) = if matches!(view.status, Status::NoPower | Status::NoChannel) {
                 (NO_POWER_INK, 0xfff2d6d6)
             } else {
                 (INK, 0xffe1e2e7)
             };
-            draw.fill([label_x - 5.0, y + 63.0, width + 10.0, 15.0], background);
-            draw.text(&message, [label_x, y + 67.0], ink, false);
+            let top = y + 17.0 + row_height(screen) / 2.0 - 7.0;
+            draw.fill([label_x - 5.0, top, width + 10.0, 15.0], background);
+            draw.text(&message, [label_x, top + 4.0], ink, false);
         }
         for count in &view.counts {
             let slot = usize::from(count.slot);
-            let label = short_count(count.amount);
-            let px = x + 24.0 + (slot % COLUMNS) as f32 * 18.0 - draw.text_width(&label);
-            let py = y + 27.0 + (slot / COLUMNS) as f32 * 18.0;
-            draw.text(&label, [px, py], 0xffffffff, true);
+            if slot >= rows(screen)*COLUMNS { continue; }
+            let left = x+8.0+(slot%COLUMNS) as f32*18.0;
+            let top = y+18.0+(slot/COLUMNS) as f32*18.0;
+            let craftable = view.craftable.iter().any(|entry| usize::from(entry.slot)==slot);
+            if craftable && (view.filter == StockFilter::Craftable || count.amount == 0) {
+                stock_label(draw,"+",[left,top]);
+            } else if count.amount > 0 {
+                stock_label(draw,&short_count(count.amount),[left,top]);
+                if craftable { stock_label(draw,"+",[left-11.0,top-11.0]); }
+            }
         }
-        let tooltip = if contains(sort_box([x, y]), screen.mouse) {
+        if is_pattern(screen) { pattern_terminal::foreground(host, draw, screen, view); }
+        if is_crafting(screen) {
+            for (to_player, icon, label, fallback) in [
+                (false, [224.0,192.0], "gui.ae2.horizon.clear_to_network", "Return crafting grid to ME storage"),
+                (true, [232.0,192.0], "gui.ae2.horizon.clear_to_inventory", "Return crafting grid to your inventory"),
+            ] {
+                let rect = clear_button(screen, to_player);
+                let hovered = contains(rect, screen.mouse);
+                draw.sprite(STATES,[icon[0],icon[1],8.0,8.0],rect,None);
+                if hovered {
+                    let message = translated(host, label, fallback);
+                    let [mx, my] = screen.mouse;
+                    draw.fill([mx + 3.0, my - 14.0, draw.text_width(&message) + 8.0, 14.0], 0xf0100010);
+                    draw.text(&message, [mx + 7.0, my - 11.0], WHITE, true);
+                }
+            }
+        }
+        let tooltip = if (is_pattern(screen)||is_crafting(screen)) && contains(toolbar_box(screen, 0), screen.mouse) {
+            Some(translated(host,"gui.ae2.horizon.pattern_help","Choose a mode, set ingredients, then encode a blank pattern."))
+        } else if is_pattern(screen) && contains(toolbar_box(screen, 3), screen.mouse) {
+            Some(translated(host,"gui.ae2.horizon.pattern_item_filter","Items (fluid storage unavailable)"))
+        } else if (is_pattern(screen)||is_crafting(screen)) && contains(toolbar_box(screen, if is_pattern(screen){5}else{4}), screen.mouse) {
+            Some(translated(host,"gui.ae2.horizon.pattern_settings","Use the adjacent controls to adjust the terminal."))
+        } else if contains(sort_box(screen), screen.mouse) {
             let (key, fallback) = match pane.order {
                 Order::Name => ("gui.ae2.horizon.by_name", "name"),
                 Order::Amount => ("gui.ae2.horizon.by_amount", "amount"),
@@ -227,12 +494,21 @@ impl TerminalUi {
             };
             let sort = translated(host, key, fallback);
             Some(translated(host, "gui.ae2.horizon.sort", "Sort by %s").replace("%s", &sort))
-        } else if contains(direction_box([x, y]), screen.mouse) {
+        } else if contains(direction_box(screen), screen.mouse) {
             Some(if pane.descending {
                 translated(host, "gui.ae2.horizon.descending", "Descending")
             } else {
                 translated(host, "gui.ae2.horizon.ascending", "Ascending")
             })
+        } else if contains(size_box(screen), screen.mouse) {
+            Some(translated(host, "gui.ae2.horizon.terminal_height", "Change terminal height"))
+        } else if contains(filter_box(screen), screen.mouse) {
+            let (key, label) = match pane.filter {
+                StockFilter::All => ("gui.ae2.horizon.show_all", "Show stored and craftable"),
+                StockFilter::Stored => ("gui.ae2.horizon.show_stored", "Show stored items"),
+                StockFilter::Craftable => ("gui.ae2.horizon.show_craftable", "Show craftable items"),
+            };
+            Some(translated(host, key, label))
         } else {
             None
         };
@@ -250,6 +526,63 @@ impl TerminalUi {
         let mut state = self.0.lock().unwrap();
         let ClientState { pane: Some(pane), view, .. } = &mut *state else { return Flow::Continue };
         let position = origin(screen);
+        if let Some(amount) = &mut pane.amount {
+            if amount.order.is_some() {
+                let [x,y] = plan_origin(screen);
+                if event.button == 0 {
+                    if contains([x+6.0,y+181.0,50.0,20.0],screen.mouse) { pane.amount = None; }
+                    else if contains([x+162.0,y+181.0,50.0,20.0],screen.mouse) && amount.start(host) { pane.amount = None; }
+                    else if contains([x+19.0,y+138.0,180.0,20.0],screen.mouse) && let Some(plan) = &amount.plan { amount.cpu = (amount.cpu+1)%(plan.cpus.len()+1); }
+                    else if contains([x+218.0,y+19.0,12.0,114.0],screen.mouse) {
+                        amount.plan_scrolling = true;
+                        amount.scroll_plan(screen);
+                    }
+                }
+                return Flow::Cancel;
+            }
+            let [x, y] = amount_origin(screen);
+            if event.button == 0 {
+                if contains([x + 152.0, y - 5.0, 20.0, 20.0], screen.mouse) { pane.amount = None; }
+                else if contains([x + 120.0, y + 51.0, 38.0, 20.0], screen.mouse) {
+                    if let Some(view) = view { amount.next(host, view.window); }
+                } else if let Some((_, _, delta)) = amount_buttons(screen).into_iter().find(|(rect, _, _)| contains(*rect, screen.mouse)) {
+                    amount.adjust(delta);
+                } else { amount.widgets.mouse_pressed(host, screen.mouse, event.button, event.modifiers); }
+            }
+            return Flow::Cancel;
+        }
+        if is_pattern(screen) && let Some(view) = view.as_ref() {
+            if pattern_terminal::scroll_over(screen, view) {
+                if event.button == 0 {
+                    pane.pattern_drag = true;
+                    let row = pattern_terminal::mouse_row(screen, view);
+                    pane.pattern_scroll = Some(row);
+                    terminal_view::send_pattern_action(host, view, row, -1, 0);
+                }
+                pane.pattern_intercepted = true;
+                return Flow::Cancel;
+            }
+            if let Some(slot) = pattern_terminal::control(screen, view) {
+                if matches!(event.button, 0 | 1) {
+                    pane.widgets.set_focus(host, None);
+                    terminal_view::send_pattern_action(host, view, view.pattern_row, slot as i16, event.button as u8);
+                }
+                pane.pattern_intercepted = true;
+                return Flow::Cancel;
+            }
+            if pattern_terminal::status_over(screen) || [0,3,5].into_iter().any(|index| contains(toolbar_box(screen,index), screen.mouse)) { pane.pattern_intercepted = true; return Flow::Cancel; }
+        }
+        if is_crafting(screen) {
+            if [0,4].into_iter().any(|index| contains(toolbar_box(screen,index),screen.mouse)) || contains([screen.rect[0]+171.0,screen.rect[1]-6.0,20.0,20.0],screen.mouse) { return Flow::Cancel; }
+            for to_player in [false, true] {
+                if contains(clear_button(screen, to_player), screen.mouse) {
+                    if let Some(view) = view && event.button == 0 {
+                        terminal_view::send_clear(host, terminal_view::ClearGrid { window: view.window, to_player });
+                    }
+                    return Flow::Cancel;
+                }
+            }
+        }
         if contains(search_box(position), screen.mouse) {
             if event.button == 1 {
                 if let Some(field) = pane.widgets.text_field_mut(pane.search) { field.set_value(""); }
@@ -262,21 +595,33 @@ impl TerminalUi {
             return Flow::Cancel;
         }
         pane.widgets.set_focus(host, None);
-        if contains(sort_box(position), screen.mouse) {
+        if contains(sort_box(screen), screen.mouse) {
             if event.button == 0 {
                 pane.order = pane.order.next();
                 pane.change(host, true);
             }
             return Flow::Cancel;
         }
-        if contains(direction_box(position), screen.mouse) {
+        if contains(direction_box(screen), screen.mouse) {
             if event.button == 0 {
                 pane.descending = !pane.descending;
                 pane.change(host, true);
             }
             return Flow::Cancel;
         }
-        if contains(scroll_bar(position), screen.mouse) {
+        if contains(size_box(screen), screen.mouse) {
+            if event.button == 0 {
+                if is_pattern(screen) || is_crafting(screen) { pane.pattern_rows = if pane.pattern_rows == 4 { 2 } else { pane.pattern_rows + 1 }; }
+                else { pane.compact = !pane.compact; }
+                pane.change(host, true);
+            }
+            return Flow::Cancel;
+        }
+        if contains(filter_box(screen), screen.mouse) {
+            if event.button == 0 { pane.filter = pane.filter.next(); pane.change(host, true); }
+            return Flow::Cancel;
+        }
+        if contains(scroll_bar(screen), screen.mouse) {
             if let Some(view) = view && event.button == 0 {
                 pane.scrolling = true;
                 pane.scroll_to(host, screen, view);
@@ -284,10 +629,16 @@ impl TerminalUi {
             return Flow::Cancel;
         }
         let [x, y] = position;
-        if view.as_ref().is_some_and(|view| view.sequence != pane.sequence)
-            && contains([x + 7.0, y + 17.0, 162.0, ROW_HEIGHT], screen.mouse)
+        if view.as_ref().is_some_and(|view| view.sequence < pane.layout_sequence)
+            && contains([x + 7.0, y + 17.0, 162.0, row_height(screen)], screen.mouse)
         {
             return Flow::Cancel;
+        }
+        if let Some(view) = view.as_ref() && let Some(slot) = stock_slot(screen) {
+            let left_craft = event.button == 0 && event.modifiers & 1 == 0
+                && (view.filter == StockFilter::Craftable || view.counts.iter().any(|count| usize::from(count.slot)==slot && count.amount==0));
+            let pick = mouse_key(event.button).is_some_and(|key| pick_binding(host, &key));
+            if (left_craft || pick) && open_amount(host, screen, pane, view, slot) { return Flow::Cancel; }
         }
         Flow::Continue
     }
@@ -296,6 +647,18 @@ impl TerminalUi {
         if !is_terminal(event.screen) { return Flow::Continue }
         let mut state = self.0.lock().unwrap();
         let ClientState { pane: Some(pane), view, .. } = &mut *state else { return Flow::Continue };
+        if let Some(amount) = &mut pane.amount {
+            if amount.plan_scrolling { amount.scroll_plan(event.screen); }
+            else if amount.order.is_none() { amount.widgets.mouse_dragged(host,event.screen.mouse,event.button); }
+            return Flow::Cancel;
+        }
+        if pane.pattern_intercepted {
+            if pane.pattern_drag && let Some(view) = view {
+                let row = pattern_terminal::mouse_row(event.screen, view);
+                if pane.pattern_scroll != Some(row) { pane.pattern_scroll = Some(row); terminal_view::send_pattern_action(host, view, row, -1, 0); }
+            }
+            return Flow::Cancel;
+        }
         if pane.scrolling {
             if let Some(view) = view { pane.scroll_to(host, event.screen, view); }
             return Flow::Cancel;
@@ -308,6 +671,8 @@ impl TerminalUi {
         if !is_terminal(event.screen) { return Flow::Continue }
         let mut state = self.0.lock().unwrap();
         let Some(pane) = &mut state.pane else { return Flow::Continue };
+        if let Some(amount) = &mut pane.amount { amount.plan_scrolling = false; amount.widgets.mouse_released(event.button); return Flow::Cancel; }
+        if std::mem::take(&mut pane.pattern_intercepted) { pane.pattern_drag = false; return Flow::Cancel; }
         if std::mem::take(&mut pane.scrolling) { return Flow::Cancel }
         let result = pane.widgets.mouse_released(event.button);
         pane.edit_result(host, result)
@@ -316,9 +681,22 @@ impl TerminalUi {
     pub(crate) fn wheel(&self, host: &dyn ClientHost, event: &ScreenMouseScrolledPreEvent<'_>) -> Flow {
         if !is_terminal(event.screen) || event.scroll[1] == 0.0 { return Flow::Continue }
         let [x, y] = origin(event.screen);
-        if !contains([x, y + 17.0, 195.0, ROW_HEIGHT], event.screen.mouse) { return Flow::Continue }
         let mut state = self.0.lock().unwrap();
         let ClientState { pane: Some(pane), view: Some(view), .. } = &mut *state else { return Flow::Continue };
+        if let Some(amount) = &mut pane.amount {
+            if let Some(plan) = &amount.plan {
+                let range = plan.entries.len().div_ceil(3).saturating_sub(5);
+                amount.plan_row = (amount.plan_row as i32 + if event.scroll[1] > 0.0 {-1}else{1}).clamp(0,range as i32) as usize;
+            }
+            return Flow::Cancel;
+        }
+        if is_pattern(event.screen) && pattern_terminal::panel_over(event.screen, view) {
+            let row = (i32::from(pane.pattern_scroll.unwrap_or(view.pattern_row)) + if event.scroll[1] > 0.0 { -1 } else { 1 }).clamp(0, i32::from(view.pattern_max_row)) as u16;
+            pane.pattern_scroll = Some(row);
+            terminal_view::send_pattern_action(host, view, row, -1, 0);
+            return Flow::Cancel;
+        }
+        if !contains([x, y + 17.0, 195.0, row_height(event.screen)], event.screen.mouse) { return Flow::Continue }
         let row = (pane.row + if event.scroll[1] > 0.0 { -1 } else { 1 }).clamp(0, view.last_row);
         if pane.row != row {
             pane.row = row;
@@ -330,8 +708,26 @@ impl TerminalUi {
     pub(crate) fn key(&self, host: &dyn ClientHost, event: &ScreenKeyPressedPreEvent<'_>) -> Flow {
         if !is_terminal(event.screen) { return Flow::Continue }
         let mut state = self.0.lock().unwrap();
-        let Some(pane) = &mut state.pane else { return Flow::Continue };
+        let ClientState { pane: Some(pane), view, .. } = &mut *state else { return Flow::Continue };
+        if let Some(amount) = &mut pane.amount {
+            match event.key {
+                "key.keyboard.escape" => pane.amount = None,
+                "key.keyboard.enter" | "key.keyboard.keypad.enter" => {
+                    if amount.order.is_some() {
+                        if amount.start(host) { pane.amount = None; }
+                    } else if let Some(view) = view { amount.next(host, view.window); }
+                }
+                _ if amount.order.is_none() => { amount.widgets.key_pressed(host, event.key, event.modifiers); amount.invalid = false; }
+                _ => {}
+            }
+            return Flow::Cancel;
+        }
         let focused = pane.widgets.focused() == Some(pane.search);
+        if !focused && !event.repeat && pick_binding(host, event.key)
+            && let Some(view) = view.as_ref() && let Some(slot) = stock_slot(event.screen)
+            && view.sequence >= pane.layout_sequence && open_amount(host,event.screen,pane,view,slot) {
+            return Flow::Cancel;
+        }
         if event.key == "key.keyboard.escape" && focused {
             pane.widgets.set_focus(host, None);
             return Flow::Cancel;
@@ -345,6 +741,7 @@ impl TerminalUi {
         if !is_terminal(event.screen) { return Flow::Continue }
         let mut state = self.0.lock().unwrap();
         let Some(pane) = &mut state.pane else { return Flow::Continue };
+        if let Some(amount) = &mut pane.amount { if amount.order.is_none() { amount.widgets.char_typed(host, event.c); amount.invalid = false; } return Flow::Cancel; }
         let result = pane.widgets.char_typed(host, event.c);
         pane.edit_result(host, result)
     }
@@ -366,9 +763,14 @@ fn catalog_entries(host: &dyn ClientHost) -> Vec<CatalogEntry> {
 }
 
 pub(crate) fn is_terminal(screen: &ScreenView<'_>) -> bool {
-    screen.menu == Some("minecraft:generic_9x6")
+    is_crafting(screen) || is_pattern(screen)
+        || matches!(screen.menu, Some("minecraft:generic_9x6" | "minecraft:generic_9x3"))
         && screen.title.is_some_and(|title| matches!(&title.content, TextContent::Translatable { key, .. } if key == TITLE))
 }
+
+fn is_crafting(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some(crafting_terminal::BLOCK | crafting_terminal::COMPACT | crafting_terminal::TALL)) }
+fn is_pattern(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some(pattern_terminal::BLOCK | pattern_terminal::COMPACT | pattern_terminal::TALL)) }
+fn compact(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some("minecraft:generic_9x3" | crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT)) }
 
 fn origin(screen: &ScreenView<'_>) -> [f32; 2] {
     [screen.rect[0], screen.rect[1]]
@@ -379,9 +781,164 @@ fn search_text_box(origin: [f32; 2]) -> [f32; 4] {
     let [x, y, width, height] = search_box(origin);
     [x + 3.0, y + 2.0, width - 6.0, height - 2.0]
 }
-fn scroll_bar([x, y]: [f32; 2]) -> [f32; 4] { [x + 176.0, y + 18.0, 13.0, ROW_HEIGHT - 1.0] }
-fn sort_box([x, y]: [f32; 2]) -> [f32; 4] { [x - 18.0, y + 17.0, 18.0, 18.0] }
-fn direction_box([x, y]: [f32; 2]) -> [f32; 4] { [x - 18.0, y + 36.0, 18.0, 18.0] }
+fn rows(screen: &ScreenView<'_>) -> usize {
+    match screen.menu {
+        Some(crafting_terminal::BLOCK) => 3,
+        Some(crafting_terminal::TALL) => 4,
+        Some(pattern_terminal::BLOCK) => pattern_terminal::ROWS,
+        Some(pattern_terminal::TALL) => 4,
+        Some(crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT) => 2,
+        Some("minecraft:generic_9x3") => 3,
+        _ => usize::from(ROWS),
+    }
+}
+
+fn stock_slot(screen: &ScreenView<'_>) -> Option<usize> {
+    let [x,y] = origin(screen);
+    contains([x+8.0,y+18.0,162.0,row_height(screen)],screen.mouse).then(|| {
+        let col = ((screen.mouse[0]-x-8.0)/18.0) as usize;
+        let row = ((screen.mouse[1]-y-18.0)/18.0) as usize;
+        row*COLUMNS+col
+    })
+}
+
+fn mouse_key(button: i32) -> Option<String> {
+    match button {
+        0 => Some("key.mouse.left".to_owned()),
+        1 => Some("key.mouse.right".to_owned()),
+        2 => Some("key.mouse.middle".to_owned()),
+        3..=7 => Some(format!("key.mouse.{}",button+1)),
+        _ => None,
+    }
+}
+
+fn pick_binding(host: &dyn ClientHost, key: &str) -> bool {
+    host.all_keybinds().into_iter().find(|binding| binding.owner.is_empty() && binding.id == "key.pickItem")
+        .map_or(key == "key.mouse.middle", |binding| binding.key == key)
+}
+
+fn open_amount(host: &dyn ClientHost, screen: &ScreenView<'_>, pane: &mut Pane, view: &View, slot: usize) -> bool {
+    let Some(target) = view.craftable.iter().find(|entry| usize::from(entry.slot)==slot).copied() else { return false; };
+    let Some(menu) = host.screen_menu() else { return false; };
+    if menu.carried(host).flatten().is_some() { return false; }
+    let Some(stack) = menu.slot(host,slot).flatten() else { return false; };
+    pane.widgets.set_focus(host,None);
+    pane.amount = Some(AmountDialog::new(host,screen,stack.item(),target));
+    true
+}
+fn row_height(screen: &ScreenView<'_>) -> f32 { rows(screen) as f32 * 18.0 }
+fn scroll_bar(screen: &ScreenView<'_>) -> [f32; 4] {
+    let [x, y] = origin(screen);
+    [x + 176.0, y + 18.0, 13.0, row_height(screen) - 1.0]
+}
+fn toolbar_box(screen: &ScreenView<'_>, index: usize) -> [f32; 4] {
+    let [x,y] = origin(screen);
+    [x-18.0,y+2.0+index as f32*22.0,18.0,20.0]
+}
+fn pattern_toolbar(draw: &mut dyn DrawContext, screen: &ScreenView<'_>, index: usize, uv: [f32; 2]) {
+    let rect = toolbar_box(screen,index);
+    let u = if contains(rect,screen.mouse) { 212.0 } else { 176.0 };
+    draw.sprite(STATES,[u,128.0,18.0,20.0],rect,None);
+    draw.sprite(STATES,[uv[0],uv[1],16.0,16.0],[rect[0]+1.0,rect[1]+2.0,16.0,16.0],None);
+}
+fn sort_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen)||is_crafting(screen) { toolbar_box(screen,1) } else { [x-18.0,y+17.0,18.0,18.0] } }
+fn direction_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen) { toolbar_box(screen,4) } else if is_crafting(screen) { toolbar_box(screen,3) } else { [x-18.0,y+36.0,18.0,18.0] } }
+fn size_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen) { toolbar_box(screen,6) } else if is_crafting(screen) { toolbar_box(screen,5) } else { [x-18.0,y+55.0,18.0,18.0] } }
+fn filter_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen)||is_crafting(screen) { toolbar_box(screen,2) } else { [x-18.0,y+74.0,18.0,18.0] } }
+fn clear_button(screen: &ScreenView<'_>, to_player: bool) -> [f32; 4] {
+    let [x, y] = origin(screen);
+    [x + if to_player { 91.0 } else { 81.0 }, y + screen.rect[3] - 159.0, 8.0, 8.0]
+}
+
+fn amount_origin(screen: &ScreenView<'_>) -> [f32; 2] {
+    [screen.rect[0] + (screen.rect[2] - 176.0) / 2.0, screen.rect[1] + (screen.rect[3] - 107.0) / 2.0]
+}
+
+fn plan_origin(screen: &ScreenView<'_>) -> [f32;2] {
+    [screen.rect[0]+(screen.rect[2]-238.0)/2.0,screen.rect[1]+(screen.rect[3]-206.0)/2.0]
+}
+
+fn modal_icon(draw: &mut dyn DrawContext,[x,y]:[f32;2],[u,v]:[f32;2]) {
+    tile(draw,STATES,[160.0,192.0,20.0,20.0],[x,y]);
+    tile(draw,STATES,[u,v,16.0,16.0],[x+2.0,y+2.0]);
+}
+
+fn scaled_text(draw: &mut dyn DrawContext,text:&str,[x,y]:[f32;2],scale:f32,color:u32,shadow:bool) {
+    let _ = draw.gui_paint(&[GuiDraw::Push(vec![PoseOp::Translate(x,y),PoseOp::Scale(scale,scale)]),
+        GuiDraw::Text{text:Text::literal(text),x:0,y:0,color,shadow},GuiDraw::Pop]);
+}
+
+fn stock_label(draw: &mut dyn DrawContext, text: &str, [x,y]: [f32;2]) {
+    let scale=0.666;
+    let left=((x+17.0-draw.text_width(text)*scale)/scale).trunc()*scale;
+    let top=((y+15.0-5.0*scale)/scale).trunc()*scale;
+    scaled_text(draw,text,[left,top],scale,0xffffffff,true);
+}
+
+fn amount_buttons(screen: &ScreenView<'_>) -> [([f32; 4], &'static str, i64); 8] {
+    let [x, y] = amount_origin(screen);
+    std::array::from_fn(|index| {
+        let (text, change) = [("+1", 1), ("+10", 10), ("+100", 100), ("+1000", 1000), ("-1", -1), ("-10", -10), ("-100", -100), ("-1000", -1000)][index];
+        let (left,width)=[(20.0,22.0),(48.0,28.0),(82.0,32.0),(120.0,38.0)][index%4];
+        ([x + left, y + if index < 4 { 30.0 } else { 74.0 }, width, 20.0], text, change)
+    })
+}
+
+fn dialog_button(draw: &mut dyn DrawContext, rect: [f32; 4], label: &str, mouse: [f32; 2]) {
+    let [x, y, width, height] = rect;
+    button_skin(draw,rect,if contains(rect,mouse){"ae2:gui/button_highlighted"}else{"ae2:gui/button"});
+    let text_width = draw.text_width(label);
+    draw.text(label, [x + (width - text_width) / 2.0, y + (height - 8.0) / 2.0], WHITE, true);
+}
+
+fn button_skin(draw: &mut dyn DrawContext,[x,y,w,h]:[f32;4],texture:&str) {
+    draw.sprite(texture,[0.0,0.0,3.0,20.0],[x,y,3.0,h],None);
+    draw.sprite(texture,[3.0,0.0,194.0,20.0],[x+3.0,y,w-6.0,h],None);
+    draw.sprite(texture,[197.0,0.0,3.0,20.0],[x+w-3.0,y,3.0,h],None);
+}
+
+/// Integer expressions used by the crafting amount field. All arithmetic is checked,
+/// and the input length and final quantity are bounded before a request is sent.
+fn amount_expression(input: &str) -> Option<(u32, bool)> {
+    fn expr(bytes: &[u8], pos: &mut usize, min_precedence: u8) -> Option<i64> {
+        let mut value = if bytes.get(*pos) == Some(&b'(') {
+            *pos += 1;
+            let result = expr(bytes, pos, 0)?;
+            if bytes.get(*pos) != Some(&b')') { return None; }
+            *pos += 1;
+            result
+        } else {
+            let start = *pos;
+            while bytes.get(*pos).is_some_and(u8::is_ascii_digit) { *pos += 1; }
+            std::str::from_utf8(&bytes[start..*pos]).ok()?.parse().ok()?
+        };
+        while let Some(&operator) = bytes.get(*pos) {
+            let precedence = match operator { b'+' | b'-' => 1, b'*' | b'/' => 2, _ => break };
+            if precedence < min_precedence { break; }
+            *pos += 1;
+            let rhs = expr(bytes, pos, precedence + 1)?;
+            value = match operator { b'+' => value.checked_add(rhs)?, b'-' => value.checked_sub(rhs)?, b'*' => value.checked_mul(rhs)?, b'/' => value.checked_div(rhs)?, _ => unreachable!() };
+        }
+        Some(value)
+    }
+    if input.len() > 48 { return None; }
+    let text: String = input.chars().filter(|c| !c.is_whitespace()).collect();
+    let (ensure, text) = text.strip_prefix('=').map_or((false, text.as_str()), |text| (true, text));
+    let mut pos = 0;
+    let amount = u32::try_from(expr(text.as_bytes(), &mut pos, 0)?).ok()?;
+    (pos == text.len() && (1..=crate::autocrafting::MAX_REQUEST).contains(&amount)).then_some((amount, ensure))
+}
+
+#[cfg(test)]
+#[test]
+fn crafting_quantity_expressions() {
+    assert_eq!(amount_expression("3*64/2"), Some((96, false)));
+    assert_eq!(amount_expression("=(3+1)*8"), Some((32, true)));
+    assert_eq!(amount_expression("1+2*3"), Some((7, false)));
+    for input in ["0", "2/0", "1-3", "5000", "1+", "(1+2", "10000000000000000000"] {
+        assert_eq!(amount_expression(input), None);
+    }
+}
 
 fn tab(draw: &mut dyn DrawContext, [x, y, _, _]: [f32; 4], [u, v]: [f32; 2]) {
     tile(draw, STATES, [128.0, 128.0, 16.0, 16.0], [x + 1.0, y + 1.0]);

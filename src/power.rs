@@ -1,7 +1,8 @@
 //! Distribute AE within the loaded cable network and save charge with each cell.
 
-use crate::{DRIVE, DrivePlacement, cables, crystal_processing, inscriber, placement, terminal};
+use crate::{DRIVE, DrivePlacement, autocrafting, buses, cables, crafting_terminal, crystal_processing, grid, inscriber, network_status::{Device, Report}, pattern_terminal, placement, smart_cables, terminal};
 use mod_api::*;
+use crate::upgrades::{self, Card};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -15,6 +16,7 @@ pub(crate) const MILLI_AE_PER_FE: u32 = MILLI_AE / 2;
 const INPUT_CAPACITY_FE: u32 = 3_200_000;
 // Store up to one distribution interval of a generator's output.
 const GENERATOR_RESERVE: u32 = MAX_BURN * STEP;
+const CHAMBER_UPGRADES: usize = 3;
 const NETWORK_LIMIT: usize = 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,18 +28,29 @@ enum Kind {
     Creative,
     Acceptor,
     FlatAcceptor,
+    Controller,
     Cable,
+    Covered,
+    Smart,
+    DenseCovered,
+    DenseSmart,
+    MountedCable,
+    MountedSmart,
     Drive,
     Terminal,
     Inscriber,
     Charger,
     Accelerator,
+    Bus,
+    Provider,
+    Cpu,
+    Assembler,
 }
 
 impl Kind {
-    const MACHINES: [Self; 7] = [
+    const MACHINES: [Self; 8] = [
         Self::Chamber, Self::Resonance, Self::Cell, Self::Dense, Self::Creative,
-        Self::Acceptor, Self::FlatAcceptor,
+        Self::Acceptor, Self::FlatAcceptor, Self::Controller,
     ];
 
     fn id(self) -> &'static str {
@@ -49,12 +62,23 @@ impl Kind {
             Self::Creative => "ae2:creative_energy_cell",
             Self::Acceptor => "ae2:energy_acceptor",
             Self::FlatAcceptor => "ae2:cable_energy_acceptor",
+            Self::Controller => "ae2:controller",
             Self::Cable => cables::GLASS,
+            Self::Covered => smart_cables::COVERED,
+            Self::Smart => smart_cables::SMART,
+            Self::DenseCovered => smart_cables::DENSE_COVERED,
+            Self::DenseSmart => smart_cables::DENSE_SMART,
+            Self::MountedCable => cables::MOUNTED,
+            Self::MountedSmart => cables::MOUNTED_SMART,
             Self::Drive => DRIVE,
             Self::Terminal => terminal::BLOCK,
             Self::Inscriber => inscriber::BLOCK,
             Self::Charger => crystal_processing::CHARGER,
             Self::Accelerator => crystal_processing::ACCELERATOR,
+            Self::Bus => buses::IMPORT,
+            Self::Provider => autocrafting::PROVIDER,
+            Self::Cpu => autocrafting::CPU_BLOCKS[0],
+            Self::Assembler => autocrafting::ASSEMBLER,
         }
     }
 
@@ -62,6 +86,7 @@ impl Kind {
         match self {
             Self::Cell => 200_000 * MILLI_AE,
             Self::Dense => 1_600_000 * MILLI_AE,
+            Self::Controller => 16_000,
             Self::Chamber | Self::Resonance => GENERATOR_RESERVE,
             Self::Acceptor | Self::FlatAcceptor => INPUT_CAPACITY_FE,
             _ => 0,
@@ -70,6 +95,32 @@ impl Kind {
 
     fn external_input(self) -> bool {
         matches!(self, Self::Acceptor | Self::FlatAcceptor)
+    }
+
+    fn mounted(self) -> bool { matches!(self, Self::MountedCable | Self::MountedSmart) }
+
+    fn smart(self) -> bool { matches!(self, Self::Smart | Self::DenseSmart | Self::MountedSmart) }
+
+    fn channel_node(self) -> grid::NodeKind {
+        match self {
+            Self::Controller => grid::NodeKind::CONTROLLER,
+            Self::DenseCovered | Self::DenseSmart => grid::NodeKind::DENSE_CABLE,
+            Self::Drive | Self::Terminal | Self::Bus | Self::Provider => grid::NodeKind::device(0.0),
+            Self::Cable | Self::Covered | Self::Smart | Self::MountedCable | Self::MountedSmart => grid::NodeKind::CABLE,
+            _ => grid::NodeKind::passive(0.0),
+        }
+    }
+
+    fn storage_unit(self) -> u32 { if self == Self::Controller { MILLI_AE_PER_FE } else { 1 } }
+
+    fn idle(self) -> u32 {
+        match self {
+            Self::Drive => MILLI_AE,
+            Self::Terminal | Self::Bus => MILLI_AE / 2,
+            Self::Provider => MILLI_AE,
+            Self::Controller => 6 * MILLI_AE,
+            _ => 0,
+        }
     }
 }
 
@@ -81,7 +132,20 @@ struct DimensionPower {
     samples: BTreeMap<Pos, Sample>,
     chambers_with_room: HashSet<Pos>,
     powered_terminals: HashSet<Pos>,
+    energized_terminals: HashSet<Pos>,
     powered_drives: HashSet<Pos>,
+    powered_buses: HashSet<Pos>,
+    powered_smart: HashSet<Pos>,
+    meters: HashMap<Pos, Meter>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Meter {
+    powered: bool,
+    stored: i64,
+    input: i64,
+    consumption: i64,
+    channel_power: i64,
 }
 
 #[derive(Default)]
@@ -91,6 +155,13 @@ struct Sample {
 }
 
 impl Power {
+    pub(crate) fn sample(&self, dimension: &'static str, pos: Pos, generated: u32) {
+        let mut dimensions = self.0.lock().unwrap();
+        let sample = dimensions.entry(dimension).or_default().samples.entry(pos).or_default();
+        sample.ticks += 1;
+        sample.generated += generated;
+    }
+
     pub(crate) fn register(self: &Arc<Self>, registrar: &mut dyn Registrar) {
         for kind in Kind::MACHINES {
             let id = kind.id();
@@ -104,7 +175,7 @@ impl Power {
                     capacity,
                     max_insert: capacity,
                     max_extract: capacity,
-                    insert_faces: [kind.external_input(); 6],
+                    insert_faces: [kind.external_input() || kind == Kind::Controller; 6],
                     extract_faces: [false; 6],
                 });
             }
@@ -114,7 +185,7 @@ impl Power {
         registrar.block_part(key, DrivePlacement);
         registrar.menu_part(Kind::Chamber.id(), FuelMenu);
         registrar.block_container(&key, ModContainer {
-            slots: 1,
+            slots: 1 + CHAMBER_UPGRADES,
             faces: std::array::from_fn(|_| vec![0]),
             inputs: vec![0],
             outputs: vec![0],
@@ -144,11 +215,12 @@ impl Power {
                 continue;
             }
             let nodes = component(host, level, &keys, seed, &mut visited);
-            distribute(host, level, &nodes, &previous.samples, &mut next);
+            distribute(host, level, &nodes, &previous, &mut next);
         }
-        for pos in previous.powered_terminals.difference(&next.powered_terminals) {
-            if level.block(host, *pos).and_then(|key| keys.get(&key)) == Some(&Kind::Terminal) {
-                host.set_block_property_with(*pos, "powered", "false", BlockUpdateFlags::CLIENTS.bits() as i32);
+        for pos in previous.energized_terminals.difference(&next.energized_terminals) {
+            if level.block(host, *pos).and_then(|key| keys.get(&key)) == Some(&Kind::Terminal) && !visited.contains(pos) {
+                set_flag(host, *pos, "powered", false);
+                set_flag(host, *pos, "with_channel", false);
             }
         }
         for pos in previous.powered_drives.difference(&next.powered_drives) {
@@ -156,7 +228,18 @@ impl Power {
                 host.set_block_property_with(*pos, "powered", "false", BlockUpdateFlags::CLIENTS.bits() as i32);
             }
         }
-        if !previous.samples.is_empty() || !next.powered_terminals.is_empty() {
+        for pos in previous.powered_buses.difference(&next.powered_buses) {
+            if !visited.contains(pos) && let Some(kind) = level.block(host, *pos).and_then(|key| keys.get(&key)) {
+                if *kind == Kind::Bus || kind.mounted() { set_flag(host, *pos, "powered", false); }
+                if kind.mounted() { sync_cable_data(host, level, *pos, 0, None); }
+            }
+        }
+        for pos in previous.powered_smart.difference(&next.powered_smart) {
+            if level.block(host, *pos).and_then(|key| keys.get(&key)).is_some_and(|kind| kind.smart()) && !visited.contains(pos) {
+                sync_cable_data(host, level, *pos, 0, Some([0; 6]));
+            }
+        }
+        if !previous.samples.is_empty() || !next.energized_terminals.is_empty() {
             self.0.lock().unwrap().insert(dimension, next);
         }
     }
@@ -170,19 +253,116 @@ impl Power {
         if !self.terminal_powered(host.dimension(), pos) {
             return None;
         }
+        access_network(host, level, pos)
+    }
+
+    pub(crate) fn report(&self, host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Option<Report> {
         let nodes = component(host, level, &network_keys(host), pos, &mut HashSet::new());
+        let channels = Channels::read(host, level, &nodes)?;
+        let meter = self.0.lock().unwrap().get(host.dimension())
+            .and_then(|dimension| dimension.meters.get(&pos)).copied().unwrap_or_default();
         let grid = GridPower::read(host, level, &nodes);
-        (grid.creative || grid.available(host) > 0).then(|| PoweredStorage {
-            grid,
-            drives: nodes.into_iter().filter_map(|(pos, kind)| (kind == Kind::Drive).then_some(pos)).collect(),
+        let mut groups = BTreeMap::<(bool, String), Device>::new();
+        let mut add = |item: String, missing: bool, idle: u32, generation: u32| {
+            let device = groups.entry((!missing, item.clone())).or_insert_with(|| Device { item, missing, ..Device::default() });
+            device.count += 1;
+            device.idle += i64::from(idle);
+            device.generation += i64::from(generation);
+        };
+        for (&pos, &kind) in &nodes {
+            let item = match kind {
+                Kind::MountedCable => cables::GLASS.to_owned(),
+                Kind::MountedSmart => smart_cables::SMART.to_owned(),
+                _ => level.block(host, pos)?.id(host),
+            };
+            let generation = match kind {
+                Kind::Chamber => {
+                    let cards = host.block_entity(level, pos).map_or(0, |entity| {
+                        (1..=CHAMBER_UPGRADES as u32).filter_map(|slot| entity.item_slot(host, slot).ok().flatten())
+                            .filter(|stack| Card::of(host, stack) == Some(Card::Speed)).count()
+                    });
+                    chamber_max(cards)
+                }
+                Kind::Resonance => RESONANCE_OUTPUT,
+                _ => 0,
+            };
+            add(item, kind.channel_node().requires_channel && !channels.active(pos), kind.idle(), generation);
+            if kind.mounted() && let Some(data) = host.block_entity(level, pos).and_then(|entity| entity.data(host)) {
+                let active = channels.mounts(pos);
+                for side in Direction::ALL {
+                    if let Some(bus) = cables::installed(&data, side) {
+                        add(bus.id().to_owned(), active & (1 << side as u8) == 0, Kind::Bus.idle(), 0);
+                    }
+                }
+            }
+        }
+        Some(Report {
+            channels: if meter.powered { channels.grid.channels_in_use as i32 } else { 0 },
+            stored: grid.stored(host), capacity: grid.capacity(host), creative: grid.creative,
+            input: meter.input, consumption: meter.consumption, channel_power: meter.channel_power,
+            devices: groups.into_values().collect(), ..Report::default()
         })
     }
 }
 
+pub(crate) fn network_link(host: &dyn Host, level: LevelRef, pos: Pos, side: Direction) -> bool {
+    let offset = side.normal();
+    let neighbor = std::array::from_fn(|axis| pos[axis] + offset[axis]);
+    level.block(host, neighbor).and_then(|key| network_keys(host).get(&key).copied())
+        .is_some_and(|kind| connection(host, level, neighbor, kind, side.opposite()))
+}
+
+pub(crate) fn access_network(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Option<PoweredStorage> {
+    let state = level.block_state(host, pos)?;
+    let id = state.block().id(host);
+    let flag = if matches!(id.as_str(), terminal::BLOCK | crafting_terminal::BLOCK | pattern_terminal::BLOCK) { "with_channel" } else { "powered" };
+    if state.property(&host.block_states(), flag).ok().flatten() != Some("true") { return None; }
+    autocrafting_network(host, level, pos)
+}
+
+pub(crate) fn autocrafting_network(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Option<PoweredStorage> {
+    let nodes = component(host, level, &network_keys(host), pos, &mut HashSet::new());
+    let channels = Channels::read(host, level, &nodes)?;
+    if !channels.active(pos) { return None; }
+    powered_storage(host, level, &nodes, &channels)
+}
+
+pub(crate) fn access_mounted(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Option<(PoweredStorage, u8)> {
+    if level.block_state(host, pos)?.property(&host.block_states(), "powered").ok().flatten() != Some("true") { return None; }
+    let nodes = component(host, level, &network_keys(host), pos, &mut HashSet::new());
+    let channels = Channels::read(host, level, &nodes)?;
+    let mask = channels.mounts(pos);
+    if mask == 0 { return None; }
+    powered_storage(host, level, &nodes, &channels).map(|storage| (storage, mask))
+}
+
+fn powered_storage(host: &mut dyn ServerHost, level: LevelRef, nodes: &BTreeMap<Pos, Kind>, channels: &Channels) -> Option<PoweredStorage> {
+    let grid = GridPower::read(host, level, nodes);
+    (grid.creative || grid.available(host) > 0).then(|| PoweredStorage {
+        grid,
+        drives: nodes.iter().filter_map(|(&pos, &kind)| (kind == Kind::Drive && channels.active(pos)).then_some(pos)).collect(),
+        providers: nodes.iter().filter_map(|(&pos, &kind)| (kind == Kind::Provider && channels.active(pos)).then_some(pos)).collect(),
+        cpus: channels.cpus.iter().filter(|cluster| cluster.members.iter().any(|&pos| channels.active(pos))).cloned().collect(),
+        buses: nodes.iter().filter_map(|(&pos, &kind)| {
+            let mask = if kind.mounted() { channels.mounts(pos) } else if kind == Kind::Bus && channels.active(pos) { 63 } else { 0 };
+            (mask != 0).then_some((pos, mask))
+        }).collect(),
+    })
+}
+
+pub(crate) fn network_target(host: &dyn Host, level: LevelRef, pos: Pos) -> bool {
+    level.block(host, pos).is_some_and(|block| network_keys(host).contains_key(&block))
+}
+
 fn network_keys(host: &dyn Host) -> HashMap<BlockKey, Kind> {
     Kind::MACHINES.into_iter()
-        .chain([Kind::Cable, Kind::Drive, Kind::Terminal, Kind::Inscriber, Kind::Charger, Kind::Accelerator])
+        .chain([Kind::Cable, Kind::Covered, Kind::Smart, Kind::DenseCovered, Kind::DenseSmart,
+            Kind::MountedCable, Kind::MountedSmart, Kind::Drive, Kind::Terminal, Kind::Inscriber, Kind::Charger, Kind::Accelerator, Kind::Provider, Kind::Assembler])
         .filter_map(|kind| Some((host.block_key(kind.id())?, kind)))
+        .chain(host.block_key(crafting_terminal::BLOCK).map(|key| (key, Kind::Terminal)))
+        .chain(host.block_key(pattern_terminal::BLOCK).map(|key| (key, Kind::Terminal)))
+        .chain(autocrafting::CPU_BLOCKS.into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Cpu))))
+        .chain([buses::IMPORT, buses::EXPORT].into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Bus))))
         .collect()
 }
 
@@ -248,6 +428,12 @@ fn component(
 }
 
 fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Direction) -> bool {
+    if kind == Kind::Bus {
+        return buses::inventory_face(host, level, pos).is_some_and(|face| side == face.opposite());
+    }
+    if kind.mounted() {
+        return level.block_state(host, pos).is_some_and(|state| !cables::mounted_on(host, state, side));
+    }
     if !matches!(kind, Kind::Charger | Kind::Accelerator) {
         return true;
     }
@@ -256,64 +442,217 @@ fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Dire
     })
 }
 
+struct Channels {
+    network: grid::Network,
+    grid: grid::Grid,
+    ids: BTreeMap<Pos, grid::NodeId>,
+    mounted: HashMap<Pos, [Option<grid::NodeId>; 6]>,
+    cpus: Vec<autocrafting::Cluster>,
+}
+
+impl Channels {
+    fn read(host: &dyn Host, level: LevelRef, nodes: &BTreeMap<Pos, Kind>) -> Option<Self> {
+        let mut network = grid::Network::new();
+        let ids: BTreeMap<_, _> = nodes.keys().enumerate().map(|(i, &pos)| (pos, i as grid::NodeId)).collect();
+        let cpus = autocrafting::clusters(host, level, nodes.iter().filter_map(|(&pos, &kind)| (kind == Kind::Cpu).then_some(pos)));
+        let cpu_members: HashMap<_, _> = cpus.iter().enumerate().flat_map(|(index, cluster)| cluster.members.iter().map(move |&pos| (pos, index as u64))).collect();
+        for (&pos, &kind) in nodes {
+            let id = ids[&pos];
+            if let Some(&group) = cpu_members.get(&pos) {
+                network.add_node(id, grid::NodeKind::device(0.0), pos);
+                network.set_multiblock(id, group);
+            } else {
+                network.add_node(id, kind.channel_node(), pos);
+            }
+        }
+        let mut mounted = HashMap::new();
+        let mut next_id = ids.len() as grid::NodeId;
+        for (&pos, &kind) in nodes {
+            let id = ids[&pos];
+            for (side, offset) in Direction::ALL.into_iter().zip(cables::NEIGHBORS) {
+                let adj = std::array::from_fn(|axis| pos[axis] + offset[axis]);
+                if let Some(&other) = nodes.get(&adj)
+                    && id < ids[&adj] && connection(host, level, pos, kind, side)
+                    && connection(host, level, adj, other, side.opposite())
+                {
+                    network.connect(id, ids[&adj]);
+                }
+            }
+            if kind.mounted() && let Some(state) = level.block_state(host, pos) {
+                let mask = cables::mount_mask(host, state);
+                let parts = std::array::from_fn(|face| {
+                    if mask & (1 << face) == 0 { return None; }
+                    let part = next_id;
+                    next_id += 1;
+                    network.add_node(part, grid::NodeKind::device(0.5), pos);
+                    network.connect(id, part);
+                    Some(part)
+                });
+                mounted.insert(pos, parts);
+            }
+        }
+        let grid = network.grid_of(0)?;
+        Some(Self { network, grid, ids, mounted, cpus })
+    }
+
+    fn active(&self, pos: Pos) -> bool {
+        self.ids.get(&pos).is_some_and(|&id| self.grid.is_active(id, self.network.kinds()))
+    }
+
+    fn mounts(&self, pos: Pos) -> u8 {
+        let Some(parts) = self.mounted.get(&pos) else { return 0 };
+        parts.iter().enumerate().fold(0, |mask, (face, part)| {
+            if part.is_some_and(|part| self.grid.with_channel.contains(&part)) { mask | (1 << face) } else { mask }
+        })
+    }
+
+    fn counts(&self, pos: Pos) -> [i32; 6] {
+        let id = self.ids[&pos];
+        std::array::from_fn(|face| {
+            let adj = std::array::from_fn(|axis| pos[axis] + cables::NEIGHBORS[face][axis]);
+            let part = self.mounted.get(&pos).and_then(|parts| parts[face]);
+            part.or_else(|| self.ids.get(&adj).copied())
+                .and_then(|other| self.grid.edge_channels.get(&grid::edge(id, other)))
+                .copied().unwrap_or(0) as i32
+        })
+    }
+}
+
+fn set_property(host: &mut dyn ServerHost, pos: Pos, key: &str, value: &str) {
+    host.set_block_property_with(pos, key, value, BlockUpdateFlags::CLIENTS.bits() as i32);
+}
+
+fn set_flag(host: &mut dyn ServerHost, pos: Pos, key: &str, value: bool) {
+    set_property(host, pos, key, if value { "true" } else { "false" });
+}
+
+fn sync_cable_data(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, mounts: u8, counts: Option<[i32; 6]>) {
+    let Some(entity) = host.block_entity(level, pos) else { return };
+    let Some(data) = entity.data(host) else { return };
+    let mut updates = Compound::new();
+    let lights = Tag::Byte(mounts as i8);
+    if data.get(&smart_cables::ONLINE_FACES.into()) != Some(&lights) {
+        updates.insert(smart_cables::ONLINE_FACES.into(), lights);
+    }
+    if let Some(counts) = counts {
+        let counts = Tag::IntArray(counts.to_vec());
+        if data.get(&smart_cables::CHANNELS.into()) != Some(&counts) {
+            updates.insert(smart_cables::CHANNELS.into(), counts);
+        }
+    }
+    if !updates.is_empty() { let _ = entity.merge_data(host, updates); }
+}
+
 fn distribute(
     host: &mut dyn ServerHost,
     level: LevelRef,
     nodes: &BTreeMap<Pos, Kind>,
-    samples: &BTreeMap<Pos, Sample>,
+    previous: &DimensionPower,
     next: &mut DimensionPower,
 ) {
+    let Some(channels) = Channels::read(host, level, nodes) else { return };
     let mut generated = 0;
-    let mut demand = 0;
+    let channel_energy = channels.grid.used_channels.values().copied().sum::<u32>() * STEP * MILLI_AE / 128;
+    let mut demand = channel_energy;
     let mut resonance = false;
     for (&pos, &kind) in nodes {
+        demand += kind.idle() * STEP;
         match kind {
             Kind::Chamber => {
-                let output = samples.get(&pos).map_or(0, |sample| sample.generated);
+                let output = previous.samples.get(&pos).map_or(0, |sample| sample.generated);
                 generated += output;
                 let active = if output > 0 { "true" } else { "false" };
                 host.set_block_property_with(pos, "active", active, BlockUpdateFlags::CLIENTS.bits() as i32);
             }
             Kind::Resonance if !resonance => {
-                if let Some(sample) = samples.get(&pos) {
+                if let Some(sample) = previous.samples.get(&pos) {
                     resonance = true;
                     generated += sample.ticks * RESONANCE_OUTPUT;
                 }
             }
-            Kind::Drive => demand += STEP * MILLI_AE,
-            Kind::Terminal => demand += STEP * MILLI_AE / 2,
+            Kind::MountedCable | Kind::MountedSmart => {
+                let count = level.block_state(host, pos).map_or(0, |state| cables::mount_mask(host, state).count_ones());
+                demand += count * STEP * Kind::Bus.idle();
+            }
             _ => {}
         }
     }
 
     let grid = GridPower::read(host, level, nodes);
-    let powered = host.transaction(|host, tx| {
+    let seed = *nodes.first_key_value().unwrap().0;
+    let stored_before = grid.stored(host);
+    let change = previous.meters.get(&seed).map_or(0, |meter| stored_before - meter.stored);
+    let (powered, taken, incoming) = host.transaction(|host, tx| {
         let mut rest = generated.saturating_sub(demand);
         let deficit = demand.saturating_sub(generated);
-        let taken = if grid.creative { deficit } else { grid.take(host, tx, deficit) };
+        let (taken, fed) = if grid.creative { (deficit, deficit) } else { grid.take_split(host, tx, deficit) };
         rest += taken.saturating_sub(deficit);
         let room = grid.room(host);
         let need_fe = room.saturating_sub(rest) / MILLI_AE_PER_FE;
-        rest += grid.take_fe(host, tx, need_fe) * MILLI_AE_PER_FE;
+        let filled = grid.take_fe(host, tx, need_fe) * MILLI_AE_PER_FE;
+        rest += filled;
         grid.store(host, tx, rest);
-        Ok::<_, ()>(taken >= deficit)
-    }).unwrap_or(false);
+        let powered = taken >= deficit && (demand > 0 || grid.creative || generated > 0 || grid.available(host) > 0);
+        let accepted = demand.saturating_add(grid.stored(host).saturating_sub(stored_before).max(0).min(i64::from(u32::MAX)) as u32);
+        Ok::<_, ()>((powered, demand.min(generated.saturating_add(taken)), (generated + fed + filled).min(accepted)))
+    }).unwrap_or_default();
+    let meter = Meter {
+        powered, stored: grid.stored(host),
+        input: (i64::from(incoming) + change.max(0)) / i64::from(STEP),
+        consumption: (i64::from(taken) + (-change).max(0)) / i64::from(STEP),
+        channel_power: if powered { i64::from(channel_energy / STEP) } else { 0 },
+    };
 
     grid.update_cells(host);
     let room = grid.room(host) > 0;
     for (&pos, &kind) in nodes {
+        next.meters.insert(pos, meter);
         if kind == Kind::Chamber && (room || (!grid.creative && !powered)) {
             next.chambers_with_room.insert(pos);
         }
-        if matches!(kind, Kind::Terminal | Kind::Drive) {
-            let state = if powered { "true" } else { "false" };
-            host.set_block_property_with(pos, "powered", state, BlockUpdateFlags::CLIENTS.bits() as i32);
-            if powered {
-                match kind {
-                    Kind::Terminal => next.powered_terminals.insert(pos),
-                    _ => next.powered_drives.insert(pos),
+        let online = powered && channels.active(pos);
+        match kind {
+            Kind::Controller => {
+                let state = if !powered { "offline" } else if channels.grid.controller_state == grid::ControllerState::ControllerConflict { "conflicted" } else { "online" };
+                set_property(host, pos, "state", state);
+                let pairs = [([1, 0, 0], "column_x"), ([0, 1, 0], "column_y"), ([0, 0, 1], "column_z")];
+                let mut axes = pairs.iter().filter(|(offset, _)| [-1, 1].into_iter().all(|sign| {
+                    let adj = std::array::from_fn(|axis| pos[axis] + offset[axis] * sign);
+                    nodes.get(&adj) == Some(&Kind::Controller)
+                }));
+                let shape = match (axes.next(), axes.next()) {
+                    (Some(_), Some(_)) => if (pos[0] ^ pos[1] ^ pos[2]) & 1 == 0 { "inside_a" } else { "inside_b" },
+                    (Some((_, name)), None) => name,
+                    _ => "block",
                 };
+                set_property(host, pos, "type", shape);
             }
+            Kind::Terminal => {
+                set_flag(host, pos, "powered", powered);
+                set_flag(host, pos, "with_channel", online);
+                if powered { next.energized_terminals.insert(pos); }
+                if online { next.powered_terminals.insert(pos); }
+            }
+            Kind::Drive => {
+                set_flag(host, pos, "powered", online);
+                if online { next.powered_drives.insert(pos); }
+            }
+            Kind::Bus => {
+                set_flag(host, pos, "powered", online);
+                if online { next.powered_buses.insert(pos); }
+            }
+            Kind::Cpu => set_flag(host, pos, "formed", channels.cpus.iter().any(|cluster| cluster.members.contains(&pos))),
+            _ => {}
+        }
+        if kind.mounted() || kind.smart() {
+            let mounts = if powered && kind.mounted() { channels.mounts(pos) } else { 0 };
+            if kind.mounted() {
+                set_flag(host, pos, "powered", mounts != 0);
+                if mounts != 0 { next.powered_buses.insert(pos); }
+            }
+            let counts = kind.smart().then(|| if powered { channels.counts(pos) } else { [0; 6] });
+            if kind.smart() && powered { next.powered_smart.insert(pos); }
+            sync_cable_data(host, level, pos, mounts, counts);
         }
     }
 }
@@ -353,23 +692,38 @@ impl GridPower {
     }
 
     fn available(&self, host: &mut dyn ServerHost) -> u32 {
-        let ae = self.reserves.iter().map(|cell| cell.handler.amount(host)).fold(0, u32::saturating_add);
+        let ae = self.reserves.iter().map(|cell| cell.handler.amount(host).saturating_mul(cell.kind.storage_unit())).fold(0, u32::saturating_add);
         self.inputs.iter().map(|input| input.amount(host).saturating_mul(MILLI_AE_PER_FE))
             .fold(ae, u32::saturating_add)
     }
 
     fn room(&self, host: &mut dyn ServerHost) -> u32 {
-        self.reserves.iter().map(|cell| cell.handler.capacity(host).saturating_sub(cell.handler.amount(host)))
+        self.reserves.iter().map(|cell| cell.handler.capacity(host).saturating_sub(cell.handler.amount(host))
+            .saturating_mul(cell.kind.storage_unit()))
             .fold(0, u32::saturating_add)
     }
 
     fn take(&self, host: &mut dyn ServerHost, tx: &Transaction, amount: u32) -> u32 {
-        let mut left = amount;
+        self.take_split(host, tx, amount).0
+    }
+
+    fn stored(&self, host: &mut dyn ServerHost) -> i64 {
+        self.reserves.iter().map(|cell| i64::from(cell.handler.amount(host)) * i64::from(cell.kind.storage_unit())).sum()
+    }
+
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
+        self.reserves.iter().map(|cell| i64::from(cell.handler.capacity(host)) * i64::from(cell.kind.storage_unit())).sum()
+    }
+
+    fn take_split(&self, host: &mut dyn ServerHost, tx: &Transaction, amount: u32) -> (u32, u32) {
+        let mut taken = 0_u32;
         for cell in &self.reserves {
-            if left == 0 { break }
-            left -= cell.handler.extract(host, tx, left);
+            if taken >= amount { break }
+            let unit = cell.kind.storage_unit();
+            taken += cell.handler.extract(host, tx, (amount - taken).div_ceil(unit)) * unit;
         }
-        amount - left + self.take_fe(host, tx, left.div_ceil(MILLI_AE_PER_FE)) * MILLI_AE_PER_FE
+        let fe = self.take_fe(host, tx, amount.saturating_sub(taken).div_ceil(MILLI_AE_PER_FE)) * MILLI_AE_PER_FE;
+        (taken + fe, fe)
     }
 
     fn take_fe(&self, host: &mut dyn ServerHost, tx: &Transaction, amount: u32) -> u32 {
@@ -384,7 +738,8 @@ impl GridPower {
     fn store(&self, host: &mut dyn ServerHost, tx: &Transaction, mut amount: u32) {
         for cell in &self.reserves {
             if amount == 0 { break }
-            amount -= cell.handler.insert(host, tx, amount);
+            let unit = cell.kind.storage_unit();
+            amount -= cell.handler.insert(host, tx, amount / unit) * unit;
         }
     }
 
@@ -402,6 +757,9 @@ impl GridPower {
 pub(crate) struct PoweredStorage {
     grid: GridPower,
     pub(crate) drives: Vec<Pos>,
+    pub(crate) providers: Vec<Pos>,
+    pub(crate) cpus: Vec<autocrafting::Cluster>,
+    pub(crate) buses: HashMap<Pos, u8>,
 }
 
 impl PoweredStorage {
@@ -448,22 +806,21 @@ impl BlockEntityPart for Machine {
         let generated = if self.kind == Kind::Chamber { burn(host, event, wants_power) } else { 0 };
         if self.kind == Kind::Chamber {
             let rate = (generated / MILLI_AE) as i32;
-            if event.entity.data.first() != Some(&rate) {
-                event.entity.data = vec![rate];
+            let max = chamber_max(upgrades::count(host, &event.entity.items, 1, Card::Speed)) / MILLI_AE;
+            if event.entity.data.as_slice() != [rate, max as i32] {
+                event.entity.data = vec![rate, max as i32];
                 *event.reply = BlockEntityTickReply::Changed;
             }
         }
-        let mut dimensions = self.power.0.lock().unwrap();
-        let sample = dimensions.entry(dimension).or_default().samples.entry(event.pos).or_default();
-        sample.ticks += 1;
-        sample.generated += generated;
+        self.power.sample(dimension, event.pos, generated);
     }
 
     fn screen(&self, _: &dyn Host, _: &mut ScreenEvent<'_>) -> Option<Screen> {
         (self.kind == Kind::Chamber).then(|| Screen {
             width: 176.0,
             height: 168.0,
-            slots: vec![Some([80.0, 37.0])],
+            slots: std::iter::once(Some([80.0, 37.0]))
+                .chain((0..CHAMBER_UPGRADES).map(|slot| Some(upgrades::upgrade_slot(slot)))).collect(),
             inventory_x: 8.0,
             inventory_y: 84.0,
             own_background: true,
@@ -471,14 +828,26 @@ impl BlockEntityPart for Machine {
         })
     }
 
-    fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+    fn screen_click(&self, host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
+        if self.kind != Kind::Chamber { return None; }
+        upgrades::machine_button(host, event, 168.0)
+    }
+
+    fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+        if self.kind == Kind::Chamber { upgrades::machine_click(host, event); }
+    }
+
+    fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         if self.kind != Kind::Chamber { return }
         let [x, y] = event.origin;
         let texture = "ae2:gui/vibchamber";
         event.draw.sprite(texture, [0.0, 0.0, 176.0, 168.0], [x, y, 176.0, 168.0], None);
-        let rate = event.data.first().copied().unwrap_or(0).clamp(0, 40);
+        upgrades::draw_slots(host, event.draw, [x, y], 1, CHAMBER_UPGRADES);
+        upgrades::empty_slot_icon(host, event.draw, 0, [x + 80.0, y + 37.0], [240.0, 192.0]);
+        let max = event.data.get(1).copied().unwrap_or(40).max(40);
+        let rate = event.data.first().copied().unwrap_or(0).clamp(0, max);
         if rate > 0 {
-            let bar = (rate as f32 * 18.0 / 40.0).ceil();
+            let bar = (rate as f32 * 18.0 / max as f32).ceil();
             event.draw.sprite(texture, [176.0, 0.0, 14.0, 14.0], [x + 80.0, y + 21.0, 14.0, 14.0], None);
             event.draw.sprite(texture, [176.0, 32.0 - bar, 6.0, bar], [x + 99.0, y + 54.0 - bar, 6.0, bar], None);
         }
@@ -486,6 +855,8 @@ impl BlockEntityPart for Machine {
 }
 
 fn burn(host: &dyn Host, event: &mut BlockEntityTickEvent<'_>, wants_power: bool) -> u32 {
+    let max_burn = chamber_max(upgrades::count(host, &event.entity.items, 1, Card::Speed));
+    let efficiency = 2 + upgrades::count(host, &event.entity.items, 1, Card::Energy).min(3) as u32;
     let mut remaining = int(&event.entity.nbt, "fuel_remaining").max(0) as u32;
     if remaining == 0 {
         let Some(slot) = event.entity.items.first() else { return 0 };
@@ -505,14 +876,17 @@ fn burn(host: &dyn Host, event: &mut BlockEntityTickEvent<'_>, wants_power: bool
         event.entity.items[0] = next;
         remaining = (ticks as u32).saturating_mul(5 * MILLI_AE).min(i32::MAX as u32);
     }
-    let previous = (int(&event.entity.nbt, "burn_rate").max(0) as u32).clamp(MIN_BURN, MAX_BURN);
-    let rate = if wants_power { previous + 360 } else { previous.saturating_sub(360) }.clamp(MIN_BURN, MAX_BURN);
-    let generated = remaining.min(rate);
-    event.entity.nbt.insert("fuel_remaining".into(), Tag::Int((remaining - generated) as i32));
+    let previous = (int(&event.entity.nbt, "burn_rate").max(0) as u32).clamp(MIN_BURN, max_burn);
+    let rate = if wants_power { previous + 360 } else { previous.saturating_sub(360) }.clamp(MIN_BURN, max_burn);
+    let spent = remaining.min((rate * 2).div_ceil(efficiency));
+    let generated = (spent * efficiency / 2).min(rate);
+    event.entity.nbt.insert("fuel_remaining".into(), Tag::Int((remaining - spent) as i32));
     event.entity.nbt.insert("burn_rate".into(), Tag::Int(rate as i32));
     *event.reply = BlockEntityTickReply::Changed;
     generated
 }
+
+fn chamber_max(cards: usize) -> u32 { MAX_BURN + MAX_BURN * cards.min(3) as u32 / 2 }
 
 fn int(nbt: &Compound, key: &str) -> i32 {
     match nbt.get(&key.into()) {
@@ -523,7 +897,7 @@ fn int(nbt: &Compound, key: &str) -> i32 {
 
 pub(crate) fn retain_charge(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) {
     let Some(block) = level.state_block(event.state) else { return };
-    let Some(kind) = [Kind::Cell, Kind::Dense].into_iter().find(|kind| kind.id() == block) else { return };
+    let Some(kind) = [Kind::Cell, Kind::Dense, Kind::Controller].into_iter().find(|kind| kind.id() == block) else { return };
     let Some(saved) = event.block_entity.and_then(|entity| level.block_entity_data(entity)) else { return };
     let energy = int(&saved, "energy");
     if energy <= 0 {
@@ -547,6 +921,7 @@ impl BlockPart for ResonancePlacement {
     fn state_for_placement(&self, level: &dyn LevelHost, event: &mut StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
         Some(Some(level.state_with_property(event.state, "facing", placement::face_name(event.context.face))?))
     }
+
 }
 
 struct FuelMenu;
@@ -555,7 +930,8 @@ struct FuelMenu;
 impl MenuPart for FuelMenu {
     fn menu_slot_rules(&self, host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
         if event.container == MenuContainer::Main {
-            event.may_place &= host.item_burn_time(event.stack.item()).is_some_and(|ticks| ticks > 0);
+            if event.slot == 0 { event.may_place &= host.item_burn_time(event.stack.item()).is_some_and(|ticks| ticks > 0); }
+            else { upgrades::slot_rule(host, event, 1, 1 + CHAMBER_UPGRADES); }
         }
     }
 }

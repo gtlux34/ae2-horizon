@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:quartz_pillar",
+  "properties": {
+    "explosion_resistance": 5,
+    "hardness": 3,
+    "requires_tool": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:cobblestone_wall",
+  "properties": {
+    "explosion_resistance": 150,
+    "hardness": 5,
+    "requires_tool": true
+  }
+}

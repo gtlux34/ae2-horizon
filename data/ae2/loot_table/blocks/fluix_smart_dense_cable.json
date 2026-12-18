@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "name": "ae2:fluix_smart_dense_cable",
+          "type": "minecraft:item"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "render_type": "minecraft:cutout",
+  "ambientocclusion": false,
+  "textures": {
+    "even": "ae2:block/part/cable/dense_smart/channels_12"
+  },
+  "elements": [
+    {
+      "from": [
+        3.99,
+        3.99,
+        -0.006
+      ],
+      "to": [
+        12.01,
+        12.01,
+        3.006
+      ],
+      "faces": {
+        "down": {
+          "texture": "#even",
+          "uv": [
+            4,
+            3,
+            12,
+            0
+          ],
+          "tintindex": 1
+        },
+        "up": {
+          "texture": "#even",
+          "uv": [
+            4,
+            0,
+            12,
+            3
+          ],
+          "tintindex": 1
+        },
+        "west": {
+          "texture": "#even",
+          "uv": [
+            0,
+            4,
+            3,
+            12
+          ],
+          "tintindex": 1
+        },
+        "east": {
+          "texture": "#even",
+          "uv": [
+            3,
+            4,
+            0,
+            12
+          ],
+          "tintindex": 1
+        }
+      },
+      "light_emission": 15
+    }
+  ]
+}

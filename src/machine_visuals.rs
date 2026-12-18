@@ -2,6 +2,8 @@ use crate::{DRIVE_SLOTS, storage};
 use mod_api::*;
 
 const CELL_TEXTURE: &str = "ae2:block/drive/drive_cells";
+pub(crate) const DRIVE_LED: &str = "ae2:block/drive/led";
+const BAY_FRONT: f32 = 1.0;
 const STAMP_TEXTURE: &str = "ae2:block/inscriber_inside";
 const FULL_LIGHT: u32 = 0xf0f0;
 pub(crate) const INSCRIBER_ITEMS: &str = "ae2:inscriber_items";
@@ -64,6 +66,7 @@ pub(crate) fn drive(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_
     let facing = orient(host, event);
     let light = front_light(host, event, facing);
     event.draw.set_light(light);
+    let led = Identifier::parse(DRIVE_LED).ok().and_then(|id| host.render_assets().model(&id).ok());
     for (index, &data) in bays.iter().take(DRIVE_SLOTS).enumerate() {
         let tier = (data >> 24) - 1;
         if !(0..5).contains(&tier) {
@@ -75,15 +78,16 @@ pub(crate) fn drive(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_
         let v = (tier * 2) as f32;
         let front = CubeFace::new(CELL_TEXTURE).with_uv([0.0, v, 6.0, v + 2.0]);
         let side = CubeFace::new(CELL_TEXTURE).with_uv([6.0, v, 0.0, v + 2.0]);
-        event.draw.cube([x, y, 1.0], [x + 6.0, y + 2.0, 3.0],
+        event.draw.cube([x, y, BAY_FRONT], [x + 6.0, y + 2.0, BAY_FRONT + 2.0],
             [Some(side), Some(side), Some(front), None, None, None], 0xffffff);
 
-        if powered {
+        if powered && let Some(led) = led {
             let color = data as u32 & 0xffffff;
             event.draw.set_light(FULL_LIGHT);
-            let led = CubeFace::new(CELL_TEXTURE).with_uv([0.25, v + 0.25, 0.75, v + 0.75]);
-            event.draw.cube([x + 4.0, y, 0.97], [x + 5.0, y + 1.0, 1.0],
-                [None, None, Some(led), None, None, None], color);
+            event.draw.push();
+            event.draw.translate([x / 16.0, y / 16.0, BAY_FRONT / 16.0]);
+            let _ = event.draw.model(led, 0xff000000 | color);
+            event.draw.pop();
             event.draw.set_light(light);
         }
     }

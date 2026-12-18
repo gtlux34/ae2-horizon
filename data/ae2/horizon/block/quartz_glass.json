@@ -2,7 +2,35 @@
   "template": "minecraft:glass",
   "properties": {
     "hardness": 2.2,
-    "explosion_resistance": 11.0,
+    "explosion_resistance": 11,
     "requires_tool": false
+  },
+  "state_properties": {
+    "down": {
+      "type": "boolean"
+    },
+    "up": {
+      "type": "boolean"
+    },
+    "north": {
+      "type": "boolean"
+    },
+    "south": {
+      "type": "boolean"
+    },
+    "west": {
+      "type": "boolean"
+    },
+    "east": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "down": "false",
+    "up": "false",
+    "north": "false",
+    "south": "false",
+    "west": "false",
+    "east": "false"
   }
 }

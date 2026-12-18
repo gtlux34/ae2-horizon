@@ -1,8 +1,8 @@
 id = "ae2_horizon"
 namespaces = ["ae2"]
 name = "Applied Energistics 2 (Horizon preview)"
-version = "0.8.2-preview.6"
-description = "Polishes the Charger and Inscriber and adds animated, directional Crank mounts."
+version = "0.8.6-preview.8"
+description = "Fixed upgrade panel interactions, card removal and NeoForge machine GUI details."
 authors = ["TeamAppliedEnergistics", "Joeypc6"]
 api = "0.2"
 side = "both"
@@ -11,5 +11,5 @@ license = "LGPL-3.0-or-later AND CC-BY-NC-SA-3.0"
 credits = "Unofficial Horizon port based on Applied Energistics 2 by TeamAppliedEnergistics and AlgorithmX2 et al. and the Rust port by Joeypc6. Textures and models by Ridanisaurus Rid and AlgorithmX2 et al., including the Inscriber model by Sea_Kerman. See NOTICE."
 
 [wasm]
-sha512 = "75d082283cd8484e23934c8c2f459bd77a28bc73b6f488e09fd7af6dd69b132f3104e6a38985968483af7fe90d6ac10752c817708243a0e106de431b91883945"
+sha512 = "0385a66dcea37be57808690cfaad8b47d33433ccdd7e066a18d1d4256dc3b8ca1aaa78b526bfe305ff3a26b860d8852345218a4273b81622697a3b724daf8a93"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

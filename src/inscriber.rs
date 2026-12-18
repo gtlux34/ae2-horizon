@@ -1,6 +1,7 @@
 //! The NeoForge Inscriber recipes and the server-owned four-slot machine.
 
 use crate::{cables, crystal_processing, machine_visuals, placement, power};
+use crate::upgrades::{self, Card};
 use machine_visuals::{INSCRIBER_ITEMS, PRESS_INPUTS, PRESS_RESULT, PRESS_STARTED};
 use mod_api::*;
 use std::sync::Arc;
@@ -10,6 +11,8 @@ const TOP: usize = 0;
 const BOTTOM: usize = 1;
 const MIDDLE: usize = 2;
 const OUTPUT: usize = 3;
+const UPGRADE_START: usize = OUTPUT + 1;
+const UPGRADES: usize = 4;
 const WORK_TICKS: i32 = 100;
 const PRESS_TICK: i32 = WORK_TICKS + 8;
 const CYCLE_TICKS: i32 = WORK_TICKS + 16;
@@ -25,11 +28,12 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     let block = registrar.block_key(BLOCK);
     let entity = registrar.block_entity_type(BLOCK).blocks(&[BLOCK]).build();
     let rules = Arc::new(RECIPES.map(|recipe| recipe.resolve(registrar)));
+    let speed = registrar.item_key(Card::Speed.id());
     registrar.block_part(block, Placement);
-    registrar.block_entity_part(&entity, Machine(rules.clone())).expect("register Inscriber entity");
-    registrar.menu_part(BLOCK, Machine(rules.clone()));
+    registrar.block_entity_part(&entity, Machine(rules.clone(), speed)).expect("register Inscriber entity");
+    registrar.menu_part(BLOCK, Machine(rules.clone(), speed));
     registrar.block_container(&block, ModContainer {
-        slots: 4,
+        slots: UPGRADE_START + UPGRADES,
         faces: std::array::from_fn(|_| vec![TOP, BOTTOM, MIDDLE, OUTPUT]),
         inputs: vec![TOP, BOTTOM, MIDDLE],
         outputs: vec![OUTPUT],
@@ -43,7 +47,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
         extract_faces: [false; 6],
     });
     registrar.block_capability_before_game(&ITEMS, &block, move |_, side, _, entity| {
-        Some(Box::new(Automation { machine: Machine(rules.clone()), side, entity: entity? }))
+        Some(Box::new(Automation { machine: Machine(rules.clone(), speed), side, entity: entity? }))
     });
 }
 
@@ -170,7 +174,7 @@ impl BlockPart for Placement {
     }
 }
 
-struct Machine(Arc<[ResolvedRecipe; RECIPES.len()]>);
+struct Machine(Arc<[ResolvedRecipe; RECIPES.len()]>, ItemKey);
 
 #[mod_api::horizon_part]
 impl BlockPart for Machine {}
@@ -203,11 +207,15 @@ impl Machine {
             }
             product.set_count(existing.count() + 1).ok()?;
         }
-        let next = steps + 1;
-        if next <= WORK_TICKS {
+        let next = if steps < WORK_TICKS {
+            let cards = upgrades::count(host, items, UPGRADE_START, Card::Speed).min(4);
+            let previous_fraction = if steps > 0 { integer(&event.entity.nbt, "ae2_speed_remainder").clamp(0, 1) } else { 0 };
+            let speed = [2, 3, 5, 10, 50][cards];
+            let units = speed + previous_fraction;
+            let cost = FE_PER_TICK * speed as u32 / 2;
             let stored_fe = integer(&event.entity.nbt, "energy").clamp(0, CAPACITY_FE) as u32;
-            let local_fe = stored_fe.min(FE_PER_TICK);
-            let after_fe = (FE_PER_TICK - local_fe) * power::MILLI_AE_PER_FE;
+            let local_fe = stored_fe.min(cost);
+            let after_fe = (cost - local_fe) * power::MILLI_AE_PER_FE;
             let manual = crystal_processing::nbt_amount(&event.entity.nbt, crystal_processing::MANUAL, crystal_processing::CHARGE_CAP);
             let local_manual = manual.min(after_fe);
             let needed = after_fe - local_manual;
@@ -220,7 +228,9 @@ impl Machine {
             if local_manual > 0 {
                 crystal_processing::store(&mut event.entity.nbt, crystal_processing::MANUAL, manual - local_manual);
             }
-        }
+            event.entity.nbt.insert("ae2_speed_remainder".into(), Tag::Int(units % 2));
+            (steps + units / 2).min(WORK_TICKS)
+        } else { steps + 1 };
         if next == PRESS_TICK {
             let mut updated = event.entity.items.clone();
             for slot in [TOP, BOTTOM, MIDDLE] {
@@ -451,6 +461,9 @@ impl BlockEntityPart for Machine {
     }
 
     fn can_place_item(&self, event: &mut CanPlaceItemEvent<'_>) -> Option<bool> {
+        if (UPGRADE_START..UPGRADE_START + UPGRADES).contains(&(event.slot as usize)) {
+            return Some(event.stack.item() == self.1);
+        }
         Some(self.valid_input(None, event.slot as usize, event.stack, |index| {
             event.entity.items.get(index).and_then(Option::as_ref).map(ItemStack::item)
         }))
@@ -468,7 +481,8 @@ impl BlockEntityPart for Machine {
         machine_visuals::inscriber(host, event);
     }
 
-    fn menu_button(&self, _: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+    fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+        if upgrades::machine_click(host, event) { return; }
         let (key, value) = match event.context.id {
             0 => ("separate_sides", i32::from(integer(&event.entity.nbt, "separate_sides") == 0)),
             1 => ("auto_export", i32::from(integer(&event.entity.nbt, "auto_export") == 0)),
@@ -483,7 +497,7 @@ impl BlockEntityPart for Machine {
         Some(Screen {
             width: 176.0,
             height: 178.0,
-            slots: SLOTS.to_vec(),
+            slots: SLOTS.into_iter().chain((0..UPGRADES).map(|slot| Some(upgrades::upgrade_slot(slot)))).collect(),
             inventory_x: 8.0,
             inventory_y: 94.0,
             own_background: true,
@@ -491,9 +505,10 @@ impl BlockEntityPart for Machine {
         })
     }
 
-    fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+    fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         let [x, y] = event.origin;
         event.draw.sprite(TEXTURE, [0.0, 0.0, 176.0, 178.0], [x, y, 176.0, 178.0], None);
+        upgrades::draw_slots(host, event.draw, [x, y], UPGRADE_START, UPGRADES);
         let data = |index| event.data.get(index).copied().unwrap_or(0);
         let mask = data(4);
         for (slot, sprite_y) in [(TOP, 32.0), (BOTTOM, 32.0), (MIDDLE, 48.0)] {
@@ -507,8 +522,7 @@ impl BlockEntityPart for Machine {
         let buffer = match data(3) { 1 => 176.0, 4 => 144.0, _ => 160.0 };
         for (index, icon) in [sides, export, buffer].into_iter().enumerate() {
             let top = y + 7.0 + index as f32 * 20.0;
-            event.draw.sprite(STATES, [128.0, 128.0, 16.0, 16.0], [x - 18.0, top + 1.0, 16.0, 16.0], None);
-            event.draw.sprite(STATES, [icon, 96.0, 16.0, 16.0], [x - 18.0, top + 1.0, 16.0, 16.0], None);
+            upgrades::draw_setting_button(event.draw, [x - 18.0, top + 1.0], [icon, 96.0]);
         }
         let progress = event.data.first().copied().unwrap_or(0);
         let height = (18 * progress.clamp(0, WORK_TICKS)).div_euclid(WORK_TICKS) as f32;
@@ -518,8 +532,8 @@ impl BlockEntityPart for Machine {
         }
     }
 
-    fn screen_click(&self, _: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
-        button_at(event.at)
+    fn screen_click(&self, host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
+        button_at(event.at).or_else(|| upgrades::machine_button(host, event, 178.0))
     }
 
     fn screen_tooltip(&self, host: &dyn ClientHost, event: &mut ScreenTooltipEvent<'_>) {
@@ -539,6 +553,10 @@ impl BlockEntityPart for Machine {
 impl MenuPart for Machine {
     fn menu_slot_rules(&self, host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
         if event.container == MenuContainer::Main {
+            if event.slot >= UPGRADE_START {
+                upgrades::slot_rule(host, event, UPGRADE_START, UPGRADE_START + UPGRADES);
+                return;
+            }
             event.may_place &= self.valid_input(Some(host), event.slot, event.stack, |index| {
                 event.context.slot(MenuContainer::Main, index).map(ItemStack::item)
             });

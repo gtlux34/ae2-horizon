@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:iron_axe",
+  "components": {
+    "minecraft:repairable": {
+      "items": "minecraft:quartz"
+    }
+  }
+}

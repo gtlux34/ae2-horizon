@@ -22,6 +22,10 @@
     "with_channel": "false",
     "x_front": "false"
   },
+  "state_light": {
+    "properties": ["powered"],
+    "values": { "false": 0, "true": 9 }
+  },
   "shapes": {
     "values": {
       "north,false": [
