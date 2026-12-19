@@ -69,15 +69,16 @@ pub(crate) fn drive(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_
     let led = Identifier::parse(DRIVE_LED).ok().and_then(|id| host.render_assets().model(&id).ok());
     for (index, &data) in bays.iter().take(DRIVE_SLOTS).enumerate() {
         let tier = (data >> 24) - 1;
-        if !(0..5).contains(&tier) {
+        if !(0..10).contains(&tier) {
             continue;
         }
         // The Java drive places bay 0 on the upper left, viewed from the front.
         let x = (9 - (index % 2) as i32 * 8) as f32;
         let y = (13 - (index / 2) as i32 * 3) as f32;
-        let v = (tier * 2) as f32;
-        let front = CubeFace::new(CELL_TEXTURE).with_uv([0.0, v, 6.0, v + 2.0]);
-        let side = CubeFace::new(CELL_TEXTURE).with_uv([6.0, v, 0.0, v + 2.0]);
+        let v = ((tier % 5) * 2) as f32;
+        let u = if tier>=5 {6.0}else{0.0};
+        let front = CubeFace::new(CELL_TEXTURE).with_uv([u, v, u+6.0, v + 2.0]);
+        let side = CubeFace::new(CELL_TEXTURE).with_uv([u+6.0, v, u, v + 2.0]);
         event.draw.cube([x, y, BAY_FRONT], [x + 6.0, y + 2.0, BAY_FRONT + 2.0],
             [Some(side), Some(side), Some(front), None, None, None], 0xffffff);
 

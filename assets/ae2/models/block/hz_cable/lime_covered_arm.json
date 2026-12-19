@@ -1,0 +1,60 @@
+{
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "base": "ae2:block/part/cable/covered/lime",
+    "core": "ae2:block/part/cable/core/covered/lime",
+    "particle": "ae2:block/part/cable/covered/lime"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        5,
+        -0.006
+      ],
+      "to": [
+        11,
+        11,
+        5.006
+      ],
+      "faces": {
+        "down": {
+          "texture": "#base",
+          "uv": [
+            5,
+            5,
+            11,
+            0
+          ]
+        },
+        "up": {
+          "texture": "#base",
+          "uv": [
+            5,
+            0,
+            11,
+            5
+          ]
+        },
+        "west": {
+          "texture": "#base",
+          "uv": [
+            0,
+            5,
+            5,
+            11
+          ]
+        },
+        "east": {
+          "texture": "#base",
+          "uv": [
+            5,
+            5,
+            0,
+            11
+          ]
+        }
+      }
+    }
+  ]
+}

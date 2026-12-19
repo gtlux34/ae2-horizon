@@ -1,0 +1,20 @@
+{
+  "template": "minecraft:chorus_plant",
+  "connects_to": "#ae2:cable_connects_white",
+  "thickness": 4,
+  "properties": {
+    "hardness": 2.2,
+    "sounds": "minecraft:glass",
+    "requires_tool": false,
+    "explosion_resistance": 11,
+    "occludes": false
+  },
+  "state_properties": {
+    "x_core": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "x_core": "false"
+  }
+}

@@ -16,11 +16,12 @@ const QUICK_MOVE: i32 = 1;
 
 #[derive(Clone)]
 struct Session {
+    owner:u128,
     window: i32,
     level: LevelRef,
     terminal: [i32; 3],
     powered: bool,
-    crafting: bool,
+    crafting: bool,remote:bool,chest:bool,
     displayed: Vec<Option<AeKey>>,
     query: Arc<Query>,
     view: View,
@@ -60,35 +61,42 @@ impl BlockPart for TerminalBlock {
 }
 
 impl Terminals {
-    fn open(&self, host: &mut dyn ServerHost, power: &Power, click: &BlockClick<'_>, crafting: bool) -> Option<InteractionResult> {
+    pub(crate) fn open(&self, host: &mut dyn ServerHost, power: &Power, click: &BlockClick<'_>, crafting: bool) -> Option<InteractionResult> {
         if click.hand != Hand::Main { return None; }
-        let player = host.player(click.player)?;
+        self.start(host,power,click.player,click.hand,click.pos,crafting,false)
+    }
+    pub fn start(&self,host:&mut dyn ServerHost,power:&Power,uuid:u128,hand:Hand,pos:[i32;3],crafting:bool,remote:bool)->Option<InteractionResult>{
+        let player = host.player(uuid)?;
         let level = player.level(host)?;
-        let compact = self.compact_players.lock().unwrap().contains(&click.player);
-        let pattern_rows = if crafting { self.craft_heights.lock().unwrap().get(&click.player).copied().unwrap_or(3) } else { 0 };
+        let compact = self.compact_players.lock().unwrap().contains(&uuid);
+        let pattern_rows = if crafting { self.craft_heights.lock().unwrap().get(&uuid).copied().unwrap_or(3) } else { 0 };
         let mut session = Session {
-            window: 0, level, terminal: click.pos, powered: false, crafting, displayed: Vec::new(),
+            owner:uuid,window: 0, level, terminal: pos, powered: false, crafting,remote,chest:crate::storage::block_is(host,level,pos,crate::devices::CHEST), displayed: Vec::new(),
             query: Arc::new(Query { compact, pattern_rows, ..Query::default() }), view: View::default(), items: Arc::default(),
         };
-        let access = power.access(host, level, click.pos);
+        let access = session.access(host,power);
         let view = session.view(host, access.as_ref());
         session.items = Arc::new(view.clone());
         session.window = if crafting {
             let id = crafting_terminal::menu_id(pattern_rows);
             let key = host.menu_keys().into_iter().find(|&key| key.id(host) == id)?;
             let window = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()),
-                Vec::new(), Some(click.pos), MenuReplace::CloseFirst).ok()??;
-            host.menu_set_items(click.player, window, view).ok()?;
+                Vec::new(), (!remote).then_some(pos), MenuReplace::CloseFirst).ok()??;
+            host.menu_set_items(uuid, window, view).ok()?;
             window
         } else {
-            host.open_menu(click.player, if compact { 3 } else { ROWS }, Text::translate(TITLE, Vec::new()), view, MenuReplace::CloseFirst).ok()??
+            host.open_menu(uuid, if compact { 3 } else { ROWS }, Text::translate(TITLE, Vec::new()), view, MenuReplace::CloseFirst).ok()??
         };
         session.view.window = session.window;
-        terminal_view::send_view(host, click.player, &session.view);
-        self.sessions.lock().unwrap().insert(click.player, session);
-        Some(crate::swing_and_consume(host, click.player, click.hand))
+        terminal_view::send_view(host, uuid, &session.view);
+        self.sessions.lock().unwrap().insert(uuid, session);
+        Some(crate::swing_and_consume(host, uuid, hand))
     }
 
+    pub(crate) fn remote_position(&self,host:&dyn ServerHost,player:u128)->Option<[i32;3]>{
+        let s=self.sessions.lock().unwrap().get(&player).cloned()?;
+        (s.remote&&s.crafting&&s.in_reach(host,player)&&host.menu(player,s.window).is_some()).then_some(s.terminal)
+    }
     pub(crate) fn close(&self, uuid: u128, window: i32) {
         let mut sessions = self.sessions.lock().unwrap();
         if sessions.get(&uuid).is_some_and(|session| session.window == window) {
@@ -119,13 +127,17 @@ impl Terminals {
         }
         let Ok(slot) = usize::try_from(event.slot) else { return };
         let cursor = ItemPlace::PlayerCursor { menu };
-        let access = power.access(host, session.level, session.terminal);
+        let access = session.access(host,power);
         let storage_slots = session.storage_slots();
         match slot {
             slot if slot < storage_slots => {
                 if slot >= session.visible_slots() { return; }
                 if let Some(network) = &access {
-                    let mut storage = Storage::from_drives(host, session.level, &network.drives);
+                    let mut storage = Storage::from_network(host, session.level, network);
+                    if fluid_click(host,session.level,network,&mut storage,event,&cursor,session.displayed.get(slot).and_then(Option::as_ref)) {
+                        self.update(host,power,event.uuid,session,true);
+                        return;
+                    }
                     if let Some(key) = session.displayed.get(slot).and_then(Option::as_ref)
                         && cursor.stack(host).is_none()
                         && (event.mode == 3 || (event.mode == PICKUP && event.button == 0 && (session.query.filter == terminal_view::StockFilter::Craftable || storage.extract(key, 1, Actionable::Simulate) == 0)))
@@ -151,12 +163,13 @@ impl Terminals {
             _ => {
                 let total = storage_slots + if session.crafting { crafting_terminal::EXTRA_SLOTS } else { 0 };
                 let Some(slot) = player_slot(slot, total) else { return };
+                if session.remote&&host.player(event.uuid).and_then(|p|p.selected_slot(host))==Some(slot as usize){return;}
                 let place = ItemPlace::PlayerSlot { player: event.uuid, slot };
                 if event.mode == QUICK_MOVE {
                     if let Some(network) = &access
                         && let Some(stack) = place.stack(host)
                     {
-                        let storage = Storage::from_drives(host, session.level, &network.drives);
+                        let storage = Storage::from_network(host, session.level, network);
                         deposit(host, session.level, network, storage, &place, &stack, stack.count());
                     }
                 } else {
@@ -201,12 +214,12 @@ impl Terminals {
             session.query = Arc::new(Query { compact: query.compact, pattern_rows: query.pattern_rows, ..Query::default() });
             session.view = View::default();
             session.displayed.clear();
-            let access = power.access(host, session.level, session.terminal);
+            let access = session.access(host,power);
             let items = session.view(host, access.as_ref());
             let window = if session.crafting {
                 let id = crafting_terminal::menu_id(query.pattern_rows);
                 let Some(key) = host.menu_keys().into_iter().find(|&key| key.id(host) == id) else { return; };
-                let Ok(Some(window)) = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()), Vec::new(), Some(session.terminal), MenuReplace::InPlace) else { return; };
+                let Ok(Some(window)) = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()), Vec::new(), (!session.remote).then_some(session.terminal), MenuReplace::InPlace) else { return; };
                 window
             } else {
                 let Ok(Some(window)) = host.open_menu(uuid, if query.compact { 3 } else { ROWS }, Text::translate(TITLE, Vec::new()), items.clone(), MenuReplace::InPlace) else { return; };
@@ -260,7 +273,7 @@ impl Terminals {
         });
         for (uuid, session, order) in orders {
             if host.menu(uuid, order.window).is_some() && session.in_reach(host, uuid) {
-                if let Some(network) = power.access(host, level, session.terminal) {
+                if let Some(network) = session.access(host,power) {
                     submit_order(host, level, uuid, &network, &session.displayed, order);
                 } else if order.preview {
                     terminal_view::send_plan(host, uuid, &terminal_view::CraftPlan { window: order.window, request: order.request, ..Default::default() });
@@ -276,7 +289,7 @@ impl Terminals {
         });
         for (uuid, session, to_player) in clears {
             if host.menu(uuid, session.window).is_some() && session.in_reach(host, uuid) {
-                let network = power.access(host, level, session.terminal);
+                let network = session.access(host,power);
                 crafting_terminal::clear(host, level, session.terminal, network.as_ref(), uuid, to_player);
                 self.update(host, power, uuid, session, true);
             }
@@ -284,18 +297,17 @@ impl Terminals {
         let dimension = host.dimension();
         let changed: Vec<_> = self.sessions.lock().unwrap().iter()
             .filter(|(_, session)| session.level == level
-                && (tick % 12 == 0 || session.powered != power.terminal_powered(dimension, session.terminal)))
+                && (tick % 12 == 0 || session.remote && tick%20==0 || !session.remote&&!session.chest&&!session.powered&&power.terminal_powered(dimension, session.terminal)))
             .map(|(&uuid, session)| (uuid, session.clone()))
             .collect();
         for (uuid, session) in changed {
-            if session.in_reach(host, uuid) {
-                self.update(host, power, uuid, session, false);
-            }
+            if session.remote && (crate::wireless::valid(host,uuid,level,session.terminal,session.crafting).and_then(|cost|if tick%20==0{crate::wireless::pay(host,uuid,cost)}else{Some(())}).is_none()||session.access(host,power).is_none()){host.close_menu(uuid);continue;}
+            if session.in_reach(host, uuid) {self.update(host, power, uuid, session, false);}else{host.close_menu(uuid);}
         }
     }
 
     fn update(&self, host: &mut dyn ServerHost, power: &Power, uuid: u128, mut session: Session, force: bool) {
-        let access = power.access(host, session.level, session.terminal);
+        let access = session.access(host,power);
         let previous = session.view.clone();
         let view = session.view(host, access.as_ref());
         if !force && view == *session.items && previous == session.view { return }
@@ -325,7 +337,7 @@ pub(crate) fn submit_order(host: &mut dyn ServerHost, level: LevelRef, player: u
     };
     let mut amount = u32::from(order.amount);
     if order.ensure {
-        let mut cells = Storage::from_drives(host, level, &network.drives);
+        let mut cells = Storage::from_network(host, level, network);
         let stored = cells.extract(key, amount, Actionable::Simulate);
         amount = amount.saturating_sub(stored);
     }
@@ -350,27 +362,39 @@ impl Session {
 
     fn visible_slots(&self) -> usize { if self.crafting { usize::from(self.query.pattern_rows.clamp(2, 4)) * COLUMNS } else { self.storage_slots() } }
 
+    fn access(&self,host:&mut dyn ServerHost,power:&Power)->Option<PoweredStorage>{
+        if self.chest||self.remote{
+            let mut net=crate::power::access_network(host,self.level,self.terminal)?;
+            if self.chest{net.chest_only(self.terminal);}
+            return Some(net)
+        }
+        if crate::cables::mounted_id(host,self.level,self.terminal).is_some(){
+            return crate::cables::access(host,self.level,self.terminal,if self.crafting{crafting_terminal::BLOCK}else{BLOCK})
+        }
+        power.access(host,self.level,self.terminal)
+    }
     fn in_reach(&self, host: &dyn Host, uuid: u128) -> bool {
-        let id = if self.crafting { crafting_terminal::BLOCK } else { BLOCK };
+        if self.remote{return crate::wireless::valid(host,uuid,self.level,self.terminal,self.crafting).is_some();}
+        let id = if self.chest{crate::devices::CHEST}else if self.crafting { crafting_terminal::BLOCK } else { BLOCK };
         in_reach(host, uuid, self.level, self.terminal, id)
     }
 
-    fn view(&mut self, host: &dyn ServerHost, access: Option<&PoweredStorage>) -> Vec<Option<ItemStack>> {
+    fn view(&mut self, host: &mut dyn ServerHost, access: Option<&PoweredStorage>) -> Vec<Option<ItemStack>> {
         self.powered = access.is_some();
         let (mut view, displayed) = stock_page(host, self.level, self.terminal, access, &self.query, self.visible_slots(), &mut self.view, &self.displayed);
         self.displayed = displayed;
         view.resize(self.storage_slots(), None);
         if self.crafting {
-            view.extend(crafting_terminal::grid_view(host, self.level, self.terminal, self.powered));
+            view.extend(crafting_terminal::grid_view(host, self.level, self.terminal, self.powered,self.owner));
         }
         view
     }
 }
 
-pub(crate) fn stock_page(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], access: Option<&PoweredStorage>,
+pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], access: Option<&PoweredStorage>,
     query: &Query, slots: usize, view: &mut View, previous: &[Option<AeKey>],
 ) -> (Vec<Option<ItemStack>>, Vec<Option<AeKey>>) {
-    let mut storage = access.map(|network| Storage::from_drives(host, level, &network.drives));
+    let mut storage = access.map(|network| Storage::from_network(host, level, network));
     let mut stock: HashMap<_, _> = storage.as_mut().map_or_else(Vec::new, Storage::entries).into_iter().collect();
     let craftable: HashSet<_> = access.into_iter().flat_map(|network| crate::autocrafting::craftables(host, level, network)).collect();
     for key in &craftable { stock.entry(key.clone()).or_insert(0); }
@@ -379,6 +403,7 @@ pub(crate) fn stock_page(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], 
         terminal_view::StockFilter::Stored => *count > 0,
         terminal_view::StockFilter::Craftable => craftable.contains(key),
     });
+    stock.retain(|key,_|match query.resource_filter{1=>key.key_type()==crate::core::KeyType::Items,2=>key.key_type()==crate::core::KeyType::Fluids,_=>true});
     let entries = arrange(host, stock.into_iter().collect(), query);
     view.sequence = query.sequence;
     view.filter = query.filter;
@@ -409,8 +434,9 @@ pub(crate) fn stock_page(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], 
     for (slot, entry) in page.into_iter().enumerate() {
         let Some(entry) = entry else { continue; };
         let can_craft = craftable.contains(&entry.key);
-        let stack = display_stack(host, entry.stack, entry.count, can_craft);
-        view.counts.push(Count { slot: slot as u8, amount: entry.count });
+        let fluid=entry.key.key_type()==crate::core::KeyType::Fluids;
+        let stack = if fluid { entry.stack } else {display_stack(host, entry.stack, entry.count, can_craft)};
+        view.counts.push(Count { slot: slot as u8, amount: entry.count, fluid });
         if can_craft { view.craftable.push(terminal_view::Craftable { slot: slot as u8, fingerprint: terminal_view::fingerprint(&entry.key) }); }
         items[slot] = Some(stack);
         displayed[slot] = Some(entry.key);
@@ -420,7 +446,7 @@ pub(crate) fn stock_page(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], 
 
 pub(crate) fn in_reach(host: &dyn Host, uuid: u128, level: LevelRef, pos: [i32; 3], id: &str) -> bool {
     let Some(player) = host.player(uuid) else { return false };
-    player.level(host) == Some(level) && block_is(host, level, pos, id)
+    player.level(host) == Some(level) && (block_is(host, level, pos, id)||crate::cables::has(host,level,pos,id))
         && player.entity().position(host).is_some_and(|position| {
             position.into_iter().zip(pos)
                 .map(|(coord, block)| (coord - f64::from(block) - 0.5).powi(2))
@@ -441,7 +467,9 @@ fn arrange(host: &dyn ServerHost, entries: Vec<(AeKey, i64)>, query: &Query) -> 
     let aliases: HashSet<_> = query.matching_ids.iter().copied().collect();
     let ranks: HashMap<_, _> = query.localized_order.iter().enumerate().map(|(rank, &id)| (id, rank)).collect();
     let mut shown: Vec<_> = entries.into_iter().filter_map(|(key, count)| {
-        let stack = stack_for_key(host, &key, 1)?;
+        let stack = if key.key_type()==crate::core::KeyType::Fluids {
+            crate::storage::fluid_icon(host,&key,count.clamp(0,i64::from(u32::MAX)) as u32)?
+        } else {stack_for_key(host,&key,1)?};
         let name = terminal_view::display_component(host, &stack)
             .map_or_else(|| terminal_view::default_name(key.id(), |key| host.translate(key)), |text| text.render(host))
             .to_lowercase();
@@ -512,7 +540,7 @@ pub(crate) fn deposit(host: &mut dyn ServerHost, level: LevelRef, network: &Powe
     let resource = ItemResource::of(stack);
     let update = host.transaction(|host, tx| {
         let credited = crate::autocrafting::accept_processing(host, level, network, &key, offered)?;
-        let moved = credited + storage.insert(&key, offered - credited);
+        let moved = credited + storage.insert(host, &key, offered - credited);
         if moved == 0 || !network.pay(host, tx, moved) || source.extract(host, tx, &resource, moved) != moved {
             return Err(());
         }
@@ -541,6 +569,59 @@ pub(crate) fn withdraw(host: &mut dyn ServerHost, network: &PoweredStorage, mut 
         storage.write(host, tx)
     });
     mark_changed(host, update);
+}
+
+/// AE2's terminal fluid interaction. All changes to the container and ME
+/// storage share a transaction, including the empty bucket withdrawn from
+/// the network when a player clicks a fluid without a carried container.
+pub(crate) fn fluid_click(
+    host:&mut dyn ServerHost,level:LevelRef,network:&PoweredStorage,storage:&mut Storage,event:&MenuClickedEvent,
+    cursor:&ItemPlace,selected:Option<&AeKey>,
+)->bool {
+    use crate::{core::KeyType,storage::{fluid_for_key,key_for_fluid}};
+    if !matches!(event.mode,PICKUP|QUICK_MOVE) {return false;}
+    let fluid=selected.filter(|key|key.key_type()==KeyType::Fluids);
+    if event.mode==PICKUP && event.button==1
+        && let Some(handler)=cursor.capability(host,&ITEM_FLUIDS)
+        && let Some((slot,resource))=(0..handler.size(host)).find_map(|slot|handler.resource(host,slot).map(|resource|(slot,resource))) {
+        let Some(key)=key_for_fluid(host,&resource) else{return true;};
+        let offered=handler.amount(host,slot);
+        let amount=network.fluid_limit(host,offered);
+        let result=host.transaction(|host,tx|{
+            let credited=crate::autocrafting::accept_processing(host,level,network,&key,amount)?;
+            let moved=credited+storage.insert(host,&key,amount-credited);
+            if moved==0 || handler.extract(host,tx,slot,&resource,moved)!=moved || !network.pay_fluid(host,tx,moved) {return Err(());}
+            storage.write(host,tx)
+        });
+        mark_changed(host,result);
+        return true;
+    }
+    let Some(key)=fluid else{return false;};
+    if cursor.stack(host).is_none() && storage.extract(key,1,Actionable::Simulate)==0 {return false;}
+    let Some(resource)=fluid_for_key(host,key) else{return true;};
+    let empty=cursor.stack(host).is_none();
+    let result=host.transaction(|host,tx|{
+        if empty {
+            let bucket=crate::storage::item_stack(host,"minecraft:bucket",1).ok_or(())?;
+            let bucket_key=key_for_stack(host,&bucket).ok_or(())?;
+            if storage.extract(&bucket_key,1,Actionable::Modulate)!=1
+                || cursor.insert(host,tx,&ItemResource::of(&bucket),1)!=1 || !network.pay(host,tx,1) {return Err(());}
+        }
+        let handler=cursor.capability(host,&ITEM_FLUIDS).ok_or(())?;
+        let wanted=network.fluid_limit(host,u32::MAX);
+        let available=storage.extract(key,wanted,Actionable::Simulate);
+        let moved=handler.insert_any(host,tx,&resource,available);
+        if moved==0 || storage.extract(key,moved,Actionable::Modulate)!=moved || !network.pay_fluid(host,tx,moved) {return Err(());}
+        if empty && event.mode==QUICK_MOVE {
+            let stack=cursor.stack(host).ok_or(())?;
+            let item=ItemResource::of(&stack);
+            if insert_inventory(host,tx,event.uuid,&item,stack.count())!=stack.count()
+                || cursor.extract(host,tx,&item,stack.count())!=stack.count() {return Err(());}
+        }
+        storage.write(host,tx)
+    });
+    mark_changed(host,result);
+    true
 }
 
 pub(crate) fn insert_inventory(host: &mut dyn ServerHost, tx: &Transaction, player: u128, resource: &ItemResource, mut remaining: u32) -> u32 {
@@ -588,4 +669,84 @@ pub(crate) fn mark_changed(host: &mut dyn ServerHost, update: Result<Vec<BlockEn
             let _ = drive.set_changed(host);
         }
     }
+}
+
+/// Menu-owned slots (encoded patterns and upgrades) are deliberately excluded
+/// from the block's automation capability. Transfer them through the entity
+/// inventory after the menu has validated the item.
+pub(crate) fn put_single_block_slot(
+    host: &mut dyn ServerHost, source: &ItemPlace, entity: BlockEntityRef, slot: u32, swap: bool,
+) -> bool {
+    let Some(mut stack) = source.stack(host) else { return false; };
+    if stack.set_count(1).is_err() { return false; }
+    let incoming = ItemResource::of(&stack);
+    let Ok(previous) = entity.item_slot(host, slot) else { return false; };
+    if previous.is_some() && (!swap || source.amount(host) != 1) { return false; }
+    let result = host.transaction(|host, tx| {
+        if source.extract(host, tx, &incoming, 1) != 1 { return Err(()); }
+        if let Some(previous) = &previous
+            && source.insert(host, tx, &ItemResource::of(previous), previous.count()) != previous.count() { return Err(()); }
+        if entity.set_item_slot(host, tx, slot, Some(stack)) != Ok(true) { return Err(()); }
+        Ok(vec![entity])
+    });
+    let moved = result.is_ok();
+    mark_changed(host, result);
+    moved
+}
+
+pub(crate) fn take_single_block_slot(
+    host: &mut dyn ServerHost, target: &ItemPlace, entity: BlockEntityRef, slot: u32,
+) -> bool {
+    let Ok(Some(stack)) = entity.item_slot(host, slot) else { return false; };
+    let result = host.transaction(|host, tx| {
+        if target.insert(host, tx, &ItemResource::of(&stack), stack.count()) != stack.count()
+            || entity.set_item_slot(host, tx, slot, None) != Ok(true) { return Err(()); }
+        Ok(vec![entity])
+    });
+    let moved = result.is_ok();
+    mark_changed(host, result);
+    moved
+}
+
+/// Slots inside a cable are owned by the menu. Access the actual inventory
+/// index, never the shorter set of slots exposed to adjacent automation.
+pub(crate) fn click_private_slot(
+    host: &mut dyn ServerHost, entity: BlockEntityRef, slot: u32,
+    hand: &ItemPlace, right: bool, quick_to_inventory: Option<u128>,
+) -> bool {
+    let Ok(previous) = entity.item_slot(host, slot) else { return false };
+    let held = hand.stack(host);
+    let update = host.transaction(|host, tx| {
+        let after = if let Some(player) = quick_to_inventory {
+            let stack = previous.ok_or(())?;
+            let moved = insert_inventory(host, tx, player, &ItemResource::of(&stack), stack.count());
+            if moved == 0 { return Err(()) }
+            stack.shrink(moved)
+        } else if let Some(mut incoming) = held {
+            let item = ItemResource::of(&incoming);
+            if let Some(stored) = previous.as_ref().filter(|s| !item.matches(s)) {
+                if right || hand.extract(host, tx, &item, incoming.count()) != incoming.count()
+                    || hand.insert(host, tx, &ItemResource::of(stored), stored.count()) != stored.count() {
+                    return Err(());
+                }
+            } else {
+                let count = previous.as_ref().map_or(0, ItemStack::count);
+                let room = stack_limit(host, &incoming).saturating_sub(count);
+                let moved = room.min(if right { 1 } else { incoming.count() });
+                if moved == 0 || hand.extract(host, tx, &item, moved) != moved { return Err(()) }
+                incoming.set_count(count + moved).map_err(|_| ())?;
+            }
+            Some(incoming)
+        } else {
+            let stored = previous.ok_or(())?;
+            let moved = if right { stored.count().div_ceil(2) } else { stored.count() };
+            if hand.insert(host, tx, &ItemResource::of(&stored), moved) != moved { return Err(()) }
+            stored.shrink(moved)
+        };
+        if entity.set_item_slot(host, tx, slot, after) != Ok(true) { return Err(()) }
+        Ok(vec![entity])
+    });
+    let changed = update.is_ok();
+    mark_changed(host, update);
+    changed
 }

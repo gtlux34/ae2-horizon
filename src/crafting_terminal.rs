@@ -17,7 +17,7 @@ pub(crate) const HEIGHT: f32 = 17.0 + ROWS as f32 * 18.0 + 180.0;
 
 pub(crate) fn register(registrar: &mut dyn Registrar, terminals: Arc<Terminals>, power: Arc<Power>) {
     let block = registrar.block_key(BLOCK);
-    registrar.block_part(block, terminal::TerminalBlock(terminals, power, true));
+    registrar.block_part(block, terminal::TerminalBlock(terminals.clone(), power, true));
     let entity = registrar.block_entity_type(BLOCK).blocks(&[BLOCK]).build();
     registrar.block_entity_part(&entity, CraftingTerminal).expect("register crafting grid entity");
     registrar.block_container(&block, ModContainer {
@@ -26,9 +26,9 @@ pub(crate) fn register(registrar: &mut dyn Registrar, terminals: Arc<Terminals>,
         outputs: (0..GRID).collect(),
         ..Default::default()
     });
-    registrar.menu_part(BLOCK, CraftingMenu(3));
-    registrar.menu_part(COMPACT, CraftingMenu(2));
-    registrar.menu_part(TALL, CraftingMenu(4));
+    registrar.menu_part(BLOCK, CraftingMenu(3,terminals.clone()));
+    registrar.menu_part(COMPACT, CraftingMenu(2,terminals.clone()));
+    registrar.menu_part(TALL, CraftingMenu(4,terminals.clone()));
 }
 
 pub(crate) fn menu_id(rows: u8) -> &'static str {
@@ -36,7 +36,7 @@ pub(crate) fn menu_id(rows: u8) -> &'static str {
 }
 
 struct CraftingTerminal;
-struct CraftingMenu(usize);
+struct CraftingMenu(usize,Arc<Terminals>);
 
 #[mod_api::horizon_part]
 impl BlockPart for CraftingTerminal {}
@@ -47,7 +47,7 @@ impl BlockEntityPart for CraftingTerminal {}
 #[mod_api::horizon_part]
 impl MenuPart for CraftingMenu {
     fn menu_transfer(&self, host: &mut dyn ServerHost, event: &mut MenuTransferEvent<'_>) -> Option<RecipeTransferResult> {
-        Some(crate::terminal_transfer::fill(host, event))
+        let remote=self.1.remote_position(host,event.player); Some(crate::terminal_transfer::fill(host,event,remote))
     }
 
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
@@ -74,8 +74,19 @@ impl MenuPart for CraftingMenu {
     }
 }
 
-pub(crate) fn grid(host: &dyn Host, entity: BlockEntityRef) -> Vec<Option<ItemStack>> {
-    (0..GRID).map(|slot| entity.item_slot(host, slot as u32).ok().flatten()).collect()
+pub fn offset(host:&dyn Host,level:LevelRef,pos:[i32;3])->u32{if crate::cables::mounted_id(host,level,pos).is_some(){66}else if crate::storage::block_is(host,level,pos,crate::devices::AP){REMOTE}else{0}}
+pub const REMOTE:u32=u32::MAX;
+fn nested(player:u128,slot:usize)->ItemPlace{
+    ItemPlace::Strict(Box::new(ItemPlace::Nested{parent:Box::new(ItemPlace::PlayerHand{player,hand:Hand::Main}),slot}))
+}
+pub(crate) fn grid(host:&mut dyn ServerHost,entity:BlockEntityRef,base:u32,player:u128)->Vec<Option<ItemStack>>{
+    (0..GRID).map(|slot|if base==REMOTE{nested(player,slot).stack(host)}else{entity.item_slot(host,base+slot as u32).ok().flatten()}).collect()
+}
+pub fn write_grid(host:&mut dyn ServerHost,tx:&Transaction,entity:BlockEntityRef,base:u32,player:u128,slot:usize,after:Option<ItemStack>)->Result<(),()>{
+    if base==REMOTE{
+        let place=nested(player,slot);let before=place.stack(host);
+        crate::terminal_transfer::write_inventory_slot(host,tx,&place,before.as_ref(),after.as_ref())
+    }else if entity.set_item_slot(host,tx,base+slot as u32,after)==Ok(true){Ok(())}else{Err(())}
 }
 
 pub(crate) fn recipe(host: &dyn Host, level: LevelRef, slots: &[Option<ItemStack>]) -> Option<RecipeMatch> {
@@ -88,9 +99,9 @@ pub(crate) fn clear(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3],
     network: Option<&PoweredStorage>, player: u128, to_player: bool,
 ) {
     let Some(entity) = host.block_entity(level, pos) else { return };
-    let inputs = grid(host, entity);
+    let base=offset(host,level,pos);let inputs = grid(host, entity,base,player);
     let mut cells = network.filter(|_| !to_player).map(|network| {
-        (network, Storage::from_drives(host, level, &network.drives))
+        (network, Storage::from_network(host, level, network))
     });
     let update = host.transaction(|host, tx| {
         for (slot, stack) in inputs.into_iter().enumerate() {
@@ -100,11 +111,12 @@ pub(crate) fn clear(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3],
             } else if let Some((network, storage)) = &mut cells
                 && let Some(key) = key_for_stack(host, &stack)
             {
-                let count = storage.insert(&key, network.item_limit(host, stack.count()));
+                let limit = network.item_limit(host, stack.count());
+                let count = storage.insert(host, &key, limit);
                 if count > 0 && !network.pay(host, tx, count) { return Err(()) }
                 count
             } else { 0 };
-            if moved > 0 && !entity.set_item_slot(host, tx, slot as u32, stack.shrink(moved)).map_err(|_| ())? {
+            if moved > 0 && write_grid(host,tx,entity,base,player,slot,stack.shrink(moved)).is_err() {
                 return Err(());
             }
         }
@@ -114,8 +126,8 @@ pub(crate) fn clear(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3],
     mark_changed(host, update);
 }
 
-pub(crate) fn grid_view(host: &dyn Host, level: LevelRef, pos: [i32; 3], powered: bool) -> Vec<Option<ItemStack>> {
-    let mut slots = host.block_entity(level, pos).map_or_else(|| vec![None; GRID], |entity| grid(host, entity));
+pub(crate) fn grid_view(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], powered: bool,player:u128) -> Vec<Option<ItemStack>> {
+    let base=offset(host,level,pos);let mut slots = host.block_entity(level, pos).map_or_else(|| vec![None; GRID], |entity| grid(host, entity,base,player));
     let output = if powered { recipe(host, level, &slots).map(|matched| matched.output) } else { None };
     slots.push(output);
     slots
@@ -128,11 +140,16 @@ pub(crate) fn click(
     let Some(entity) = host.block_entity(level, pos) else { return };
     if slot == GRID {
         if let Some(network) = network {
-            craft(host, level, entity, network, player, cursor, quick_move);
+            let base=offset(host,level,pos);craft(host, level, entity, network, player, cursor, quick_move,base);
         }
         return;
     }
-    let place = ItemPlace::Strict(Box::new(ItemPlace::BlockEntity { level, pos, side: None, slot }));
+    let base = offset(host, level, pos);
+    if base != REMOTE {
+        terminal::click_private_slot(host, entity, base + slot as u32, cursor, right, quick_move.then_some(player));
+        return;
+    }
+    let place = nested(player, slot);
     if quick_move {
         let Some(stack) = place.stack(host) else { return };
         let resource = ItemResource::of(&stack);
@@ -163,9 +180,9 @@ pub(crate) fn click(
 }
 
 fn craft(host: &mut dyn ServerHost, level: LevelRef, entity: BlockEntityRef, network: &PoweredStorage,
-    player: u128, cursor: &ItemPlace, quick_move: bool,
+    player: u128, cursor: &ItemPlace, quick_move: bool,base:u32,
 ) {
-    let mut inputs = grid(host, entity);
+    let mut inputs = grid(host, entity,base,player);
     let Some(mut matched) = recipe(host, level, &inputs) else { return };
     let recipe_id = matched.recipe.clone();
     let output = ItemResource::of(&matched.output);
@@ -177,7 +194,7 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, entity: BlockEntityRef, net
             if next.recipe != recipe_id || next.output.count() != quantity || !output.matches(&next.output) { break }
             matched = next;
         }
-        let mut storage = Storage::from_drives(host, level, &network.drives);
+        let mut storage = Storage::from_network(host, level, network);
         let mut next_grid = inputs.iter().map(|slot| slot.clone().and_then(|stack| stack.shrink(1))).collect::<Vec<_>>();
         let update = host.transaction(|host, tx| {
             let delivered = if quick_move {
@@ -194,7 +211,8 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, entity: BlockEntityRef, net
                 let resource = ItemResource::of(&remainder);
                 let mut count = remainder.count();
                 if let Some(key) = key_for_stack(host, &remainder) {
-                    let moved = storage.insert(&key, network.item_limit(host, count));
+                    let limit = network.item_limit(host, count);
+                    let moved = storage.insert(host, &key, limit);
                     if moved > 0 && !network.pay(host, tx, moved) { return Err(()) }
                     count -= moved;
                 }
@@ -216,7 +234,7 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, entity: BlockEntityRef, net
                 }
             }
             for (slot, (before, after)) in inputs.iter().zip(&next_grid).enumerate() {
-                if before != after && !entity.set_item_slot(host, tx, slot as u32, after.clone()).map_err(|_| ())? {
+                if before != after && write_grid(host,tx,entity,base,player,slot,after.clone()).is_err() {
                     return Err(());
                 }
             }

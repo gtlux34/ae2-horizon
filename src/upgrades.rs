@@ -24,12 +24,17 @@ impl Card {
     pub(crate) fn limit(self, device: &str) -> usize {
         use Card::*;
         match (device, self) {
+            (crate::devices::IO, Speed) => 3,
+            (crate::devices::IO, Redstone) | (crate::devices::EMITTER, Fuzzy | Crafting) => 1,
             (crate::autocrafting::ASSEMBLER, Speed) => 5,
             (crate::inscriber::BLOCK | crate::buses::IMPORT | crate::buses::EXPORT, Speed) => 4,
             ("ae2:vibration_chamber", Energy | Speed) => 3,
             (crate::buses::IMPORT | crate::buses::EXPORT, Capacity) => 5,
             (crate::buses::IMPORT | crate::buses::EXPORT, Redstone | Fuzzy) => 1,
             (crate::buses::IMPORT, Inverter) | (crate::buses::EXPORT, Crafting) => 1,
+            (crate::buses::STORAGE, Capacity) => 5,
+            (crate::buses::STORAGE, Fuzzy | Inverter | Void) => 1,
+            (crate::interface::BLOCK | crate::interface::FLAT, Fuzzy | Crafting) => 1,
             (crate::workbench::BLOCK, Fuzzy | Inverter | Equal | Void) => 1,
             _ => 0,
         }
@@ -185,7 +190,7 @@ impl Toolbox {
     }
 
     pub(crate) fn press(&self, host: &dyn ClientHost, event: &ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
-        if !matches!(event.button, 0 | 1) || !event.screen.menu.is_some_and(has_panel) { return Flow::Continue; }
+        if !matches!(event.button, 0 | 1) || !event.screen.menu.is_some_and(|menu|has_panel(menu)||menu==crate::devices::AP) { return Flow::Continue; }
         let [x, y, width, height] = event.screen.rect;
         let [mx, my] = event.screen.mouse;
         if (x..x + width).contains(&mx) && (y..y + height).contains(&my) { return Flow::Continue; }
@@ -336,15 +341,17 @@ pub(crate) fn card_destination(host: &mut dyn ServerHost, player: u128, card: Ca
     None
 }
 
-const DEVICES: [&str; 6] = [crate::inscriber::BLOCK, "ae2:vibration_chamber", crate::buses::IMPORT, crate::buses::EXPORT, crate::workbench::BLOCK, crate::autocrafting::ASSEMBLER];
+const DEVICES: [&str; 11] = [crate::devices::IO,crate::devices::EMITTER,crate::inscriber::BLOCK, "ae2:vibration_chamber", crate::buses::IMPORT, crate::buses::EXPORT, crate::buses::STORAGE, crate::workbench::BLOCK, crate::autocrafting::ASSEMBLER, crate::interface::BLOCK, crate::interface::FLAT];
 
 fn has_panel(menu: &str) -> bool { DEVICES.contains(&menu) }
 
 fn upgrade_count(menu: &str) -> usize {
     match menu {
-        "ae2:vibration_chamber" => 3,
+        "ae2:vibration_chamber"|crate::devices::IO => 3,
+        crate::devices::EMITTER=>1,
+        crate::interface::BLOCK | crate::interface::FLAT => 2,
         crate::inscriber::BLOCK | crate::workbench::BLOCK => 4,
-        crate::autocrafting::ASSEMBLER | crate::buses::IMPORT | crate::buses::EXPORT => 5,
+        crate::autocrafting::ASSEMBLER | crate::buses::IMPORT | crate::buses::EXPORT | crate::buses::STORAGE => 5,
         _ => 0,
     }
 }

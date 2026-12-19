@@ -1,6 +1,6 @@
 use crate::core::{Actionable, AeKey};
 use crate::crafting_terminal::{self, BLOCK};
-use crate::power::access_network;
+
 use crate::storage::{Storage, key_for_stack, stack_for_key};
 use crate::terminal::{in_reach, mark_changed, stack_limit};
 use mod_api::*;
@@ -13,24 +13,30 @@ struct Candidate {
     limit: u32,
 }
 
-pub(crate) fn fill(host: &mut dyn ServerHost, event: &MenuTransferEvent<'_>) -> RecipeTransferResult {
-    fill_recipe(host, event).map_or_else(|e| e, |()| RecipeTransferResult::Moves)
+pub(crate) fn fill(host: &mut dyn ServerHost, event: &MenuTransferEvent<'_>,remote:Option<[i32;3]>) -> RecipeTransferResult {
+    fill_recipe(host, event,remote).map_or_else(|e| e, |()| RecipeTransferResult::Moves)
 }
 
-fn fill_recipe(host: &mut dyn ServerHost, event: &MenuTransferEvent<'_>) -> Result<(), RecipeTransferResult> {
+fn fill_recipe(host: &mut dyn ServerHost, event: &MenuTransferEvent<'_>,remote:Option<[i32;3]>) -> Result<(), RecipeTransferResult> {
     use RecipeTransferResult::{Missing, NoRoom, NotIntoMenu};
     let level = host.player(event.player).and_then(|player| player.level(host)).ok_or(NotIntoMenu)?;
-    let pos = event.pos.filter(|&pos| in_reach(host, event.player, level, pos, BLOCK)).ok_or(NotIntoMenu)?;
+    let pos = remote.or_else(||event.pos.filter(|&pos| in_reach(host, event.player, level, pos, BLOCK))).ok_or(NotIntoMenu)?;
     let entity = host.block_entity(level, pos).ok_or(NotIntoMenu)?;
-    let network = access_network(host, level, pos).ok_or(NotIntoMenu)?;
+    let network = crate::cables::access(host, level, pos,BLOCK).ok_or(NotIntoMenu)?;
     let recipes = host.recipes_of_type("minecraft:crafting");
     let recipe = recipes.iter().find(|recipe| recipe.id == event.recipe).ok_or(NotIntoMenu)?;
     let slots = recipe_slots(recipe).ok_or(NotIntoMenu)?;
 
-    let grid = crafting_terminal::grid(host, entity);
-    let places: Vec<_> = (0..36).map(|slot| ItemPlace::PlayerSlot { player: event.player, slot }).collect();
+    let base=crafting_terminal::offset(host,level,pos);let grid = crafting_terminal::grid(host, entity,base,event.player);
+    // Exclude the handheld terminal from both ingredient selection and
+    // the destination list for ingredients returned by a recipe transfer.
+    let held = if remote.is_some() {
+        Some(host.player(event.player).and_then(|p|p.selected_slot(host)).ok_or(NotIntoMenu)? as i32)
+    } else { None };
+    let places: Vec<_> = (0..36).filter(|&slot| Some(slot) != held)
+        .map(|slot| ItemPlace::PlayerSlot { player: event.player, slot }).collect();
     let inventory: Vec<_> = places.iter().map(|place| place.stack(host)).collect();
-    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let mut storage = Storage::from_network(host, level, &network);
     let mut keys = HashMap::new();
     let mut candidates = Vec::new();
     for stack in grid.iter().flatten() {
@@ -102,7 +108,7 @@ fn fill_recipe(host: &mut dyn ServerHost, event: &MenuTransferEvent<'_>) -> Resu
     for mut stack in grid_leftovers.into_iter().flatten() {
         let mut count = stack.count();
         if let Some(key) = key_for_stack(host, &stack) {
-            let stored = storage.insert(&key, count.min(energy));
+            let stored = storage.insert(host, &key, count.min(energy));
             energy -= stored;
             paid += stored;
             count -= stored;
@@ -119,7 +125,7 @@ fn fill_recipe(host: &mut dyn ServerHost, event: &MenuTransferEvent<'_>) -> Resu
             write_inventory_slot(host, tx, place, before.as_ref(), after.as_ref())?;
         }
         for (slot, (before, after)) in grid.iter().zip(next_grid).enumerate() {
-            if *before != after && !entity.set_item_slot(host, tx, slot as u32, after).map_err(|_| ())? {
+            if *before != after && crafting_terminal::write_grid(host,tx,entity,base,event.player,slot,after).is_err() {
                 return Err(());
             }
         }
@@ -224,7 +230,7 @@ fn put_back(host: &dyn Host, inventory: &mut [Option<ItemStack>], stack: ItemSta
     count == 0
 }
 
-fn write_inventory_slot(host: &mut dyn ServerHost, tx: &Transaction, place: &ItemPlace,
+pub(crate) fn write_inventory_slot(host: &mut dyn ServerHost, tx: &Transaction, place: &ItemPlace,
     before: Option<&ItemStack>, after: Option<&ItemStack>,
 ) -> Result<(), ()> {
     let matches = before.zip(after).is_some_and(|(a, b)| ItemResource::of(a).matches(b));

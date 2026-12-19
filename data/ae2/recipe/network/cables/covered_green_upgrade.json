@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "#minecraft:wool",
+    "ae2:green_glass_cable"
+  ],
+  "result": {
+    "id": "ae2:green_covered_cable"
+  }
+}

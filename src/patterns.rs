@@ -56,7 +56,7 @@ impl Mode {
 
 pub(crate) struct Layout {
     pub(crate) mode: Mode,
-    pub(crate) recipe: String,
+    pub(crate) recipe: String, pub(crate) substitutions:u8,
     pub(crate) grid: Vec<Option<ItemStack>>,
     pub(crate) outputs: Vec<Option<ItemStack>>,
 }
@@ -93,7 +93,8 @@ pub(crate) fn layout(host: &dyn Host, pattern: &ItemStack) -> Option<Layout> {
     let grid = if mode == Mode::Processing {
         read_processing_slots(host, data.get("grid")?, PROCESSING_INPUTS, GRID)?
     } else { read_slots(host, data.get("grid")?, GRID)? };
-    let mut result = Layout { mode, grid, recipe: String::new(), outputs: Vec::new() };
+    let substitutions=if let Some(Tag::Byte(flags))=data.get("substitutions"){*flags as u8 & 3}else{0};
+    let mut result = Layout { mode, grid, substitutions, recipe: String::new(), outputs: Vec::new() };
     if mode == Mode::Processing {
         result.outputs = read_processing_slots(host, data.get("outputs")?, PROCESSING_OUTPUTS, 3)?;
         if result.outputs.first()?.is_none() || result.grid.iter().all(Option::is_none) { return None; }
@@ -108,7 +109,7 @@ pub(crate) fn layout(host: &dyn Host, pattern: &ItemStack) -> Option<Layout> {
 }
 
 pub(crate) fn encode(host: &dyn Host, mode: Mode, recipe: Option<&RecipeMatch>, grid: &[Option<ItemStack>],
-    outputs: &[Option<ItemStack>],
+    outputs: &[Option<ItemStack>],substitutions:u8,
 ) -> Option<ItemStack> {
     let mut pattern = storage::item_stack(host, mode.item(), 1)?;
     let mut payload: Compound = [("grid".into(), write_slots(host, grid)?)].into();
@@ -119,6 +120,7 @@ pub(crate) fn encode(host: &dyn Host, mode: Mode, recipe: Option<&RecipeMatch>, 
         for output in outputs.iter().flatten() { lore.push(output_lore(host, output)); }
     } else {
         let recipe = recipe?;
+        if substitutions!=0{payload.insert("substitutions".into(),Tag::Byte(substitutions as i8));}
         payload.insert("recipe".into(), Tag::String(recipe.recipe.to_string().as_str().into()));
         lore.push(output_lore(host, &recipe.output));
     }
@@ -135,7 +137,7 @@ fn output_lore(host: &dyn Host, output: &ItemStack) -> Text {
         let kind = if host.block_key(&id).is_some() { "block" } else { "item" };
         Text::translate(&format!("{kind}.{}", id.replace(':', ".")), Vec::new())
     });
-    Text::translate("gui.ae2.horizon.pattern_result", vec![Text::literal(output.count().to_string()), name])
+    Text::translate("gui.ae2.horizon.pattern_result", vec![Text::literal(storage::displayed_fluid(output).map_or_else(||output.count().to_string(),|(_,amount)|crate::core::KeyType::Fluids.format_amount(i64::from(amount),crate::core::AmountFormat::Full))), name])
 }
 
 pub(crate) fn stonecutting(host: &dyn Host, input: &ItemStack, id: Option<&str>) -> Vec<RecipeMatch> {

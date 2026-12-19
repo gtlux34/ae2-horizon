@@ -8,14 +8,55 @@ pub(crate) const DENSE_COVERED: &str = "ae2:fluix_covered_dense_cable";
 pub(crate) const DENSE_SMART: &str = "ae2:fluix_smart_dense_cable";
 pub(crate) const CHANNELS: &str = "ae2_channels";
 pub(crate) const ONLINE_FACES: &str = "ae2_online_faces";
+pub(crate) const COLORS: [&str; 16] = ["white","light_gray","gray","black","lime","yellow","orange","brown",
+    "red","pink","magenta","purple","blue","light_blue","cyan","green"];
+pub(crate) const FAMILIES: [&str;5] = ["glass_cable","covered_cable","smart_cable","covered_dense_cable","smart_dense_cable"];
+
+pub(crate) fn variants() -> impl Iterator<Item=(String,usize)> {
+    COLORS.into_iter().flat_map(|color|FAMILIES.iter().enumerate().map(move |(family,suffix)|(format!("ae2:{color}_{suffix}"),family)))
+}
+
+pub(crate) fn cable_color(id:&str)->Option<&str> {
+    let name=id.strip_prefix("ae2:")?;
+    for suffix in FAMILIES {
+        if let Some(prefix)=name.strip_suffix(suffix).and_then(|prefix|prefix.strip_suffix('_')) {
+            return COLORS.contains(&prefix).then_some(prefix);
+        }
+    }
+    None
+}
+
+pub(crate) fn family(id:&str)->Option<usize> {
+    let name=id.strip_prefix("ae2:")?;
+    FAMILIES.iter().position(|suffix|name.strip_suffix(suffix).and_then(|prefix|prefix.strip_suffix('_'))
+        .is_some_and(|color|color=="fluix" || COLORS.contains(&color)))
+}
+
+pub(crate) fn compatible(first:&str,second:&str)->bool {
+    match (cable_color(first),cable_color(second)) {
+        (Some(a),Some(b))=>a==b,
+        _=>true,
+    }
+}
+
+fn indicator_color(id:&str)->u32 {
+    match cable_color(id) {
+        Some("white")=>0xe0e0e0,Some("light_gray")=>0xa09fa0,Some("gray")=>0x6c6b6c,
+        Some("black")=>0x3b3b3b,Some("lime")=>0x70e259,Some("yellow")=>0xffe359,Some("orange")=>0xeca23c,
+        Some("brown")=>0x7e5c16,Some("red")=>0xd73e42,Some("pink")=>0xff99bb,Some("magenta")=>0xd5719c,
+        Some("purple")=>0x915dcd,Some("blue")=>0x3894ff,Some("light_blue")=>0x70d2ff,Some("cyan")=>0x2fccb7,
+        Some("green")=>0x17b86d,_=>0x915dcd,
+    }
+}
 
 pub(crate) fn is_cable(id: &str) -> bool {
-    matches!(id, cables::GLASS | cables::MOUNTED | cables::MOUNTED_SMART | COVERED | SMART | DENSE_COVERED | DENSE_SMART)
+    matches!(id, cables::GLASS | cables::MOUNTED | cables::MOUNTED_SMART | COVERED | SMART | DENSE_COVERED | DENSE_SMART) || cable_color(id).is_some()
 }
 
 pub(crate) fn register(registrar: &mut dyn Registrar, power: Arc<Power>) {
-    for (id, dense) in [(SMART, false), (DENSE_SMART, true)] {
-        let entity = registrar.block_entity_type(id).blocks(&[id]).build();
+    let variants:Vec<_>=variants().filter_map(|(id,family)|matches!(family,2|4).then_some((id,family==4))).collect();
+    for (id, dense) in [(SMART.to_owned(), false), (DENSE_SMART.to_owned(), true)].into_iter().chain(variants) {
+        let entity = registrar.block_entity_type(&id).blocks(&[&id]).build();
         registrar.block_entity_part(&entity, SmartCable { dense, power: power.clone() }).expect("register smart cable");
     }
 }
@@ -61,7 +102,9 @@ pub(crate) fn draw(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>
         let (axis, angle) = north_to(side);
         event.draw.push();
         if angle != 0.0 { event.draw.rotate_about(axis, angle, [0.5; 3]); }
-        for (bank, (lit, color)) in [(visible.min(4), 0x5a479e), ((visible - 4).max(0), 0xe2a3e3)].into_iter().enumerate() {
+        let id=event.state.block().id(host);
+        let original=cables::source_id(&event.entity.nbt,&id);
+        for (bank, (lit, color)) in [(visible.min(4), indicator_color(&original)), ((visible - 4).max(0), 0xf9f9f9)].into_iter().enumerate() {
             if let Some(model) = Identifier::parse(&model(dense, straight, bank, lit)).ok()
                 .and_then(|id| host.render_assets().model(&id).ok())
             {

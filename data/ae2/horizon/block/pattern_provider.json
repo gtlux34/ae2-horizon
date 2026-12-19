@@ -4,6 +4,23 @@
     "explosion_resistance": 11,
     "requires_tool": true,
     "sounds": "minecraft:iron_block",
-    "hardness": 3.0
+    "hardness": 3
+  },
+  "state_properties": {
+    "output": {
+      "type": "enum",
+      "values": [
+        "all",
+        "north",
+        "south",
+        "west",
+        "east",
+        "up",
+        "down"
+      ]
+    }
+  },
+  "default_state": {
+    "output": "all"
   }
 }

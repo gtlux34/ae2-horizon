@@ -66,6 +66,10 @@
     "ae2:4k_crafting_storage",
     "ae2:16k_crafting_storage",
     "ae2:64k_crafting_storage",
-    "ae2:256k_crafting_storage"
+    "ae2:256k_crafting_storage",
+    "ae2:interface",
+    "ae2:cable_interface",
+    "ae2:storage_bus",
+    "ae2:pattern_access_terminal"
   ]
 }

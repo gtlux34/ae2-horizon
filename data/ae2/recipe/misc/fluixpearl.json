@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "ae2:fluix_dust",
+    "b": "ae2:fluix_crystal",
+    "c": "minecraft:ender_pearl"
+  },
+  "pattern": [
+    "aba",
+    "bcb",
+    "aba"
+  ],
+  "result": {
+    "id": "ae2:fluix_pearl"
+  }
+}

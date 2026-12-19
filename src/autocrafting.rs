@@ -107,15 +107,15 @@ fn decode(host: &dyn Host, level: LevelRef, stack: &ItemStack) -> Option<Decoded
     let mut input = KeyCounter::new();
     let mut results = KeyCounter::new();
     let outputs = outputs.iter().flatten().map(|stack| {
-        let key = key_for_stack(host, stack)?;
-        let amount = i64::from(stack.count());
+        let key = storage::display_key(host,stack)?;
+        let amount = i64::from(storage::displayed_fluid(stack).map_or(stack.count(),|(_,amount)|amount));
         results.add(&key, amount);
         Some(GenericStack { what: key, amount })
     }).collect::<Option<Vec<_>>>()?;
     for (index, stack) in layout.grid.iter().enumerate() {
         let Some(stack) = stack else { continue; };
-        let key = key_for_stack(host, stack)?;
-        let amount = i64::from(stack.count());
+        let key = storage::display_key(host,stack)?;
+        let amount = i64::from(storage::displayed_fluid(stack).map_or(stack.count(),|(_,amount)|amount));
         let mut spec = PatternInput::of(key.clone(), amount);
         if let Some(remainder) = remainders.get(index).and_then(Option::as_ref) {
             let remains = key_for_stack(host, remainder)?;
@@ -229,17 +229,18 @@ struct Catalog {
 }
 
 pub(crate) fn craftables(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> impl Iterator<Item = AeKey> {
-    catalog(host, level, network).entries.into_values().flat_map(|(entry, _)| entry.pattern.outputs.into_iter().map(|stack| stack.what))
+    catalog(host, level, network).entries.into_values().flat_map(|(entry, _)| entry.pattern.outputs.into_iter().map(|stack| stack.what)).chain(network.emitters.clone())
 }
 
 fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalog {
     let mut catalog = Catalog { book: PatternBook::new(), entries: HashMap::new() };
     for &provider in &network.providers {
         let Some(entity) = host.block_entity(level, provider) else { continue; };
-        let assemblers: Vec<_> = Direction::ALL.into_iter().map(|side| neighbor(provider, side))
+        let face=crate::devices::provider_face(host,level,provider);let base=crate::devices::provider_offset(host,level,provider);
+        let assemblers: Vec<_> = Direction::ALL.into_iter().filter(|&s|face.is_none_or(|f|f==s)).map(|side| neighbor(provider, side))
             .filter(|&pos| storage::block_is(host, level, pos, ASSEMBLER)).collect();
         for index in 0..PATTERNS {
-            let Some(stack) = entity.item_slot(host, index as u32).ok().flatten() else { continue; };
+            let Some(stack) = entity.item_slot(host, base+index as u32).ok().flatten() else { continue; };
             let Some(pattern) = decode(host, level, &stack) else { continue; };
             let destinations = if pattern.mode == Mode::Processing { vec![provider] } else { assemblers.clone() };
             if destinations.is_empty() { continue; }
@@ -255,6 +256,10 @@ fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalo
     catalog
 }
 
+pub fn crafting_now(host:&dyn Host,level:LevelRef,net:&PoweredStorage,key:&AeKey)->bool{
+    net.cpus.iter().flat_map(|c|job_holders(host,level,c)).filter_map(|(_,_,d)|Job::read(&d)).any(|j|!j.paused&&(j.output==*key||j.pending.get(key)>0))
+}
+
 pub(crate) fn active_cpu_count(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> u16 {
     network.cpus.iter().filter(|cluster| !job_holders(host, level, cluster).is_empty()).count().min(u16::MAX as usize) as u16
 }
@@ -267,20 +272,21 @@ fn job_holders(host: &dyn Host, level: LevelRef, cluster: &Cluster) -> Vec<(Pos,
     }).collect()
 }
 
-pub(crate) fn preview(host: &dyn ServerHost, level: LevelRef, network: &PoweredStorage,
+pub(crate) fn preview(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
     key: &AeKey, amount: u32, order: &crate::terminal_view::CraftOrder) -> crate::terminal_view::CraftPlan {
     use crate::terminal_view::{CraftPlan, CpuChoice, PlanEntry};
     let mut report = CraftPlan { window: order.window, request: order.request, ..Default::default() };
-    if amount == 0 || network.providers.is_empty() { return report; }
-    let catalog = catalog(host, level, network);
-    let mut storage = Storage::from_drives(host, level, &network.drives);
+    if amount == 0 || (network.providers.is_empty()&&network.emitters.is_empty()) { return report; }
+    let mut storage = Storage::from_network(host, level, network);
     let mut stock = KeyCounter::new();
     for (key, count) in storage.entries() { stock.add(&key, count); }
+    let catalog=expanded_catalog(host,level,network,&stock);
     crafting::limit_calculation(20_000, None);
     let Ok(plan) = crafting::calculate(&catalog.book, &stock, key, i64::from(amount), CalculationStrategy::ReportMissingItems) else { return report; };
     report.bytes = plan.bytes;
     let mut entries = HashMap::<AeKey, PlanEntry>::new();
     for (item, count) in plan.used_items.iter() { entries.entry(item.clone()).or_default().available = count; }
+    for (item,count) in plan.emitted_items.iter(){entries.entry(item.clone()).or_default().craft+=count;}
     for (item, count) in plan.missing_items.iter() { entries.entry(item.clone()).or_default().missing = count; }
     for (pattern, times) in &plan.pattern_times {
         for output in &pattern.outputs {
@@ -290,11 +296,11 @@ pub(crate) fn preview(host: &dyn ServerHost, level: LevelRef, network: &PoweredS
     }
     let mut entries: Vec<_> = entries.into_iter().collect();
     entries.sort_by(|(a, _), (b, _)| (a != key).cmp(&(b != key)).then_with(|| a.cmp(b)));
-    report.entries = entries.into_iter().take(256).map(|(key, mut entry)| { entry.item = key.id().to_owned(); entry }).collect();
+    report.entries = entries.into_iter().take(256).map(|(key, mut entry)| { entry.item = key.id().to_owned(); entry.fluid=key.key_type()==crate::core::KeyType::Fluids; entry }).collect();
     report.cpus = network.cpus.iter().filter(|cpu| cpu.bytes >= plan.bytes && job_holders(host, level, cpu).is_empty())
         .take(64).map(|cpu| CpuChoice { x: cpu.anchor[0], y: cpu.anchor[1], z: cpu.anchor[2], bytes: cpu.bytes, coprocessors: cpu.coprocessors.min(u16::MAX as usize) as u16 }).collect();
     report.cpus.sort_by_key(|cpu| (cpu.bytes, cpu.x, cpu.y, cpu.z));
-    report.possible = !plan.simulation && !plan.pattern_times.is_empty() && !report.cpus.is_empty();
+    report.possible = !plan.simulation && (!plan.pattern_times.is_empty()||!plan.emitted_items.is_empty()) && !report.cpus.is_empty();
     report
 }
 
@@ -307,7 +313,7 @@ pub(crate) fn request(host: &mut dyn ServerHost, level: LevelRef, network: &Powe
 pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
     key: &AeKey, amount: u32, requester: Option<Requester>, selected: Option<Pos>, strategy: CalculationStrategy,
 ) -> bool {
-    if network.providers.is_empty() || network.cpus.is_empty() || !(1..=MAX_REQUEST).contains(&amount) { return false; }
+    if (network.providers.is_empty()&&network.emitters.is_empty()) || network.cpus.is_empty() || !(1..=MAX_REQUEST).contains(&amount) { return false; }
     let mut available = Vec::new();
     for cluster in &network.cpus {
         if selected.is_some_and(|pos| cluster.anchor != pos) { continue; }
@@ -321,13 +327,13 @@ pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, netwo
         available.push((cluster.bytes, entity, data));
     }
     if available.is_empty() { return false; }
-    let catalog = catalog(host, level, network);
-    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let mut storage = Storage::from_network(host, level, network);
     let mut stock = KeyCounter::new();
     for (key, count) in storage.entries() { stock.add(&key, count); }
+    let catalog=expanded_catalog(host,level,network,&stock);
     crafting::limit_calculation(20_000, None);
     let Ok(plan) = crafting::calculate(&catalog.book, &stock, key, i64::from(amount), strategy) else { return false; };
-    if plan.simulation || plan.pattern_times.is_empty() { return false; }
+    if plan.simulation || (plan.pattern_times.is_empty()&&plan.emitted_items.is_empty()) { return false; }
     available.sort_by_key(|(bytes, _, _)| *bytes);
     let Some((_, cpu, mut data)) = available.into_iter().find(|(bytes, _, _)| *bytes >= plan.bytes) else { return false; };
     for (ingredient, count) in plan.used_items.iter().filter(|(_, count)| *count > 0) {
@@ -335,7 +341,7 @@ pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, netwo
         if storage.extract(ingredient, count, Actionable::Modulate) != count { return false; }
     }
     let job = Job { output: key.clone(), remaining: plan.final_output.amount as u32, requester, inventory: plan.used_items,
-        tasks: plan.pattern_times.iter().map(|(pattern, count)| (pattern.definition.clone(), *count)).collect(), work: Vec::new(), pending: KeyCounter::new(), paused: false };
+        tasks: plan.pattern_times.iter().map(|(pattern, count)| (pattern.definition.clone(), *count)).collect(), work: Vec::new(), pending: plan.emitted_items, paused: false };
     job.write(&mut data);
     let changed = host.transaction(|host, tx| {
         let changed = storage.write(host, tx)?;
@@ -350,7 +356,7 @@ pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, netwo
 fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, cpu: BlockEntityRef, origin: Pos,
     mut data: Compound, mut job: Job, time: i64, parallel: usize,
 ) {
-    let catalog = catalog(host, level, network);
+    let catalog = expanded_catalog(host,level,network,&job.inventory);
     let mut reserved = KeyCounter::new();
     let mut running = KeyCounter::new();
     let mut work = std::mem::take(&mut job.work);
@@ -366,16 +372,16 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
             modified = true;
             continue;
         }
+        let Some((used,made))=resolve_inputs(pattern,&job.inventory,&reserved)else{modified=true;continue;};
         if work.until > time {
-            reserved.add_all(&pattern.input);
+            reserved.add_all(&used);
             running.add(&work.pattern, 1);
             job.work.push(work);
         } else {
             modified = true;
             let Some((_, count)) = job.tasks.iter_mut().find(|(key, count)| *key == work.pattern && *count > 0) else { continue; };
-            if pattern.input.iter().any(|(key, count)| job.inventory.get(key) < count) { continue; }
-            job.inventory.remove_all(&pattern.input);
-            job.inventory.add_all(&pattern.results);
+            job.inventory.remove_all(&used);
+            job.inventory.add_all(&made);
             *count -= 1;
         }
     }
@@ -400,16 +406,16 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
             if *count <= running.get(key) { return None; }
             let (pattern, positions) = catalog.entries.get(key)?;
             if pattern.mode == Mode::Processing { return None; }
-            if pattern.input.iter().any(|(key, count)| job.inventory.get(key) - reserved.get(key) < count) { return None; }
+            let (used,_)=resolve_inputs(pattern,&job.inventory,&reserved)?;
             let (pos, machine, nbt) = positions.iter().find_map(|&pos| {
                 let entity = host.block_entity(level, pos)?;
                 let nbt = entity.data(host)?;
                 (machine_ready(host, entity, &nbt, time) && entity.item_slot(host, ASSEMBLER_PATTERN as u32).ok()?.is_none())
                     .then_some((pos, entity, nbt))
             })?;
-            Some((key.clone(), pattern, pos, machine, nbt))
+            Some((key.clone(), used, pos, machine, nbt))
         });
-        let Some((key, pattern, pos, machine, mut machine_data)) = selected else { break; };
+        let Some((key, used, pos, machine, mut machine_data)) = selected else { break; };
         let end = time + cycle_time(host, machine);
         machine_data.insert(MACHINE_TIME.into(), Tag::Long(end));
         machine_data.insert("ae2_crafting_start".into(), Tag::Long(time));
@@ -422,7 +428,7 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
             Ok(())
         });
         if result.is_err() { break; }
-        reserved.add_all(&pattern.input);
+        reserved.add_all(&used);
         running.add(&key, 1);
     }
 }
@@ -430,9 +436,11 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
 fn send_processing(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, cpu: BlockEntityRef,
     data: &mut Compound, job: &Job, task: usize, pattern: &Decoded, providers: &[Pos],
 ) -> Option<Job> {
-    let ingredients = pattern.input.iter().map(|(key, count)| {
-        let stack = stack_for_key(host, key, 1)?;
-        Some((ItemResource::of(&stack), u32::try_from(count).ok()?))
+    let ingredients=pattern.input.iter().filter(|(key,_)|key.key_type()==crate::core::KeyType::Items).map(|(key,count)|{
+        Some((ItemResource::of(&stack_for_key(host,key,1)?),u32::try_from(count).ok()?))
+    }).collect::<Option<Vec<_>>>()?;
+    let fluids=pattern.input.iter().filter(|(key,_)|key.key_type()==crate::core::KeyType::Fluids).map(|(key,count)|{
+        Some((storage::fluid_for_key(host,key)?,u32::try_from(count).ok()?))
     }).collect::<Option<Vec<_>>>()?;
     let mut next = job.clone();
     next.inventory.remove_all(&pattern.input);
@@ -442,15 +450,21 @@ fn send_processing(host: &mut dyn ServerHost, level: LevelRef, network: &Powered
     let mut saved = data.clone();
     next.write(&mut saved);
     for &provider in providers {
+        let face=crate::devices::provider_face(host,level,provider);
+        let blocking=crate::cables::data_at(host,level,provider).is_some_and(|d|crate::devices::blocked(&d));
         for side in Direction::ALL {
+            if face.is_some_and(|f|f!=side){continue;}
             let target = neighbor(provider, side);
             let Some(block) = level.block(host, target) else { continue; };
             if matches!(block.id(host).as_str(), PROVIDER | crate::DRIVE) { continue; }
-            let Some(handler) = level.capability(host, &ITEMS, target, Some(side.opposite())) else { continue; };
-            let sent = host.transaction(|host, tx| {
-                for (resource, amount) in &ingredients {
-                    if handler.insert_any(host, tx, resource, *amount) != *amount { return Err(()); }
-                }
+            let items=level.capability(host,&ITEMS,target,Some(side.opposite()));
+            let tanks=level.capability(host,&FLUIDS,target,Some(side.opposite()));
+            if blocking&&(items.as_ref().is_some_and(|h|(0..h.size(host)).any(|s|h.amount(host,s)>0&&h.resource(host,s).is_some_and(|r|ingredients.iter().any(|(i,_)|*i==r))))||
+                tanks.as_ref().is_some_and(|h|(0..h.size(host)).any(|s|h.amount(host,s)>0&&h.resource(host,s).is_some_and(|r|fluids.iter().any(|(i,_)|*i==r))))){continue;}
+            if !ingredients.is_empty()&&items.is_none()||!fluids.is_empty()&&tanks.is_none(){continue;}
+            let sent=host.transaction(|host,tx|{
+                for (resource,amount) in &ingredients{if items.as_ref().ok_or(())?.insert_any(host,tx,resource,*amount)!=*amount{return Err(());}}
+                for (resource,amount) in &fluids{if tanks.as_ref().ok_or(())?.insert_any(host,tx,resource,*amount)!=*amount{return Err(());}}
                 if !network.pay(host, tx, 5) || cpu.replace_data(host, saved.clone()) != Ok(true) { return Err(()); }
                 Ok(())
             });
@@ -487,9 +501,10 @@ pub(crate) fn accept_processing(host: &mut dyn ServerHost, level: LevelRef, netw
 fn flush(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, cpu: BlockEntityRef,
     mut data: Compound, mut job: Job,
 ) {
-    let handler = job.requester.and_then(|bus| buses::crafting_destination(host, level, network, bus, &job.output));
-    let claimed = if handler.is_some() { job.inventory.get(&job.output).clamp(0, i64::from(job.remaining)) as u32 } else { 0 };
-    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let handler = job.requester.filter(|_|job.output.key_type()==crate::core::KeyType::Items).and_then(|bus| buses::crafting_destination(host, level, network, bus, &job.output));
+    let fluid_handler=job.requester.filter(|_|job.output.key_type()==crate::core::KeyType::Fluids).and_then(|bus|buses::crafting_fluid_destination(host,level,network,bus,&job.output));
+    let claimed = if handler.is_some()||fluid_handler.is_some() { job.inventory.get(&job.output).clamp(0, i64::from(job.remaining)) as u32 } else { 0 };
+    let mut storage = Storage::from_network(host, level, network);
     let changed = host.transaction(|host, tx| {
         let mut modified = false;
         if let Some(handler) = handler && claimed > 0 {
@@ -499,10 +514,17 @@ fn flush(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
             job.remaining -= moved;
             modified = moved > 0;
         }
+        if let Some(handler)=fluid_handler && claimed>0{
+            let resource=storage::fluid_for_key(host,&job.output).ok_or(())?;
+            let moved=handler.insert_any(host,tx,&resource,claimed);
+            job.inventory.remove(&job.output,i64::from(moved));
+            job.remaining-=moved;
+            modified|=moved>0;
+        }
         let contents: Vec<_> = job.inventory.iter().map(|(key, count)| (key.clone(), count)).collect();
         for (key, count) in contents {
             let reserved = if claimed > 0 && key == job.output { i64::from(job.remaining) } else { 0 };
-            let moved = storage.insert(&key, count.saturating_sub(reserved).clamp(0, i64::from(u32::MAX)) as u32);
+            let moved = storage.insert(host, &key, count.saturating_sub(reserved).clamp(0, i64::from(u32::MAX)) as u32);
             job.inventory.remove(&key, i64::from(moved));
             modified |= moved > 0;
         }
@@ -534,6 +556,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
         };
         registrar.block_container(&key, ModContainer { slots, faces: std::array::from_fn(|_| inputs.iter().chain(&outputs).copied().collect()),
             inputs, outputs, menu: Some(id.to_owned()) });
+        if id==PROVIDER{let mut tanks=ModFluidTanks::default();tanks.tanks=vec![16000;9];tanks.faces=std::array::from_fn(|_|(0..9).collect());tanks.inputs=(0..9).collect();registrar.block_fluids(&key,tanks);}
     }
 }
 
@@ -571,6 +594,7 @@ impl BlockEntityPart for Machine {
 
     fn screen_click(&self, host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
         match self {
+            Self::Provider if (7.0..125.0).contains(&event.at[0])&&(16.0..36.0).contains(&event.at[1])=>Some(3),
             Self::Assembler => upgrades::machine_button(host, event, 199.0),
             Self::Cpu if !event.right && event.data.get(2).is_some_and(|&tasks| tasks != 0) && (160.0..180.0).contains(&event.at[1]) => {
                 if (163.0..213.0).contains(&event.at[0]) { Some(1) }
@@ -611,6 +635,7 @@ impl BlockEntityPart for Machine {
         if !matches!(self, Self::Cpu) { upgrades::label(host, event.draw, "container.inventory", [x + 8.0, y + height - 95.0]); }
         match self {
             Self::Provider => {
+                let text=host.translate("gui.ae2.horizon.blocking").unwrap_or_default();crate::terminal_ui::dialog_button(event.draw,[x+7.,y+16.,118.,19.],&format!("{} {}",text,if event.data.first()==Some(&1){"ON"}else{"OFF"}),[-1.,-1.]);
                 upgrades::label(host, event.draw, "gui.ae2.horizon.patterns", [x + 8.0, y + 34.0]);
                 upgrades::label(host, event.draw, "gui.ae2.horizon.crafting_returns", [x + 8.0, y + 86.0]);
                 for slot in 0..PATTERNS { upgrades::empty_slot_icon(host, event.draw, slot, [x + 8.0 + slot as f32 * 18.0, y + 45.0], [240.0, 112.0]); }
@@ -668,7 +693,8 @@ impl BlockEntityPart for Machine {
         let Some(now) = level.game_time(host) else { return; };
         let offset: i64 = event.pos.into_iter().map(i64::from).sum();
         match self {
-            Self::Provider if (now + offset).rem_euclid(5) == 0 && event.entity.items.iter().skip(PATTERNS).any(Option::is_some) => {
+            Self::Provider if (now + offset).rem_euclid(5) == 0 => {
+                let active=crate::devices::blocked(&event.entity.nbt);menu_data(event,vec![active as i32]);
                 MACHINE_TICKS.lock().unwrap().push((level, *self, event.pos));
             }
             Self::Cpu if (now + offset).rem_euclid(3) == 0 => {
@@ -685,6 +711,7 @@ impl BlockEntityPart for Machine {
     }
 
     fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+        if matches!(self,Self::Provider)&&event.context.id==3{crate::devices::toggle(&mut event.entity.nbt);return;}
         if matches!(self, Self::Assembler) { upgrades::machine_click(host, event); return; }
         if !matches!(self, Self::Cpu) || !matches!(event.context.id, 1 | 2 | 100..=32767) { return; }
         let Some(level) = host.level(host.dimension()) else { return; };
@@ -970,16 +997,22 @@ fn sync_monitor(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, entity: Bl
     if entity.merge_data(host, [(MONITOR_DATA.into(), display)].into()) == Ok(true) { host.block_entity_sync(pos); }
 }
 
+pub fn queue_provider(level:LevelRef,pos:Pos){MACHINE_TICKS.lock().unwrap().push((level,Machine::Provider,pos));}
 fn provider_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) {
     let Some(network) = power::autocrafting_network(host, level, pos) else { return; };
     let Some(entity) = host.block_entity(level, pos) else { return; };
-    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let mut storage = Storage::from_network(host, level, &network);
+    if !network.providers.contains(&pos){return;}
+    let mount=crate::cables::part_face(host,level,pos,buses::Kind::Provider);
+    let first=mount.map_or(PATTERNS,|face|face as usize*11);
+    let tanks=level.capability(host,&FLUIDS,pos,mount);
     let changed = host.transaction(|host, tx| {
-        for slot in PATTERNS..PATTERNS + RETURNED {
+        if let Some(ref tanks)=tanks{for slot in 0..tanks.size(host){let Some(resource)=tanks.resource(host,slot)else{continue;};let Some(key)=storage::key_for_fluid(host,&resource)else{continue;};let count=tanks.amount(host,slot);let credited=accept_processing(host,level,&network,&key,count)?;let amount=credited+storage.insert(host,&key,count-credited);if amount>0&&tanks.extract(host,tx,slot,&resource,amount)!=amount{return Err(());}}}
+        for slot in first..first + RETURNED {
             let Some(stack) = entity.item_slot(host, slot as u32).ok().flatten() else { continue; };
             let Some(key) = key_for_stack(host, &stack) else { continue; };
             let credited = accept_processing(host, level, &network, &key, stack.count())?;
-            let amount = credited + storage.insert(&key, stack.count() - credited);
+            let amount = credited + storage.insert(host, &key, stack.count() - credited);
             if amount > 0 && !entity.set_item_slot(host, tx, slot as u32, stack.clone().shrink(amount)).map_err(|_| ())? { return Err(()); }
         }
         storage.write(host, tx)
@@ -1061,3 +1094,134 @@ fn cycle_time(host: &dyn Host, assembler: BlockEntityRef) -> i64 {
 
 fn delay(cards: usize) -> i64 { [20, 14, 10, 7, 5, 3][cards.min(UPGRADES)] }
 
+
+// Only consider alternatives that produce the *same* recipe output and residues.
+// A fluid substitutes the contents of a real bucket, never its empty container.
+fn alternatives(host:&dyn Host,level:LevelRef,decoded:&mut Decoded,stock:&KeyCounter){
+    if !matches!(decoded.mode,Mode::Crafting|Mode::Smithing){return;}
+    let Some(stack)=stack_for_key(host,&decoded.pattern.definition,1)else{return};
+    let Some(layout)=patterns::layout(host,&stack).filter(|l|l.substitutions!=0)else{return};
+    let Some(base)=patterns::recipe(host,level,layout.mode,&layout.grid,Some(&layout.recipe))else{return};
+    let candidates:Vec<_>=if layout.substitutions&1!=0{stock.iter().filter(|(k,n)|*n>0&&k.key_type()==crate::core::KeyType::Items)
+        .filter_map(|(k,_)|Some((k.clone(),stack_for_key(host,k,1)?))).collect()}else{vec![]};
+    let mut grid=layout.grid.clone();
+    for ((index,original),input) in layout.grid.iter().enumerate().filter_map(|(i,s)|Some((i,s.as_ref()?))).zip(&mut decoded.pattern.inputs){
+        let primary=input.possible[0].what.clone();
+        if layout.substitutions&2!=0&&layout.mode==Mode::Crafting&&primary.components().is_empty()
+            &&input.remaining_key(&primary).is_some_and(|r|r.id()=="minecraft:bucket")
+            &&let Some(what)=crate::devices::bucket_fluid(host,original){
+            input.possible.push(GenericStack{what,amount:1000});input.substitute=true;
+        }
+        for (key,candidate) in &candidates{
+            if *key==primary{continue;}
+            grid[index]=Some(candidate.clone());
+            if let Some(other)=patterns::recipe(host,level,layout.mode,&grid,Some(&layout.recipe))
+                &&other.output==base.output&&other.remainders==base.remainders{
+                if let Some(r)=input.remaining_key(&primary).cloned(){input.remainders.push((key.clone(),r));}
+                input.possible.push(GenericStack{what:key.clone(),amount:1});input.substitute=true;
+            }
+        }
+        grid[index]=Some(original.clone());
+    }
+}
+
+fn resolve_inputs(decoded:&Decoded,stock:&KeyCounter,reserved:&KeyCounter)->Option<(KeyCounter,KeyCounter)>{
+    if !decoded.pattern.inputs.iter().any(|i|i.substitute){
+        return decoded.input.iter().all(|(k,n)|stock.get(k)-reserved.get(k)>=n).then(||(decoded.input.clone(),decoded.results.clone()));
+    }
+    let mut used=KeyCounter::new();
+    let mut made=KeyCounter::new();
+    for output in &decoded.pattern.outputs{made.add(&output.what,output.amount);}
+    let mut inputs:Vec<_>=decoded.pattern.inputs.iter().collect();
+    inputs.sort_by_key(|i|i.possible.len());
+    for spec in inputs{
+        let chosen=spec.possible.iter().find(|s|stock.get(&s.what)-reserved.get(&s.what)-used.get(&s.what)>=s.amount)?;
+        used.add(&chosen.what,chosen.amount);
+        if let Some(remainder)=spec.remaining_key(&chosen.what){made.add(remainder,1);}
+    }
+    Some((used,made))
+}
+
+fn expanded_catalog(host:&dyn Host,level:LevelRef,network:&PoweredStorage,stock:&KeyCounter)->Catalog{
+    let mut result=catalog(host,level,network);
+    let mut candidates=stock.clone();
+    for (decoded,_) in result.entries.values(){for output in &decoded.pattern.outputs{candidates.add(&output.what,output.amount);}}
+    let mut book=PatternBook::new();
+    let mut keys:Vec<_>=result.entries.keys().cloned().collect();
+    keys.sort();
+    for key in keys{
+        let decoded=&mut result.entries.get_mut(&key).unwrap().0;
+        alternatives(host,level,decoded,&candidates);
+        book.add(decoded.pattern.clone(),0);
+    }
+    for key in &network.emitters{book.add_emitable(key.clone());}
+    result.book=book;
+    result
+}
+
+#[cfg(test)]
+mod substitution_tests {
+    use super::*;
+
+    fn item(name: &str) -> AeKey {
+        AeKey::item(name, "", 0, 0)
+    }
+
+    fn fixture(inputs: Vec<PatternInput>) -> Decoded {
+        Decoded {
+            mode: Mode::Crafting,
+            pattern: Pattern {
+                definition: item("ae2:crafting_pattern"),
+                inputs,
+                outputs: vec![GenericStack { what: item("minecraft:example"), amount: 1 }],
+            },
+            input: KeyCounter::new(),
+            results: KeyCounter::new(),
+        }
+    }
+
+    #[test]
+    fn substitute_consumes_one_bucket_volume_without_creating_an_empty_bucket() {
+        let water = AeKey::fluid("minecraft:water", "");
+        let filled = item("minecraft:water_bucket");
+        let bucket = item("minecraft:bucket");
+        let mut spec = PatternInput::of(filled.clone(), 1);
+        spec.substitute = true;
+        spec.remainders.push((filled.clone(), bucket.clone()));
+        spec.possible.push(GenericStack { what: water.clone(), amount: 1000 });
+        let decoded = fixture(vec![spec]);
+        let mut available = KeyCounter::new();
+        let reserved = KeyCounter::new();
+        available.add(&water, 999);
+        assert!(resolve_inputs(&decoded, &available, &reserved).is_none());
+        available.add(&water, 1);
+        let (used, made) = resolve_inputs(&decoded, &available, &reserved).unwrap();
+        assert_eq!(used.get(&water), 1000);
+        assert_eq!(made.get(&bucket), 0);
+        available.add(&filled, 1);
+        let (used, made) = resolve_inputs(&decoded, &available, &reserved).unwrap();
+        assert_eq!(used.get(&water), 0);
+        assert_eq!(used.get(&filled), 1);
+        assert_eq!(made.get(&bucket), 1);
+    }
+
+    #[test]
+    fn alternatives_leave_fixed_and_reserved_ingredients_alone() {
+        let oak = item("minecraft:oak_planks");
+        let birch = item("minecraft:birch_planks");
+        let fixed = PatternInput::of(oak.clone(), 1);
+        let mut any = fixed.clone();
+        any.substitute = true;
+        any.possible.push(GenericStack { what: birch.clone(), amount: 1 });
+        let decoded = fixture(vec![any, fixed]);
+        let mut reserved = KeyCounter::new();
+        let mut available = KeyCounter::new();
+        available.add(&oak, 2);
+        reserved.add(&oak, 1);
+        assert!(resolve_inputs(&decoded, &available, &reserved).is_none());
+        available.add(&birch, 1);
+        let (used, _) = resolve_inputs(&decoded, &available, &reserved).unwrap();
+        assert_eq!(used.get(&birch), 1);
+        assert_eq!(used.get(&oak), 1);
+    }
+}

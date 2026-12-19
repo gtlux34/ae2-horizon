@@ -106,7 +106,11 @@ impl Workbenches {
                 let carried = cursor.stack(host);
                 match index {
                     FILTER_START..CARD_START => {
-                        let key = carried.as_ref().and_then(|stack| storage::key_for_stack(host, stack));
+                        let Some(kind)=storage::cell_type(&stack.item().id(host)) else{return;};
+                        if index-FILTER_START>=kind.total_types as usize {return;}
+                        let key=if kind.key_type==crate::core::KeyType::Fluids {
+                            storage::fluid_filter(host,&cursor).as_ref().and_then(storage::displayed_fluid).map(|(key,_)|key)
+                        } else {carried.as_ref().and_then(|stack|storage::key_for_stack(host,stack))};
                         if carried.is_none() || key.is_some() {
                             settings.filters[index - FILTER_START] = key;
                             write(host, &cell, stack, &settings);
@@ -151,6 +155,8 @@ fn write(host: &mut dyn ServerHost, place: &ItemPlace, stack: ItemStack, setting
 fn set_card(host: &mut dyn ServerHost, cell: &ItemPlace, source: &ItemPlace, stack: ItemStack,
     mut settings: storage::CellSettings, index: usize, incoming: Option<Card>,
 ) {
+    let Some(kind)=storage::cell_type(&stack.item().id(host)) else{return;};
+    if index>=kind.upgrade_slots() || (kind.key_type==crate::core::KeyType::Fluids && incoming==Some(Card::Fuzzy)) {return;}
     let old = settings.cards[index];
     if old == incoming { return }
     if incoming.is_some_and(|card| card.limit(BLOCK) == 0 || settings.cards.contains(&Some(card))) { return }
@@ -172,10 +178,11 @@ fn sync(host: &mut dyn ServerHost, player: u128, session: Session) {
     slots[CELL] = session.cell().stack(host);
     if let Some(stack) = slots[CELL].as_ref() {
         let settings = storage::cell_settings(stack);
-        for (index, filter) in settings.filters.iter().enumerate() {
-            slots[index + FILTER_START] = filter.as_ref().and_then(|key| storage::stack_for_key(host, key, 1));
+        let kind=storage::cell_type(&stack.item().id(host));
+        for (index, filter) in settings.filters.iter().take(kind.map_or(63,|kind|kind.total_types as usize)).enumerate() {
+            slots[index + FILTER_START] = filter.as_ref().and_then(|key| storage::display_resource(host, key, if key.key_type()==crate::core::KeyType::Fluids {1000}else{1}));
         }
-        for (index, card) in settings.cards.into_iter().enumerate() {
+        for (index, card) in settings.cards.into_iter().take(kind.map_or(4,|kind|kind.upgrade_slots())).enumerate() {
             slots[CARD_START + index] = card.and_then(|card| storage::item_stack(host, card.id(), 1));
         }
     }
@@ -199,10 +206,11 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
     upgrades::label(host, draw, "block.ae2.cell_workbench", [x + 8.0, y + 6.0]);
     upgrades::label(host, draw, "container.inventory", [x + 8.0, y + HEIGHT - 95.0]);
     upgrades::empty_slot_icon(host, draw, CELL, [x + 152.0, y + 8.0], [240.0, 0.0]);
-    let Some(settings) = host.screen_menu().and_then(|menu| menu.slot(host, CELL).flatten())
-        .map(|stack| storage::cell_settings(&stack)) else { return };
-    upgrades::draw_slots(host, draw, [x, y], CARD_START, 4);
-    for slot in FILTER_START..CARD_START {
+    let Some(stack) = host.screen_menu().and_then(|menu| menu.slot(host, CELL).flatten()) else{return;};
+    let Some(kind)=storage::cell_type(&stack.item().id(host)) else{return;};
+    let settings=storage::cell_settings(&stack);
+    upgrades::draw_slots(host, draw, [x, y], CARD_START, kind.upgrade_slots());
+    for slot in FILTER_START..FILTER_START+kind.total_types as usize {
         let [left, top] = position(slot);
         upgrades::draw_filter_slot(draw, [x + left, y + top]);
     }

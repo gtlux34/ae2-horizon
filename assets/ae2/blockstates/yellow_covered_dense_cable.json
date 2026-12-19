@@ -1,0 +1,3411 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_straight",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_straight"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "false"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_straight",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "false",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "false",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_core"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "up": "true",
+        "north": "true",
+        "south": "true",
+        "west": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "ae2:block/hz_cable/yellow_dense_covered_arm",
+        "y": 90
+      }
+    }
+  ]
+}

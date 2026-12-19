@@ -1,7 +1,8 @@
-//! Persistent item cells. The payload lives on the cell item, including when it leaves the drive.
+//! Persistent item and fluid cells. The payload lives on the cell item, including when it leaves the drive.
 
-use crate::core::{Actionable, AeKey, BasicCellInventory, CellContents, CellState, CellType, CellUpgrades, FuzzyMode, StorageTier};
-use crate::grid::NetworkStorage;
+use crate::core::{Actionable, AeKey, BasicCellInventory, CellContents, CellState, CellType, CellUpgrades, FuzzyMode, KeyType, StorageTier};
+use crate::grid::{MeStorage, NetworkStorage};
+use crate::core::KeyCounter;
 use crate::DRIVE_SLOTS;
 use mod_api::*;
 
@@ -14,8 +15,10 @@ pub(crate) fn block_is(host: &dyn Host, level: LevelRef, pos: [i32; 3], id: &str
 }
 
 pub(crate) fn cell_type(id: &str) -> Option<CellType> {
-    let size = id.strip_prefix("ae2:item_storage_cell_")?;
-    StorageTier::ALL.into_iter().find(|tier| tier.name_prefix == size).map(CellType::item_cell)
+    let (size, fluid) = id.strip_prefix("ae2:item_storage_cell_").map(|size| (size,false))
+        .or_else(|| id.strip_prefix("ae2:fluid_storage_cell_").map(|size|(size,true)))?;
+    StorageTier::ALL.into_iter().find(|tier| tier.name_prefix == size)
+        .map(|tier| if fluid {CellType::fluid_cell(tier)} else {CellType::item_cell(tier)})
 }
 
 pub(crate) fn item_stack(host: &dyn Host, id: &str, count: u32) -> Option<ItemStack> {
@@ -50,16 +53,19 @@ fn decode_components(encoded: &str) -> Option<Compound> {
 }
 
 pub(crate) fn key_text(key: &AeKey) -> String {
+    if key.key_type()==KeyType::Fluids { return format!("fluid:{}|0|0|{}",key.id(),key.components()); }
     format!("{}|{}|{}|{}", key.id(), key.fuzzy_search_value(), key.fuzzy_search_max_value(), key.components())
 }
 
 pub(crate) fn parse_key(text: &str) -> Option<AeKey> {
     let mut parts = text.splitn(4, '|');
     let id = parts.next()?;
+    let (id, fluid)=id.strip_prefix("fluid:").map_or((id,false),|id|(id,true));
     Identifier::parse(id).ok()?;
     let damage = parts.next()?.parse().ok()?;
     let max_damage = parts.next()?.parse().ok()?;
-    Some(AeKey::item(id, parts.next()?, damage, max_damage))
+    let components=parts.next()?;
+    Some(if fluid {AeKey::fluid(id,components)} else {AeKey::item(id,components,damage,max_damage)})
 }
 
 pub(crate) fn key_for_stack(host: &dyn Host, stack: &ItemStack) -> Option<AeKey> {
@@ -82,9 +88,78 @@ pub(crate) fn key_for_stack(host: &dyn Host, stack: &ItemStack) -> Option<AeKey>
 }
 
 pub(crate) fn stack_for_key(host: &dyn Host, key: &AeKey, count: u32) -> Option<ItemStack> {
+    if key.key_type()!=KeyType::Items {return None;}
     let mut stack = item_stack(host, key.id(), count)?;
     stack.set_components(decode_components(key.components())?).ok()?;
     Some(stack)
+}
+
+pub(crate) fn key_for_fluid(host:&dyn Host,resource:&FluidResource)->Option<AeKey> {
+    let stack=resource.to_stack(1);
+    let id=match stack.fluid {FluidIdentity::Resolved(key)=>key.id(host),FluidIdentity::Unresolved(key)=>key.id(host),_=>return None};
+    Identifier::parse(&id).ok()?;
+    let components=stack.components.as_ref().map(|patch|Tag::Compound(patch.as_nbt().clone()).to_network_bytes().ok().map(|bytes|encode_bytes(&bytes)))
+        .unwrap_or_else(||Some(String::new()))?;
+    Some(AeKey::fluid(&id,&components))
+}
+
+pub(crate) fn fluid_for_key(host:&dyn Host,key:&AeKey)->Option<FluidResource> {
+    if key.key_type()!=KeyType::Fluids {return None;}
+    let mut stack=FluidStack::new(host.fluid_key(key.id())?,1);
+    let components=decode_components(key.components())?;
+    if !components.is_empty() {stack.components=Some(Box::new(components.into()));}
+    Some(FluidResource::of(&stack))
+}
+
+const FLUID_DISPLAY:&str="ae2:fluid_display";
+const FLUID_AMOUNT:&str="ae2:fluid_amount";
+
+/// An icon sent only to virtual terminal/filter slots. The fluid key and
+/// millibucket count live in custom data; the icon is never a stored bucket.
+pub(crate) fn fluid_icon(host:&dyn Host,key:&AeKey,amount:u32)->Option<ItemStack> {
+    if key.key_type()!=KeyType::Fluids {return None;}
+    let item=match key.id() {"minecraft:water"=>"minecraft:water_bucket","minecraft:lava"=>"minecraft:lava_bucket",_=>"minecraft:bucket"};
+    let mut stack=item_stack(host,item,1)?;
+    let name=key.id().split(':').next_back()?.replace('_'," ");
+    let display=match key.id() {
+        "minecraft:water"=>Text::translate("block.minecraft.water",Vec::new()),
+        "minecraft:lava"=>Text::translate("block.minecraft.lava",Vec::new()),
+        _=>Text::literal(name),
+    };
+    let label=Text::literal(KeyType::Fluids.format_amount(i64::from(amount),crate::core::AmountFormat::Full));
+    let _=stack.set_display(host,Some(&display),&[label]);
+    let mut patch=stack.components().map(Compound::from).unwrap_or_default();
+    let mut custom=Compound::new();
+    custom.insert(FLUID_DISPLAY.into(),Tag::String(key_text(key).as_str().into()));
+    custom.insert(FLUID_AMOUNT.into(),Tag::Long(i64::from(amount)));
+    patch.insert(CUSTOM_DATA.into(),Tag::Compound(custom));
+    stack.set_components(patch).ok()?;
+    Some(stack)
+}
+
+pub(crate) fn displayed_fluid(stack:&ItemStack)->Option<(AeKey,u32)> {
+    let patch=stack.components()?;
+    let data=patch.as_nbt().get(&CUSTOM_DATA.into())?;
+    let Tag::String(value)=data.get(FLUID_DISPLAY)? else{return None;};
+    let key=parse_key(&value.to_string().ok()?)?;
+    if key.key_type()!=KeyType::Fluids {return None;}
+    let Tag::Long(amount)=data.get(FLUID_AMOUNT)? else{return None;};
+    Some((key,u32::try_from(*amount).ok()?))
+}
+
+pub(crate) fn display_key(host:&dyn Host,stack:&ItemStack)->Option<AeKey> {
+    displayed_fluid(stack).map(|(key,_)|key).or_else(||key_for_stack(host,stack))
+}
+
+pub(crate) fn display_resource(host:&dyn Host,key:&AeKey,amount:u32)->Option<ItemStack> {
+    if key.key_type()==KeyType::Fluids {fluid_icon(host,key,amount)} else {stack_for_key(host,key,amount)}
+}
+
+pub(crate) fn fluid_filter(host:&mut dyn ServerHost,place:&ItemPlace)->Option<ItemStack> {
+    let handler=place.capability(host,&ITEM_FLUIDS)?;
+    let resource=(0..handler.size(host)).find_map(|slot|handler.resource(host,slot))?;
+    let key=key_for_fluid(host,&resource)?;
+    fluid_icon(host,&key,1000)
 }
 
 fn read_entries(cell: &Tag) -> Option<CellContents> {
@@ -116,13 +191,13 @@ fn write_entries(contents: &CellContents) -> Tag {
     Tag::Compound(payload)
 }
 
-fn read_inventory(host: &dyn Host, stack: &ItemStack) -> Option<BasicCellInventory> {
+pub(crate) fn read_inventory(host: &dyn Host, stack: &ItemStack) -> Option<BasicCellInventory> {
     let cell_type = cell_type(&stack.item().id(host))?;
     inventory_for_type(stack, cell_type)
 }
 
-pub(crate) fn cell_status(stack: &ItemStack, tier: StorageTier) -> CellState {
-    inventory_for_type(stack, CellType::item_cell(tier)).map_or(CellState::Absent, |cell| cell.status())
+pub(crate) fn cell_status(stack: &ItemStack, cell_type: CellType) -> CellState {
+    inventory_for_type(stack, cell_type).map_or(CellState::Absent, |cell| cell.status())
 }
 
 fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCellInventory> {
@@ -132,7 +207,8 @@ fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCel
         None => CellContents::default(),
     };
     // Refuse malformed amounts before the capacity calculation in BasicCellInventory.
-    if contents.item_count > cell_type.total_bytes * cell_type.key_type.amount_per_byte() {
+    if contents.item_count > cell_type.total_bytes * cell_type.key_type.amount_per_byte()
+        || contents.keys.len()>cell_type.total_types as usize || contents.keys.iter().any(|key|key.key_type()!=cell_type.key_type) {
         return None;
     }
     let settings = cell_settings(stack);
@@ -206,7 +282,7 @@ pub(crate) fn write_cell_settings(mut stack: ItemStack, settings: &CellSettings)
     Some(stack)
 }
 
-fn write_inventory(stack: &mut ItemStack, contents: &CellContents) -> Result<(), ()> {
+pub(crate) fn write_inventory(stack: &mut ItemStack, contents: &CellContents) -> Result<(), ()> {
     let mut patch = stack.components().map(|components| components.as_nbt().clone()).unwrap_or_default();
     let mut custom = match patch.remove(&CUSTOM_DATA.into()) {
         Some(Tag::Compound(data)) => data,
@@ -231,28 +307,256 @@ struct MountedCell {
     stack: ItemStack,
 }
 
+struct ExternalSlot {
+    original: Option<AeKey>,
+    original_count: u32,
+    key: Option<AeKey>,
+    count: u32,
+    extractable: u32,
+    capacity: u32,
+}
+
+trait StorageResource: Sized + 'static {
+    const KEY_TYPE: KeyType;
+    fn storage_key(&self, host:&dyn Host)->Option<AeKey>;
+    fn resource_for(host:&dyn Host,key:&AeKey)->Option<Self>;
+}
+
+impl StorageResource for ItemResource {
+    const KEY_TYPE:KeyType=KeyType::Items;
+    fn storage_key(&self,host:&dyn Host)->Option<AeKey>{key_for_stack(host,self.as_stack())}
+    fn resource_for(host:&dyn Host,key:&AeKey)->Option<Self>{stack_for_key(host,key,1).map(|stack|ItemResource::of(&stack))}
+}
+impl StorageResource for FluidResource {
+    const KEY_TYPE:KeyType=KeyType::Fluids;
+    fn storage_key(&self,host:&dyn Host)->Option<AeKey>{key_for_fluid(host,self)}
+    fn resource_for(host:&dyn Host,key:&AeKey)->Option<Self>{fluid_for_key(host,key)}
+}
+
+struct ExternalInventory<R:StorageResource> {
+    config: crate::buses::StorageBusConfig,
+    handler: Capability<dyn ResourceHandler<R>>,
+    entity: Option<BlockEntityRef>,
+    slots: Vec<ExternalSlot>,
+}
+
+impl<R:StorageResource> ExternalInventory<R> {
+    fn new(host: &mut dyn ServerHost, handler: Capability<dyn ResourceHandler<R>>,
+        config: crate::buses::StorageBusConfig, entity: Option<BlockEntityRef>) -> Self {
+        let slots = host.transaction(|host, tx| {
+            let slots = (0..handler.size(host)).map(|index| {
+                let resource = handler.resource(host, index);
+                let key = resource.as_ref().and_then(|resource| resource.storage_key(host));
+                let count = handler.amount(host, index);
+                let extractable = resource.as_ref().map_or(0, |resource| handler.extract(host, tx, index, resource, count))
+                    .min(count);
+                ExternalSlot { original: key.clone(), original_count: count, key, count, extractable, capacity: 0 }
+            }).collect::<Vec<_>>();
+            // Query sided extraction without committing any change to the attached inventory.
+            Err::<(), _>(slots)
+        }).unwrap_err();
+        Self { config, handler, entity, slots }
+    }
+
+    fn accepts(&self, key: &AeKey) -> bool {
+        key.key_type()==R::KEY_TYPE && (self.config.filter.is_empty() || self.config.filter.is_listed(key) != self.config.inverted)
+    }
+
+    fn prepare_insert(&mut self, host: &mut dyn ServerHost, key: &AeKey) {
+        let resource = R::resource_for(host,key);
+        for (index, slot) in self.slots.iter_mut().enumerate() {
+            slot.capacity = resource.as_ref().filter(|resource| self.handler.is_valid(host, index, resource))
+                .map_or(0, |resource| self.handler.capacity(host, index, resource));
+        }
+    }
+
+    fn write(&self, host: &mut dyn ServerHost, tx: &Transaction) -> Result<bool, ()> {
+        let mut changed = false;
+        for (index, slot) in self.slots.iter().enumerate() {
+            if slot.key == slot.original && slot.count == slot.original_count { continue; }
+            let current = self.handler.resource(host, index).and_then(|resource| resource.storage_key(host));
+            if current != slot.original || self.handler.amount(host, index) != slot.original_count { return Err(()); }
+            let same = slot.key == slot.original;
+            let remove = if same { slot.original_count.saturating_sub(slot.count) } else { slot.original_count };
+            let add = if same { slot.count.saturating_sub(slot.original_count) } else { slot.count };
+            if remove > 0 {
+                let resource = R::resource_for(host,slot.original.as_ref().ok_or(())?).ok_or(())?;
+                if self.handler.extract(host, tx, index, &resource, remove) != remove { return Err(()); }
+            }
+            if add > 0 {
+                let resource = R::resource_for(host,slot.key.as_ref().ok_or(())?).ok_or(())?;
+                if self.handler.insert(host, tx, index, &resource, add) != add { return Err(()); }
+            }
+            changed = true;
+        }
+        Ok(changed)
+    }
+}
+
+impl<R:StorageResource> MeStorage for ExternalInventory<R> {
+    fn insert(&mut self, key: &AeKey, amount: i64, action: Actionable) -> i64 {
+        if !self.config.insert || !self.accepts(key) { return 0; }
+        let mut remaining = amount;
+        for existing in [true, false] {
+            for slot in &mut self.slots {
+                if remaining <= 0 { return amount; }
+                let matches = slot.key.as_ref() == Some(key);
+                if if existing { !matches } else { slot.count != 0 } { continue; }
+                let moved = remaining.min(i64::from(slot.capacity.saturating_sub(slot.count))) as u32;
+                if moved == 0 { continue; }
+                if action == Actionable::Modulate {
+                    slot.key = Some(key.clone());
+                    slot.count += moved;
+                    slot.extractable = slot.extractable.saturating_add(moved);
+                }
+                remaining -= i64::from(moved);
+            }
+        }
+        if self.config.void_overflow { amount } else { amount - remaining }
+    }
+
+    fn extract(&mut self, key: &AeKey, amount: i64, action: Actionable) -> i64 {
+        if key.key_type()!=R::KEY_TYPE || !self.config.extract || (self.config.filter_extract && !self.accepts(key)) { return 0; }
+        let mut remaining = amount;
+        for slot in &mut self.slots {
+            if slot.key.as_ref() != Some(key) { continue; }
+            let moved = remaining.min(i64::from(slot.count.min(slot.extractable))) as u32;
+            if action == Actionable::Modulate {
+                slot.count -= moved;
+                slot.extractable -= moved;
+                if slot.count == 0 { slot.key = None; }
+            }
+            remaining -= i64::from(moved);
+            if remaining == 0 { break; }
+        }
+        amount - remaining
+    }
+
+    fn available_stacks(&self, out: &mut KeyCounter) {
+        for slot in &self.slots {
+            if let Some(key) = &slot.key && (!self.config.filter_extract || self.accepts(key)) {
+                let count = if self.config.show_inaccessible { slot.count } else if self.config.extract { slot.extractable } else { 0 };
+                out.add(key, i64::from(count));
+            }
+        }
+    }
+
+    fn is_preferred_for(&self, key: &AeKey) -> bool {
+        (!self.config.filter.is_empty() && self.accepts(key)) || self.slots.iter().any(|slot| slot.key.as_ref() == Some(key))
+    }
+
+    fn as_any(&mut self) -> &mut dyn std::any::Any { self }
+}
+
+/// A Storage Bus facing an unconfigured Interface can expose a separate ME
+/// network in the same way as an inventory. The recursion tracks visited
+/// networks so loops and parallel buses cannot count a cell twice.
+struct SubnetworkStorage {
+    config: crate::buses::StorageBusConfig,
+    storage: Storage,
+}
+
+impl SubnetworkStorage {
+    fn accepts(&self,key:&AeKey)->bool {
+        self.config.filter.is_empty() || self.config.filter.is_listed(key)!=self.config.inverted
+    }
+}
+
+impl MeStorage for SubnetworkStorage {
+    fn insert(&mut self,key:&AeKey,amount:i64,action:Actionable)->i64 {
+        if !self.config.insert || !self.accepts(key) {return 0;}
+        let moved=self.storage.network.insert(key,amount,action);
+        if self.config.void_overflow {amount} else {moved}
+    }
+    fn extract(&mut self,key:&AeKey,amount:i64,action:Actionable)->i64 {
+        if !self.config.extract || (self.config.filter_extract && !self.accepts(key)) {return 0;}
+        self.storage.network.extract(key,amount,action)
+    }
+    fn available_stacks(&self,out:&mut KeyCounter) {
+        if !self.config.extract && !self.config.show_inaccessible {return;}
+        let mut stock=KeyCounter::new();
+        self.storage.network.available_stacks(&mut stock);
+        for (key,count) in stock.iter() {
+            if !self.config.filter_extract || self.accepts(key) {out.add(key,count);}
+        }
+    }
+    fn is_preferred_for(&self,key:&AeKey)->bool {
+        if !self.config.filter.is_empty() && self.accepts(key) {return true;}
+        let mut stock=KeyCounter::new();
+        self.storage.network.available_stacks(&mut stock);
+        stock.get(key)>0
+    }
+    fn as_any(&mut self)->&mut dyn std::any::Any {self}
+}
+
 pub(crate) struct Storage {
     cells: Vec<MountedCell>,
-    network: NetworkStorage<BasicCellInventory>,
+    external: Vec<u64>,
+    network: NetworkStorage<Box<dyn MeStorage>>,
 }
 
 impl Storage {
-    pub(crate) fn from_drives(host: &dyn Host, level: LevelRef, drives: &[[i32; 3]]) -> Self {
-        let mut storage = Self { cells: Vec::new(), network: NetworkStorage::new() };
-        for &pos in drives {
+    pub(crate) fn from_network(host: &mut dyn ServerHost, level: LevelRef, access: &crate::power::PoweredStorage) -> Self {
+        Self::from_network_inner(host,level,access,&mut std::collections::HashSet::new(),&mut std::collections::HashSet::new(),0)
+    }
+
+    fn from_network_inner(host:&mut dyn ServerHost,level:LevelRef,access:&crate::power::PoweredStorage,
+        visited:&mut std::collections::HashSet<[i32;3]>,seen:&mut std::collections::HashSet<[i32;3]>,depth:usize,
+    )->Self {
+        let mut storage = Self { cells: Vec::new(), external: Vec::new(), network: NetworkStorage::new() };
+        if depth>=16 || !visited.insert(access.anchor) {return storage;}
+        for &pos in &access.drives {
             let Some(drive) = host.block_entity(level, pos) else { continue };
-            for slot in 0..DRIVE_SLOTS as u32 {
+            let priority=crate::devices::priority(host,drive);
+            for slot in 0..if block_is(host,level,pos,crate::devices::CHEST){1}else{DRIVE_SLOTS as u32} {
                 let Ok(Some(stack)) = drive.item_slot(host, slot) else { continue };
                 let Some(cell) = read_inventory(host, &stack) else { continue };
-                storage.network.mount(storage.cells.len() as u64, 0, cell);
+                storage.network.mount(storage.cells.len() as u64, priority, Box::new(cell));
                 storage.cells.push(MountedCell { drive, slot, stack });
+            }
+        }
+        let mut buses: Vec<_> = access.buses.iter().collect();
+        buses.sort_unstable_by_key(|&(&pos, _)| pos);
+        for (&pos, &mask) in buses {
+            let Some(data) = crate::cables::data_at(host,level,pos) else { continue; };
+            let mounted = crate::cables::mounted_id(host, level, pos).is_some();
+            for face in Direction::ALL {
+                if mask & (1 << face as u8) == 0 { continue; }
+                if mounted {
+                    if crate::cables::installed(&data, face) != Some(crate::buses::Kind::Storage) { continue; }
+                } else if !block_is(host, level, pos, crate::buses::STORAGE) || crate::buses::inventory_face(host, level, pos) != Some(face) { continue; }
+                let target = crate::autocrafting::neighbor(pos, face);
+                if access.drives.contains(&target) || access.interfaces.contains(&target) || !seen.insert(target) { continue; }
+                let config = crate::buses::storage_config(host, &data, mounted.then_some(face));
+                let id = (storage.cells.len() + storage.external.len()) as u64;
+                if crate::interface::unconfigured(host,level,target,face.opposite()) && let Some(subnet)=if crate::cables::mounted_id(host,level,target).is_some(){crate::power::access_mounted(host,level,target).and_then(|(network,mask)|(mask&(1<<face.opposite() as u8)!=0).then_some(network))}else{crate::power::autocrafting_network(host,level,target)} {
+                    if visited.contains(&subnet.anchor) {continue;}
+                    let nested=Self::from_network_inner(host,level,&subnet,visited,seen,depth+1);
+                    storage.network.mount(id,config.priority,Box::new(SubnetworkStorage {config,storage:nested}));
+                    storage.external.push(id);
+                    continue;
+                }
+                let target_entity = host.block_entity(level, target);
+                if let Some(handler) = level.capability(host, &ITEMS, target, Some(face.opposite())) {
+                    if handler.size(host)>0 {
+                    let inventory = ExternalInventory::new(host, handler, config.clone(), target_entity);
+                    storage.network.mount(id, inventory.config.priority, Box::new(inventory));
+                    storage.external.push(id);
+                    }
+                }
+                if let Some(handler)=level.capability(host,&FLUIDS,target,Some(face.opposite())) && handler.size(host)>0 {
+                    let id=(storage.cells.len()+storage.external.len()) as u64;
+                    let inventory=ExternalInventory::new(host,handler,config,target_entity);
+                    storage.network.mount(id,inventory.config.priority,Box::new(inventory));
+                    storage.external.push(id);
+                }
             }
         }
         storage
     }
 
     pub(crate) fn has_cells(&self) -> bool {
-        !self.cells.is_empty()
+        !self.cells.is_empty() || !self.external.is_empty()
     }
 
     pub(crate) fn entries(&mut self) -> Vec<(AeKey, i64)> {
@@ -261,8 +565,22 @@ impl Storage {
         entries
     }
 
-    pub(crate) fn insert(&mut self, key: &AeKey, amount: u32) -> u32 {
+    pub(crate) fn insert(&mut self, host: &mut dyn ServerHost, key: &AeKey, amount: u32) -> u32 {
+        self.prepare_insert(host,key);
         self.network.insert(key, i64::from(amount), Actionable::Modulate) as u32
+    }
+
+    fn prepare_insert(&mut self,host:&mut dyn ServerHost,key:&AeKey) {
+        for &id in &self.external {
+            let Some(storage)=self.network.get_mut(id) else {continue;};
+            if let Some(inventory) = storage.as_any().downcast_mut::<ExternalInventory<ItemResource>>() {
+                inventory.prepare_insert(host, key);
+            } else if let Some(inventory)=storage.as_any().downcast_mut::<ExternalInventory<FluidResource>>() {
+                inventory.prepare_insert(host, key);
+            } else if let Some(subnet)=storage.as_any().downcast_mut::<SubnetworkStorage>() {
+                subnet.storage.prepare_insert(host,key);
+            }
+        }
     }
 
     pub(crate) fn extract(&mut self, key: &AeKey, amount: u32, action: Actionable) -> u32 {
@@ -272,7 +590,7 @@ impl Storage {
     pub(crate) fn write(&mut self, host: &mut dyn ServerHost, tx: &Transaction) -> Result<Vec<BlockEntityRef>, ()> {
         let mut changed = Vec::new();
         for (id, cell) in self.cells.iter_mut().enumerate() {
-            let Some(contents) = self.network.get_mut(id as u64).and_then(BasicCellInventory::persist) else { continue };
+            let Some(contents) = self.network.get_mut(id as u64).and_then(|storage| storage.as_any().downcast_mut::<BasicCellInventory>()).and_then(BasicCellInventory::persist) else { continue };
             let previous = cell.stack.clone();
             write_inventory(&mut cell.stack, &contents)?;
             if cell.stack.same_components(&previous) {
@@ -283,6 +601,18 @@ impl Storage {
             }
             if !changed.contains(&cell.drive) {
                 changed.push(cell.drive);
+            }
+        }
+        for &id in &self.external {
+            let Some(storage)=self.network.get_mut(id) else {continue;};
+            if let Some(inventory)=storage.as_any().downcast_mut::<ExternalInventory<ItemResource>>() {
+                if inventory.write(host, tx)? && let Some(entity) = inventory.entity && !changed.contains(&entity) { changed.push(entity); }
+            } else if let Some(inventory)=storage.as_any().downcast_mut::<ExternalInventory<FluidResource>>() {
+                if inventory.write(host, tx)? && let Some(entity) = inventory.entity && !changed.contains(&entity) { changed.push(entity); }
+            } else if let Some(subnet)=storage.as_any().downcast_mut::<SubnetworkStorage>() {
+                for entity in subnet.storage.write(host,tx)? {
+                    if !changed.contains(&entity) { changed.push(entity); }
+                }
             }
         }
         Ok(changed)
@@ -313,5 +643,29 @@ mod tests {
         let overflow = CellContents { keys: vec![stone, dirt], amounts: vec![i64::MAX, 1], item_count: 0 };
         assert!(read_entries(&write_entries(&duplicate)).is_none());
         assert!(read_entries(&write_entries(&overflow)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod fluid_storage_tests {
+    use super::*;
+
+    #[test]
+    fn persisted_fluid_keys_are_distinct_from_item_keys() {
+        let fluid = AeKey::fluid("minecraft:water", "");
+        let item = AeKey::item("minecraft:water", "", 0, 0);
+        assert_ne!(key_text(&fluid), key_text(&item));
+        assert_eq!(parse_key(&key_text(&fluid)), Some(fluid));
+        assert_eq!(parse_key(&key_text(&item)), Some(item));
+    }
+
+    #[test]
+    fn fluid_cells_use_their_own_storage_limits() {
+        let fluid = cell_type("ae2:fluid_storage_cell_1k").unwrap();
+        let item = cell_type("ae2:item_storage_cell_1k").unwrap();
+        assert_eq!(fluid.key_type, KeyType::Fluids);
+        assert_eq!(fluid.total_types, 18);
+        assert_eq!(fluid.upgrade_slots(), 3);
+        assert_eq!(item.total_types, 63);
     }
 }

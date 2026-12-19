@@ -1,4 +1,4 @@
-use crate::buses::{self, Buses, Kind};
+use crate::buses::{self, Kind};
 use crate::placement::face_name;
 use crate::power;
 use crate::smart_cables;
@@ -9,13 +9,50 @@ pub(crate) const MOUNTED: &str = "ae2:mounted_fluix_glass_cable";
 pub(crate) const MOUNTED_SMART: &str = "ae2:mounted_fluix_smart_cable";
 const WRENCHES: [&str; 3] = ["ae2:certus_quartz_wrench", "ae2:nether_quartz_wrench", crate::network_status::TOOL];
 const CONNECTOR: &str = "ae2:block/hz_part/bus_cable_mount";
+const SOURCE: &str = "ae2_cable_type";
 pub(crate) const NEIGHBORS: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 
-pub(crate) fn register(registrar: &mut dyn Registrar) {
+type CableTick = (LevelRef, [i32;3], Compound);
+thread_local! {
+    static TICKING_CABLE: std::cell::RefCell<Option<CableTick>> = const { std::cell::RefCell::new(None) };
+}
+
+struct CableTickGuard(Option<CableTick>);
+impl CableTickGuard {
+    fn enter(level:LevelRef,pos:[i32;3],data:&Compound)->Self {
+        Self(TICKING_CABLE.with(|current|current.replace(Some((level,pos,data.clone())))))
+    }
+}
+impl Drop for CableTickGuard {
+    fn drop(&mut self) { TICKING_CABLE.with(|current| {current.replace(self.0.take());}); }
+}
+
+pub(crate) fn data_at(host:&dyn Host,level:LevelRef,pos:[i32;3])->Option<Compound> {
+    host.block_entity(level,pos).and_then(|entity|entity.data(host)).or_else(|| {
+        TICKING_CABLE.with(|current|current.borrow().as_ref()
+            .filter(|(current_level,current_pos,_)|*current_level==level&&*current_pos==pos).map(|(_,_,data)|data.clone()))
+    })
+}
+
+pub(crate) fn register(registrar: &mut dyn Registrar, interfaces:std::sync::Arc<crate::interface::Interfaces>,power:std::sync::Arc<power::Power>) -> std::collections::HashMap<String,ItemKey> {
     for (id, smart) in [(MOUNTED, false), (MOUNTED_SMART, true)] {
         let entity = registrar.block_entity_type(id).blocks(&[id]).build();
-        registrar.block_entity_part(&entity, MountedCable { smart }).expect("register mounted ME cable entity");
+        registrar.block_entity_part(&entity, MountedCable { smart, interfaces:interfaces.clone(),power:power.clone() }).expect("register mounted ME cable entity");
+        crate::interface::register_mount_storage(registrar, id);
+        let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
+        registrar.block_capability_before_game(&ENERGY,&key,move|host,at,_,entity|{
+            // The grid drains the internal buffer without a side. External
+            // machines can only insert through an installed acceptor.
+            let allowed=entity.and_then(|be|be.data(host)).is_some_and(|data| match at.side {
+                Some(side)=>installed(&data,side)==Some(Kind::Acceptor),
+                None=>Direction::ALL.into_iter().any(|s|installed(&data,s)==Some(Kind::Acceptor)),
+            });
+            (!allowed).then(||Box::new(EmptyEnergyHandler)as Box<dyn EnergyHandler>)
+        });
     }
+    [GLASS.to_owned(),smart_cables::COVERED.to_owned(),smart_cables::SMART.to_owned()].into_iter()
+        .chain(smart_cables::variants().filter_map(|(id,family)|(family<3).then_some(id)))
+        .map(|id| {let key=registrar.item_key(&id);(id,key)}).collect()
 }
 
 pub(crate) fn mounted_id(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Option<&'static str> {
@@ -24,19 +61,39 @@ pub(crate) fn mounted_id(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Opt
     }
 }
 
-fn accepts_bus(id: &str) -> bool { matches!(id, GLASS | MOUNTED | smart_cables::SMART | MOUNTED_SMART) }
+fn accepts_bus(id: &str) -> bool { matches!(id, MOUNTED | MOUNTED_SMART) || smart_cables::family(id).is_some_and(|family| family<3) }
+
+pub(crate) fn source_id(data:&Compound, fallback:&str)->String {
+    if let Some(Tag::String(id))=data.get(&SOURCE.into()) && let Ok(id)=id.to_string() && smart_cables::family(&id).is_some_and(|family|family<3) { id }
+    else if fallback==MOUNTED { GLASS.into() }
+    else if fallback==MOUNTED_SMART { smart_cables::SMART.into() }
+    else { fallback.to_owned() }
+}
+
+pub(crate) fn color_id_at(host:&dyn Host,level:LevelRef,pos:[i32;3])->Option<String> {
+    let id=level.block(host,pos)?.id(host);
+    if !matches!(id.as_str(),MOUNTED|MOUNTED_SMART) { return Some(id); }
+    Some(data_at(host,level,pos).map_or_else(||source_id(&Compound::new(),&id),|data|source_id(&data,&id)))
+}
 
 pub(crate) fn models(models: &mut Vec<String>) {
     models.push(CONNECTOR.to_owned());
-    for kind in [Kind::Import, Kind::Export] {
+    for kind in Kind::ALL {
         for suffix in ["", "_unlit", "_lit"] {
             models.push(model_name(kind, suffix));
+        }
+    }
+    for color in std::iter::once("fluix").chain(smart_cables::COLORS) {
+        let prefix=if color=="fluix" { String::new() } else { format!("{color}_") };
+        for model in ["glass_fluix_core","glass_fluix_arm_down","glass_fluix_arm_up","glass_fluix_arm_north","glass_fluix_arm_south","glass_fluix_arm_west","glass_fluix_arm_east",
+            "covered_core","covered_arm","smart_core","smart_arm"] {
+            models.push(format!("ae2:block/hz_cable/{prefix}{model}"));
         }
     }
 }
 
 fn model_name(kind: Kind, suffix: &str) -> String {
-    format!("ae2:block/hz_part/{}{suffix}", kind.id().trim_start_matches("ae2:"))
+    format!("ae2:block/hz_part/{}{}{suffix}",if matches!(kind,Kind::Terminal|Kind::Craft|Kind::Access|Kind::Pattern|Kind::Acceptor){"mounted_"}else{""}, kind.id().trim_start_matches("ae2:"))
 }
 
 pub(crate) fn mount_mask(host: &dyn Host, state: BlockState) -> u8 {
@@ -57,14 +114,24 @@ fn mount_key(face: Direction) -> &'static str {
 }
 
 pub(crate) fn installed(data: &Compound, face: Direction) -> Option<Kind> {
-    match data.get(&mount_key(face).into()) {
-        Some(Tag::Byte(1)) => Some(Kind::Import),
-        Some(Tag::Byte(2)) => Some(Kind::Export),
-        _ => None,
-    }
+    if let Some(Tag::Byte(n))=data.get(&mount_key(face).into()){Kind::ALL.get((*n as usize).wrapping_sub(1)).copied()}else{None}
+}
+pub fn part_face(host:&dyn Host,level:LevelRef,pos:[i32;3],kind:Kind)->Option<Direction>{
+    let data=data_at(host,level,pos)?;
+    Direction::ALL.into_iter().find(|&face|installed(&data,face)==Some(kind))
+}
+pub fn has(host:&dyn Host,level:LevelRef,pos:[i32;3],id:&str)->bool{
+    mounted_id(host,level,pos).is_some()&&Kind::from_id(id).and_then(|k|part_face(host,level,pos,k)).is_some()
+}
+pub fn access(host:&mut dyn ServerHost,level:LevelRef,pos:[i32;3],id:&str)->Option<power::PoweredStorage>{
+    if mounted_id(host,level,pos).is_none(){return power::access_network(host,level,pos);}
+    let face=part_face(host,level,pos,Kind::from_id(id)?)?;
+    let (net,mask)=power::access_mounted(host,level,pos)?;
+    (mask&bit(face)!=0).then_some(net)
 }
 
-pub(crate) fn interact(buses: &Buses, host: &mut dyn ServerHost, click: &BlockClick<'_>) -> Option<InteractionResult> {
+pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockClick<'_>) -> Option<InteractionResult> {
+    let buses=&m.buses;let interfaces=&m.interfaces;
     let player = host.player(click.player)?;
     let level = player.level(host)?;
     let state = level.block_state(host, click.pos)?;
@@ -93,15 +160,25 @@ pub(crate) fn interact(buses: &Buses, host: &mut dyn ServerHost, click: &BlockCl
                 let result = detach(host, level, click.pos, state, entity, side, kind, player)?;
                 if result == InteractionResult::Consume {
                     buses.close_removed(host, level, click.pos, side);
+                    interfaces.close_removed(host,level,click.pos,side);
                     crate::swing_hand(host, click.player, click.hand, false);
                 }
                 return Some(result);
             }
             if let Some((side, kind)) = mounted && player.is_secondary_use_active(host) != Some(true) {
-                return buses.open(host, click, kind, Some(side));
+                return match kind{
+                    Kind::Interface=>interfaces.open_mounted(host,click,side),
+                    Kind::Terminal|Kind::Craft=>m.terminals.open(host,&m.power,click,kind==Kind::Craft),
+                    Kind::Pattern=>m.pattern_terminals.open(host,click),
+                    Kind::Access=>m.pattern_access.open(host,click),
+                    Kind::Provider=>crate::devices::open_flat(host,click),
+                    Kind::Acceptor=>None,
+                    _=>buses.open(host,click,kind,Some(side))
+                };
             }
         }
-    } else if matches!(held.as_deref(), Some(GLASS | smart_cables::SMART)) && let Some(kind) = Kind::from_id(&block) {
+    } else if held.as_deref().is_some_and(|id|smart_cables::family(id).is_some_and(|family|family<3)) && let Some(kind) = Kind::from_id(&block) {
+        if kind.index()>=3 {return None;}
         let side = buses::inventory_face(host, level, click.pos)?;
         let data = host.block_entity(level, click.pos)?.data(host)?;
         return attach(host, click, level, state, side, kind, &data);
@@ -129,7 +206,7 @@ fn hit_bus(click: &BlockClick<'_>, data: &Compound, smart: bool) -> Option<(Dire
         let kind = installed(data, side)?;
         let normal = side.normal();
         let depth = local.iter().zip(normal).map(|(&point, direction)| (0.5 - point) * f64::from(direction)).sum::<f64>() + 0.5;
-        let radius = if depth < 0.127 { 0.252 } else { 0.1895 };
+        let radius = if depth < 0.127 { if kind.index()>=2 { 0.46 } else { 0.252 } } else { 0.1895 };
         let neck = if smart { 5.0 / 16.0 } else { 6.0 / 16.0 };
         if depth > neck + 0.002 || depth < -0.002 { return None; }
         local.iter().zip(normal).all(|(&point, direction)| direction != 0 || (point - 0.5).abs() <= radius)
@@ -137,12 +214,13 @@ fn hit_bus(click: &BlockClick<'_>, data: &Compound, smart: bool) -> Option<(Dire
     })
 }
 
-fn cable_state(host: &dyn Host, level: LevelRef, pos: [i32; 3], mask: u8, powered: bool, smart: bool) -> Option<BlockState> {
-    let mut definition = match (mask == 0, smart) {
-        (true, true) => format!("{}[", smart_cables::SMART),
-        (true, false) => format!("{GLASS}[x_core=false,"),
-        (false, true) => format!("{MOUNTED_SMART}[mounts={mask},powered={powered},"),
-        (false, false) => format!("{MOUNTED}[mounts={mask},powered={powered},"),
+fn cable_state(host: &dyn Host, level: LevelRef, pos: [i32; 3], mask: u8, powered: bool, original:&str) -> Option<BlockState> {
+    let glass=smart_cables::family(original)==Some(0);
+    let mut definition = match (mask == 0, glass) {
+        (true, false) => format!("{original}["),
+        (true, true) => format!("{original}[x_core=false,"),
+        (false, false) => format!("{MOUNTED_SMART}[mounts={mask},powered={powered},"),
+        (false, true) => format!("{MOUNTED}[mounts={mask},powered={powered},"),
     };
     for side in Direction::ALL {
         let connects = mask & bit(side) == 0 && power::network_link(host, level, pos, side);
@@ -159,13 +237,30 @@ fn detach(
 ) -> Option<InteractionResult> {
     let mask = mount_mask(host, state) & !bit(face);
     let powered = state.property(&host.block_states(), "powered").ok().flatten() == Some("true");
-    let replacement = cable_state(host, level, pos, mask, powered, state.block().id(host) == MOUNTED_SMART)?;
+    let mut data = entity.data(host)?;
+    let range=match kind{Kind::Craft=>66..75,Kind::Pattern=>75..77,Kind::Provider=>77..86,_=>0..0};
+    let held:Vec<_>=range.filter_map(|n|Some((n,entity.item_slot(host,n).ok()??))).collect();
+    if !held.is_empty(){
+        let returned=host.transaction(|host,tx|{
+            for (n,s) in &held{
+                if crate::terminal::insert_inventory(host,tx,player.uuid(),&ItemResource::of(s),s.count())!=s.count()||entity.set_item_slot(host,tx,*n,None)!=Ok(true){return Err(())}
+            }Ok(())
+        });
+        if returned.is_err(){return Some(InteractionResult::Fail);}
+    }
+    let original=source_id(&data,&state.block().id(host));
+    let replacement = cable_state(host, level, pos, mask, powered, &original)?;
     let item = host.item_key(&Identifier::parse(kind.id()).ok()?)?;
     let mut stack = ItemStack::new(item, 1)?;
-    let mut data = entity.data(host)?;
-    buses::retain_settings(&mut stack, &data, Some(face));
+    if matches!(kind,Kind::Interface|Kind::Provider) { crate::interface::retain_mount_config(&mut stack,&data,face); } else {buses::retain_settings(&mut stack, &data, Some(face));}
     data.remove(&mount_key(face).into());
     buses::clear_settings(&mut data, Some(face));
+    if matches!(kind,Kind::Interface|Kind::Provider) {
+        if !crate::interface::take_mount_storage(host,level,pos,entity,face,player) {return Some(InteractionResult::Fail);}
+        data=entity.data(host)?;
+        data.remove(&mount_key(face).into());
+        crate::interface::clear_mount_config(&mut data,face);
+    }
     let flags = BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS;
     if level.set_block(host, pos, replacement, flags) != Ok(true) { return Some(InteractionResult::Fail) }
     if mask != 0 && entity.replace_data(host, data) != Ok(true) {
@@ -188,14 +283,18 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     let creative = player.is_creative(host) == Some(true);
     let held_stack = click.stack?;
     let held = ItemResource::of(held_stack);
+    if kind.index()>=4&&has(host,level,click.pos,kind.id()){return Some(InteractionResult::Fail);}
     let mask = mount_mask(host, state) | bit(face);
     let powered = state.property(&host.block_states(), "powered").ok().flatten() == Some("true");
-    let smart = matches!(state.block().id(host).as_str(), smart_cables::SMART | MOUNTED_SMART)
-        || held_stack.item().id(host) == smart_cables::SMART;
-    let mounted = cable_state(host, level, click.pos, mask, powered, smart)?;
+    let block=state.block().id(host);
+    let original=if smart_cables::family(&block).is_some() { block }
+        else if matches!(block.as_str(),MOUNTED|MOUNTED_SMART) { source_id(&host.block_entity(level,click.pos)?.data(host)?,&block) }
+        else { held_stack.item().id(host) };
+    let mounted = cable_state(host, level, click.pos, mask, powered, &original)?;
     let mut data = Compound::new();
-    data.insert(mount_key(face).into(), Tag::Byte(if kind == Kind::Import { 1 } else { 2 }));
-    buses::move_settings(settings, None, &mut data, Some(face));
+    data.insert(mount_key(face).into(), Tag::Byte(kind.index() as i8 + 1));
+    data.insert(SOURCE.into(),Tag::String(original.as_str().into()));
+    if matches!(kind,Kind::Interface|Kind::Provider) {crate::interface::move_mount_config(settings,&mut data,face);} else {buses::move_settings(settings, None, &mut data, Some(face));}
     let hand = ItemPlace::PlayerHand { player: click.player, hand: click.hand };
     let flags = BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS;
     let changed = host.transaction(|host, tx| {
@@ -208,23 +307,27 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     Some(if changed { crate::swing_and_consume(host, click.player, click.hand) } else { InteractionResult::Fail })
 }
 
-pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, items: [ItemKey; 2]) {
+pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, items: [ItemKey; 10], cable_items:&std::collections::HashMap<String,ItemKey>) {
     let block = level.state_block(event.state);
-    if !matches!(block, Some(MOUNTED | MOUNTED_SMART | buses::IMPORT | buses::EXPORT)) { return }
+    if !matches!(block, Some(MOUNTED | MOUNTED_SMART | buses::IMPORT | buses::EXPORT | buses::STORAGE)) { return }
     let Some(data) = event.block_entity.and_then(|entity| level.block_entity_data(entity)) else { return };
     if let Some(kind) = block.and_then(Kind::from_id) {
-        let item = items[usize::from(kind == Kind::Export)];
+        let item = items[kind.index()];
         for drop in event.drops.iter_mut().filter(|drop| drop.stack.item() == item) {
             buses::retain_settings(&mut drop.stack, &data, None);
         }
         return;
     }
     let Some(example) = event.drops.first().cloned() else { return };
+    if let Some(&item)=cable_items.get(&source_id(&data,block.unwrap_or(MOUNTED)))
+        && let Some(first)=event.drops.first_mut() && let Some(stack)=ItemStack::new(item,1) {
+        first.stack=stack;
+    }
     for face in Direction::ALL {
         if let Some(kind) = installed(&data, face)
-            && let Some(mut stack) = ItemStack::new(items[usize::from(kind == Kind::Export)], 1)
+            && let Some(mut stack) = ItemStack::new(items[kind.index()], 1)
         {
-            buses::retain_settings(&mut stack, &data, Some(face));
+            if matches!(kind,Kind::Interface|Kind::Provider) { crate::interface::retain_mount_config(&mut stack,&data,face); } else {buses::retain_settings(&mut stack, &data, Some(face));}
             let mut drop = example.clone();
             drop.stack = stack;
             event.drops.push(drop);
@@ -232,20 +335,24 @@ pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, 
     }
 }
 
-struct MountedCable { smart: bool }
+struct MountedCable { smart: bool,power:std::sync::Arc<power::Power>,interfaces:std::sync::Arc<crate::interface::Interfaces> }
 
 #[mod_api::horizon_part]
 impl BlockPart for MountedCable {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for MountedCable {
+    fn can_place_item(&self,event:&mut CanPlaceItemEvent<'_>)->Option<bool>{
+        let slot=event.slot as usize;
+        Some((slot>=66&&slot<86)||slot<66 && Direction::ALL.get(slot/11).is_some_and(|&face|matches!(installed(&event.entity.nbt,face),Some(Kind::Interface|Kind::Provider))))
+    }
     fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
         event.ticks = true;
     }
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
         Some(Direction::ALL.into_iter().map(mount_key)
-            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS]).filter_map(|name| {
+            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE]).filter_map(|name| {
             let key = name.into();
             let value = event.entity.nbt.get(&key)?.clone();
             Some((key, value))
@@ -255,7 +362,10 @@ impl BlockEntityPart for MountedCable {
     fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
         *event.reply = BlockEntityTickReply::Unchanged;
         let Some(level) = host.level(host.dimension()) else { return };
+        if Direction::ALL.into_iter().any(|f|installed(&event.entity.nbt,f)==Some(Kind::Acceptor)){self.power.sample(host.dimension(),event.pos,0);}
+        let _source = CableTickGuard::enter(level,event.pos,&event.entity.nbt);
         let Some(tick) = level.game_time(host) else { return };
+        if tick.rem_euclid(4)==0 {for face in Direction::ALL {if installed(&event.entity.nbt,face)==Some(Kind::Interface) {self.interfaces.queue_mount(level,event.pos,face);}}}
         let offset: i64 = event.pos.iter().map(|&i| i64::from(i)).sum();
         if (tick + offset).rem_euclid(5) != 0 {
             buses::tick_mounts(host, level, event, tick, None);
@@ -267,14 +377,41 @@ impl BlockEntityPart for MountedCable {
             if state.property(&host.block_states(), face_name(side)).ok().flatten() != Some(value) {
                 host.set_block_property_with(event.pos, face_name(side), value, BlockUpdateFlags::CLIENTS.bits() as i32);
             }
+            let neighbor=crate::autocrafting::neighbor(event.pos,side);
+            if let Some(other)=level.block_state(host,neighbor).filter(|state|smart_cables::is_cable(&state.block().id(host))) {
+                let opposite=face_name(side.opposite());
+                let connects=if value=="true" && !mounted_on(host,other,side.opposite()) {"true"} else {"false"};
+                if other.property(&host.block_states(),opposite).ok().flatten()!=Some(connects) {
+                    host.set_block_property_with(neighbor,opposite,connects,BlockUpdateFlags::CLIENTS.bits() as i32);
+                }
+            }
         }
+        if Direction::ALL.into_iter().any(|f|installed(&event.entity.nbt,f)==Some(Kind::Provider)){crate::autocrafting::queue_provider(level,event.pos);}
         let access = power::access_mounted(host, level, event.pos);
         buses::tick_mounts(host, level, event, tick, access.as_ref().map(|(network, active)| (network, *active)));
     }
 
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
         let mask = match event.entity.nbt.get(&smart_cables::ONLINE_FACES.into()) { Some(Tag::Byte(bits)) => *bits as u8, _ => 0 };
-        if self.smart { smart_cables::draw(host, event, false, false); }
+        let original=source_id(&event.entity.nbt,&event.state.block().id(host));
+        let family=smart_cables::family(&original).unwrap_or(if self.smart {2} else {0});
+        let prefix=smart_cables::cable_color(&original).map_or_else(String::new,|color|format!("{color}_"));
+        let stem=match family {0=>"glass_fluix",1=>"covered",_=>"smart"};
+        let mut render=|name:String,side:Option<Direction>| {
+            if let Ok(id)=Identifier::parse(&name) && let Ok(model)=host.render_assets().model(&id) {
+                event.draw.push();
+                if let Some(side)=side { let (axis,angle)=smart_cables::north_to(side); if angle!=0.0 {event.draw.rotate_about(axis,angle,[0.5;3]);} }
+                let _=event.draw.terrain_model(model,TerrainModelOptions::default());
+                event.draw.pop();
+            }
+        };
+        render(format!("ae2:block/hz_cable/{prefix}{stem}_core"),None);
+        for side in Direction::ALL {
+            if mounted_on(host,event.state,side) || event.state.property(&host.block_states(),face_name(side)).ok().flatten()!=Some("true") {continue;}
+            if family==0 {render(format!("ae2:block/hz_cable/{prefix}{stem}_arm_{}",face_name(side)),None);}
+            else {render(format!("ae2:block/hz_cable/{prefix}{stem}_arm"),Some(side));}
+        }
+        if family==2 { smart_cables::draw(host, event, false, false); }
         for side in Direction::ALL {
             let Some(kind) = installed(&event.entity.nbt, side) else { continue };
             let lit = mask & bit(side) != 0;

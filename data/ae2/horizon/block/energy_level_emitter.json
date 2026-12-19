@@ -1,0 +1,89 @@
+{
+  "template": "minecraft:shulker_box",
+  "properties": {
+    "hardness": 2.2,
+    "light": 0,
+    "sounds": "minecraft:iron_block",
+    "explosion_resistance": 11,
+    "occludes": false
+  },
+  "state_properties": {
+    "powered": {
+      "type": "boolean"
+    },
+    "lit": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "powered": "false",
+    "lit": "false"
+  },
+  "shapes": {
+    "properties": [
+      "facing"
+    ],
+    "values": {
+      "north": [
+        [
+          0.41,
+          0.41,
+          0,
+          0.59,
+          0.59,
+          1
+        ]
+      ],
+      "south": [
+        [
+          0.41,
+          0.41,
+          0,
+          0.59,
+          0.59,
+          1
+        ]
+      ],
+      "west": [
+        [
+          0,
+          0.41,
+          0.41,
+          1,
+          0.59,
+          0.59
+        ]
+      ],
+      "east": [
+        [
+          0,
+          0.41,
+          0.41,
+          1,
+          0.59,
+          0.59
+        ]
+      ],
+      "up": [
+        [
+          0.41,
+          0,
+          0.41,
+          0.59,
+          1,
+          0.59
+        ]
+      ],
+      "down": [
+        [
+          0.41,
+          0,
+          0.41,
+          0.59,
+          1,
+          0.59
+        ]
+      ]
+    }
+  }
+}

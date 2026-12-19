@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "ae2:quartz_glass",
+    "b": "minecraft:redstone",
+    "c": "ae2:cell_component_1k",
+    "d": "minecraft:copper_ingot"
+  },
+  "pattern": [
+    "aba",
+    "bcb",
+    "ddd"
+  ],
+  "result": {
+    "id": "ae2:fluid_storage_cell_1k"
+  }
+}

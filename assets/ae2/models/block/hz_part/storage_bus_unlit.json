@@ -1,0 +1,35 @@
+{
+  "textures": {
+    "indicator": "ae2:block/part/monitor_sides_status_off",
+    "particle": "ae2:block/transparent"
+  },
+  "elements": [
+    {
+      "from": [
+        4.996,
+        4.996,
+        2
+      ],
+      "to": [
+        11.004,
+        11.004,
+        3
+      ],
+      "faces": {
+        "down": {
+          "texture": "#indicator"
+        },
+        "up": {
+          "texture": "#indicator"
+        },
+        "east": {
+          "texture": "#indicator"
+        },
+        "west": {
+          "texture": "#indicator"
+        }
+      }
+    }
+  ],
+  "ambientocclusion": false
+}

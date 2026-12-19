@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 
 pub(crate) const IMPORT: &str = "ae2:import_bus";
 pub(crate) const EXPORT: &str = "ae2:export_bus";
+pub(crate) const STORAGE: &str = "ae2:storage_bus";
 const FILTER: &str = "ae2_filter";
 const HEIGHT: f32 = 253.0;
 const FILTERS: usize = 63;
@@ -23,6 +24,9 @@ const REDSTONE: usize = FUZZY + 1;
 const CRAFTING: usize = FUZZY + 2;
 pub(crate) const TOOLBOX_START: usize = CRAFTING + 1;
 const SLOTS: usize = TOOLBOX_START + upgrades::TOOLBOX_SIZE;
+const STORAGE_FILTER: usize = SLOTS;
+const STORAGE_PARTITION: usize = SLOTS + 1;
+const STORAGE_VISIBLE: usize = SLOTS + 2;
 
 struct Settings {
     filters: [Option<ItemStack>; FILTERS],
@@ -30,11 +34,16 @@ struct Settings {
     fuzzy: u8,
     redstone: u8,
     craft_only: bool,
+    priority: i32,
+    access: u8,
+    filter_extract: bool,
+    show_inaccessible: bool,
 }
 
 impl Settings {
     fn read(host: &dyn Host, data: &Compound, mount: Option<Direction>) -> Self {
-        let mut settings = Self { filters: std::array::from_fn(|_| None), cards: [None; UPGRADE_SLOTS], fuzzy: 0, redstone: 0, craft_only: false };
+        let mut settings = Self { filters: std::array::from_fn(|_| None), cards: [None; UPGRADE_SLOTS], fuzzy: 0, redstone: 0, craft_only: false,
+            priority: 0, access: 0, filter_extract: true, show_inaccessible: false };
         settings.filters[0] = filter_stack(host, data, mount);
         let Some(Tag::Compound(extra)) = data.get(&settings_key(mount).into()) else { return settings };
         for (index, slot) in settings.filters.iter_mut().enumerate().skip(1) {
@@ -48,6 +57,10 @@ impl Settings {
         settings.fuzzy = byte(extra, "fuzzy").min(4);
         settings.redstone = byte(extra, "redstone").min(3);
         settings.craft_only = byte(extra, "craft_only") != 0;
+        settings.priority = match extra.get(&"priority".into()) { Some(Tag::Int(value)) => *value, _ => 0 };
+        settings.access = byte(extra, "access").min(2);
+        settings.filter_extract = !matches!(extra.get(&"filter_extract".into()), Some(Tag::Byte(0)));
+        settings.show_inaccessible = byte(extra, "show_inaccessible") != 0;
         settings
     }
 
@@ -63,6 +76,10 @@ impl Settings {
         extra.insert("fuzzy".into(), Tag::Byte(self.fuzzy as i8));
         extra.insert("redstone".into(), Tag::Byte(self.redstone as i8));
         extra.insert("craft_only".into(), Tag::Byte(i8::from(self.craft_only)));
+        extra.insert("priority".into(), Tag::Int(self.priority));
+        extra.insert("access".into(), Tag::Byte(self.access as i8));
+        extra.insert("filter_extract".into(), Tag::Byte(i8::from(self.filter_extract)));
+        extra.insert("show_inaccessible".into(), Tag::Byte(i8::from(self.show_inaccessible)));
         data.insert(settings_key(mount).into(), Tag::Compound(extra));
         Some(())
     }
@@ -71,7 +88,7 @@ impl Settings {
     fn has(&self, card: Card) -> bool { self.cards.contains(&Some(card)) }
     fn available(&self) -> usize { (18 + self.count(Card::Capacity) * 9).min(FILTERS) }
 
-    fn display(&self, host: &dyn Host) -> Vec<Option<ItemStack>> {
+    fn display(&self, host: &dyn Host, kind: Kind) -> Vec<Option<ItemStack>> {
         let mut slots = vec![None; SLOTS];
         slots[FILTER_START..FILTER_START + self.available()].clone_from_slice(&self.filters[..self.available()]);
         for (i, card) in self.cards.iter().enumerate() {
@@ -92,6 +109,21 @@ impl Settings {
                 slots[slot] = Some(icon);
             }
         }
+        if kind == Kind::Storage {
+            slots.resize(SLOTS + 3, None);
+            for (slot, item, label) in [
+                (REDSTONE, "minecraft:hopper", ["Read / Write", "Insert only", "Extract only"][usize::from(self.access)].to_owned()),
+                (CRAFTING, "minecraft:comparator", format!("Priority: {}", self.priority)),
+                (STORAGE_FILTER, "minecraft:paper", if self.filter_extract { "Filter insertion and extraction" } else { "Filter insertion only" }.to_owned()),
+                (STORAGE_PARTITION, "minecraft:chest", "Partition from adjacent inventory (right-click to clear)".to_owned()),
+                (STORAGE_VISIBLE, "minecraft:glass", if self.show_inaccessible { "Show inaccessible items" } else { "Hide inaccessible items" }.to_owned()),
+            ] {
+                if let Some(mut icon) = crate::storage::item_stack(host, item, 1) {
+                    let _ = icon.set_display(host, Some(&Text::literal(label)), &[]);
+                    slots[slot] = Some(icon);
+                }
+            }
+        }
         slots
     }
 }
@@ -101,19 +133,40 @@ fn byte(data: &Compound, name: &str) -> u8 {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind { Import, Export }
-
+pub(crate) enum Kind { Import, Export, Storage, Interface, Terminal, Craft, Pattern, Access, Provider, Acceptor }
 impl Kind {
-    pub(crate) fn id(self) -> &'static str {
-        match self { Self::Import => IMPORT, Self::Export => EXPORT }
-    }
+    pub const ALL:[Self;10]=[Self::Import,Self::Export,Self::Storage,Self::Interface,Self::Terminal,Self::Craft,Self::Pattern,Self::Access,Self::Provider,Self::Acceptor];
+    pub(crate) fn id(self)->&'static str{[IMPORT,EXPORT,STORAGE,crate::interface::FLAT,crate::terminal::BLOCK,crate::crafting_terminal::BLOCK,crate::pattern_terminal::BLOCK,crate::pattern_access::BLOCK,crate::devices::FLAT,"ae2:cable_energy_acceptor"][self.index()]}
+    pub(crate) fn from_id(id:&str)->Option<Self>{Self::ALL.into_iter().find(|k|k.id()==id)}
+    fn title(self)->&'static str{match self{Self::Import=>"block.ae2.import_bus",Self::Export=>"block.ae2.export_bus",Self::Storage=>"block.ae2.storage_bus",_=>"block.ae2.interface"}}
+    pub(crate) fn index(self)->usize{self as usize}
+    fn slots(self) -> usize { if self == Self::Storage { SLOTS + 3 } else { SLOTS } }
+}
 
-    pub(crate) fn from_id(id: &str) -> Option<Self> {
-        match id { IMPORT => Some(Self::Import), EXPORT => Some(Self::Export), _ => None }
-    }
+#[derive(Clone)]
+pub(crate) struct StorageBusConfig {
+    pub(crate) filter: PartitionList,
+    pub(crate) inverted: bool,
+    pub(crate) priority: i32,
+    pub(crate) insert: bool,
+    pub(crate) extract: bool,
+    pub(crate) filter_extract: bool,
+    pub(crate) show_inaccessible: bool,
+    pub(crate) void_overflow: bool,
+}
 
-    fn title(self) -> &'static str {
-        match self { Self::Import => "block.ae2.import_bus", Self::Export => "block.ae2.export_bus" }
+pub(crate) fn storage_config(host: &dyn Host, data: &Compound, mount: Option<Direction>) -> StorageBusConfig {
+    let settings = Settings::read(host, data, mount);
+    let filters: Vec<_> = settings.filters[..settings.available()].iter().flatten().filter_map(|stack| crate::storage::display_key(host, stack)).collect();
+    StorageBusConfig {
+        filter: PartitionList::build(&filters, settings.has(Card::Fuzzy).then_some(upgrades::FUZZY_MODES[usize::from(settings.fuzzy)])),
+        inverted: settings.has(Card::Inverter),
+        priority: settings.priority,
+        insert: settings.access != 2,
+        extract: settings.access != 1,
+        filter_extract: settings.filter_extract,
+        show_inaccessible: settings.show_inaccessible,
+        void_overflow: settings.has(Card::Void),
     }
 }
 
@@ -131,8 +184,8 @@ struct Session {
 }
 
 impl Buses {
-    pub(crate) fn register(self: &Arc<Self>, registrar: &mut dyn Registrar) -> [ItemKey; 2] {
-        for kind in [Kind::Import, Kind::Export] {
+    pub(crate) fn register(self: &Arc<Self>, registrar: &mut dyn Registrar) -> [ItemKey; 10] {
+        for kind in [Kind::Import, Kind::Export, Kind::Storage] {
             let id = kind.id();
             let block = registrar.block_key(id);
             let item = registrar.item_key(id);
@@ -140,9 +193,9 @@ impl Buses {
             registrar.block_part(block, BusBlock { kind, sessions: self.clone() });
             let entity = registrar.block_entity_type(id).blocks(&[id]).build();
             registrar.block_entity_part(&entity, Bus { kind }).expect("register ME bus entity");
-            registrar.menu_part(id, BusScreen);
+            registrar.menu_part(id, BusScreen { kind });
         }
-        [registrar.item_key(IMPORT), registrar.item_key(EXPORT)]
+        Kind::ALL.map(|kind|registrar.item_key(kind.id()))
     }
 
     pub(crate) fn close(&self, uuid: u128, window: i32) {
@@ -184,14 +237,55 @@ impl Buses {
             upgrades::virtual_click(host, event, menu, index - TOOLBOX_START);
             return;
         }
-        if event.mode == 1 {
+        if session.kind == Kind::Storage && ((REDSTONE..=CRAFTING).contains(&index) || (STORAGE_FILTER..=STORAGE_VISIBLE).contains(&index)) && matches!(event.mode, 0 | 1) {
+            match index {
+                REDSTONE => settings.access = (settings.access + 1) % 3,
+                CRAFTING => {
+                    crate::numeric_ui::open(host,event.uuid,crate::numeric_ui::Number{window:event.window,slot:index as i32,value:settings.priority,min:i32::MIN,max:i32::MAX,kind:0,item:String::new(),fluid:false});
+                    return;
+                }
+                FUZZY if settings.has(Card::Fuzzy) => settings.fuzzy = (settings.fuzzy + 1) % 5,
+                STORAGE_FILTER => settings.filter_extract = !settings.filter_extract,
+                STORAGE_VISIBLE => settings.show_inaccessible = !settings.show_inaccessible,
+                STORAGE_PARTITION => {
+                    settings.filters.fill(None);
+                    if event.button == 0 && let Some(face) = session.mount.or_else(|| inventory_face(host, session.level, session.pos)) {
+                        let offset = face.normal();
+                        let target = std::array::from_fn(|i| session.pos[i]+offset[i]);
+                        let mut seen=std::collections::HashSet::new();
+                        let mut icons=Vec::new();
+                        if let Some(handler) = session.level.capability(host, &ITEMS, target, Some(face.opposite())) {
+                            for slot in 0..handler.size(host) {
+                                if let Some(resource)=handler.resource(host,slot) && let Some(key)=key_for_stack(host,resource.as_stack())
+                                    && seen.insert(key) {
+                                    let mut stack=resource.as_stack().clone();
+                                    if stack.set_count(1).is_ok(){icons.push(stack);}
+                                }
+                            }
+                        }
+                        if let Some(handler)=session.level.capability(host,&FLUIDS,target,Some(face.opposite())) {
+                            for slot in 0..handler.size(host) {
+                                if let Some(resource)=handler.resource(host,slot) && let Some(key)=crate::storage::key_for_fluid(host,&resource)
+                                    && seen.insert(key.clone()) && let Some(icon)=crate::storage::fluid_icon(host,&key,1000) {icons.push(icon);}
+                            }
+                        }
+                        let available=settings.available();
+                        for (entry,icon) in settings.filters[..available].iter_mut().zip(icons) {
+                            *entry=Some(icon);
+                        }
+                    }
+                }
+                _ => return,
+            }
+            save(host, entity, &mut data, session.mount, &settings);
+        } else if event.mode == 1 {
             if (CARD_START..FUZZY).contains(&index) {
                 let slot = index - CARD_START;
                 if let Some(card) = settings.cards[slot]
                     && let Some(target) = upgrades::card_destination(host, event.uuid, card) {
                     set_card(host, &target, entity, &data, session, &mut settings, slot, None);
                 }
-            } else if let Some(slot) = player_slot(index, SLOTS) {
+            } else if let Some(slot) = player_slot(index, session.kind.slots()) {
                 let source = ItemPlace::PlayerSlot { player: event.uuid, slot };
                 if let Some(card) = source.stack(host).and_then(|stack| Card::of(host, &stack)) {
                     while let Some(slot) = settings.cards.iter().position(Option::is_none) {
@@ -203,10 +297,10 @@ impl Buses {
             }
         } else if event.mode != 0 || !matches!(event.button, 0 | 1) { return }
         else if index < FILTER_START + settings.available() {
-            let stack = cursor.stack(host).and_then(|mut stack| {
+            let stack = if event.button==1 {crate::storage::fluid_filter(host,&cursor)} else {None}.or_else(||cursor.stack(host).and_then(|mut stack| {
                 stack.set_count(1).ok()?;
                 Some(stack)
-            });
+            }));
             settings.filters[index - FILTER_START] = stack;
             save(host, entity, &mut data, session.mount, &settings);
         } else if (CARD_START..FUZZY).contains(&index) {
@@ -221,14 +315,27 @@ impl Buses {
                 _ => return,
             }
             save(host, entity, &mut data, session.mount, &settings);
-        } else if let Some(slot) = player_slot(index, SLOTS) {
+        } else if let Some(slot) = player_slot(index, session.kind.slots()) {
             inventory_click(host, &ItemPlace::PlayerSlot { player: event.uuid, slot }, &cursor, event.button == 1);
         }
         let sessions: Vec<_> = self.0.lock().unwrap().iter().filter(|(_, s)| s.level == session.level && s.pos == session.pos && s.mount == session.mount)
             .map(|(&uuid, &s)| (uuid, s.window)).collect();
         let Some(data) = entity.data(host) else { return };
-        let shown = Settings::read(host, &data, session.mount).display(host);
+        let shown = Settings::read(host, &data, session.mount).display(host, session.kind);
         for (player, window) in sessions { let _ = host.menu_set_items(player, window, shown.clone()); }
+    }
+
+    pub(crate) fn set_priority(&self,host:&mut dyn ServerHost,uuid:u128,window:i32,value:i32){
+        let Some(session)=self.0.lock().unwrap().get(&uuid).copied().filter(|s|s.window==window && s.kind==Kind::Storage) else{return;};
+        if host.menu(uuid,window).is_none()||!in_reach(host,uuid,session.level,session.pos,session.block){return;}
+        let Some(entity)=host.block_entity(session.level,session.pos) else{return;};
+        let Some(mut data)=entity.data(host) else{return;};
+        if session.mount.is_some_and(|face|crate::cables::installed(&data,face)!=Some(Kind::Storage)){return;}
+        let mut settings=Settings::read(host,&data,session.mount);
+        settings.priority=value;
+        save(host,entity,&mut data,session.mount,&settings);
+        let shown=settings.display(host,session.kind);
+        let _=host.menu_set_items(uuid,window,shown);
     }
 
     pub(crate) fn open(&self, host: &mut dyn ServerHost, click: &BlockClick<'_>, kind: Kind, mount: Option<Direction>) -> Option<InteractionResult> {
@@ -241,7 +348,7 @@ impl Buses {
         let key = host.menu_keys().into_iter().find(|&key| key.id(host) == kind.id())?;
         let window = player.open_mod_menu(host, key, Text::translate(kind.title(), Vec::new()),
             Vec::new(), Some(click.pos), MenuReplace::CloseFirst).ok()??;
-        host.menu_set_items(click.player, window, settings.display(host)).ok()?;
+        host.menu_set_items(click.player, window, settings.display(host, kind)).ok()?;
         self.0.lock().unwrap().insert(click.player, Session { window, level, pos: click.pos, kind, mount, block });
         Some(crate::swing_and_consume(host, click.player, click.hand))
     }
@@ -276,6 +383,7 @@ fn set_card(host: &mut dyn ServerHost, source: &ItemPlace, entity: BlockEntityRe
 
 fn position(index: usize) -> [f32; 2] {
     match index {
+        STORAGE_FILTER => [-18.0, 47.0], STORAGE_PARTITION => [-18.0, 67.0], STORAGE_VISIBLE => [-18.0, 87.0],
         REDSTONE => [-18.0, 7.0], FUZZY => [-18.0, 27.0], CRAFTING => [-18.0, 47.0],
         CARD_START..FUZZY => upgrades::upgrade_slot(index - CARD_START),
         TOOLBOX_START..SLOTS => upgrades::virtual_slot(HEIGHT, index - TOOLBOX_START),
@@ -292,13 +400,13 @@ struct BusBlock {
     sessions: Arc<Buses>,
 }
 
-struct BusScreen;
+struct BusScreen { kind: Kind }
 
 #[mod_api::horizon_part]
 impl MenuPart for BusScreen {
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
         Some(Screen {
-            width: 176.0, height: HEIGHT, slots: (0..SLOTS).map(|slot| Some(position(slot))).collect(), inventory_y: HEIGHT - 84.0, inventory_x: 8.0,
+            width: 176.0, height: HEIGHT, slots: (0..self.kind.slots()).map(|slot| Some(if self.kind == Kind::Storage && slot == CRAFTING { [153.0,-4.0] } else { position(slot) })).collect(), inventory_y: HEIGHT - 84.0, inventory_x: 8.0,
             own_labels: true, own_background: true, recipe_book: None, recipe_book_toggle: None,
         })
     }
@@ -352,6 +460,7 @@ impl BlockEntityPart for Bus {
 pub(crate) fn tick_mounts(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEvent<'_>, tick: i64, active: Option<(&PoweredStorage, u8)>) {
     for face in Direction::ALL {
         let Some(kind) = crate::cables::installed(&event.entity.nbt, face) else { continue };
+        if kind.index()>=3 {continue;}
         observe_signal(host, level, event, Some(face));
         if let Some((network, mask)) = active && mask & (1 << face as u8) != 0 {
             let settings = Settings::read(host, &event.entity.nbt, Some(face));
@@ -380,6 +489,7 @@ fn observe_signal(host: &dyn Host, level: LevelRef, event: &mut BlockEntityTickE
 fn run(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEvent<'_>, network: &PoweredStorage,
     face: Direction, mount: Option<Direction>, kind: Kind, settings: &Settings, cycle: i64,
 ) {
+    if matches!(kind,Kind::Storage|Kind::Interface) { return; }
     if settings.has(Card::Redstone) {
         match settings.redstone {
             1 if level.has_neighbor_signal(host, event.pos) => return,
@@ -399,9 +509,35 @@ fn run(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEv
     if budget == 0 { return }
     let delta = face.normal();
     let target = std::array::from_fn(|axis| event.pos[axis] + delta[axis]);
-    let Some(handler) = level.capability(host, &ITEMS, target, Some(face.opposite())) else { return };
-    let filters: Vec<_> = settings.filters[..settings.available()].iter().flatten().filter_map(|stack| key_for_stack(host, stack)).collect();
+    let items = level.capability(host, &ITEMS, target, Some(face.opposite()));
+    let fluids = level.capability(host, &FLUIDS, target, Some(face.opposite()));
+    let filters: Vec<_> = settings.filters[..settings.available()].iter().flatten().filter_map(|stack| crate::storage::display_key(host, stack)).collect();
     let fuzzy = settings.has(Card::Fuzzy).then_some(upgrades::FUZZY_MODES[usize::from(settings.fuzzy)]);
+    let filter=PartitionList::build(&filters,fuzzy);
+    if let Some(handler)=fluids {
+        let fluid_budget=network.fluid_limit(host,[1_u32,8,32,64,96][count].saturating_mul(1000));
+        match kind {
+            Kind::Import=>import_fluid(host,level,network,&handler,&filter,settings.has(Card::Inverter),fluid_budget),
+            Kind::Export if !filters.is_empty()=>{
+                let remaining=if settings.craft_only&&settings.has(Card::Crafting){fluid_budget}else{export_fluid(host,level,network,&handler,&filter,fluid_budget)};
+                if remaining>0&&settings.has(Card::Crafting){
+                    for key in filters.iter().filter(|key|key.key_type()==crate::core::KeyType::Fluids){
+                        let Some(resource)=crate::storage::fluid_for_key(host,key)else{continue;};
+                        let mut stock=Storage::from_network(host,level,network);
+                        if !settings.craft_only&&stock.extract(key,1,Actionable::Simulate)>0{continue;}
+                        let room=(0..handler.size(host)).filter_map(|slot|{
+                            if !handler.is_valid(host,slot,&resource)||handler.resource(host,slot).is_some_and(|stored|stored!=resource){return None;}
+                            Some(handler.capacity(host,slot,&resource).saturating_sub(handler.amount(host,slot)))
+                        }).fold(0u32,u32::saturating_add);
+                        let amount=room.min(remaining).min(crate::autocrafting::MAX_REQUEST);
+                        if amount>0&&autocrafting::request(host,level,network,key,amount,Some(Requester{pos:event.pos,face,mounted:mount.is_some()})){break;}
+                    }
+                }
+            },
+            _=>{},
+        }
+    }
+    let Some(handler)=items else{return;};
     match kind {
         Kind::Import => {
             let filter = PartitionList::build(&filters, fuzzy);
@@ -414,7 +550,7 @@ fn run(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEv
             };
             if unused != 0 && settings.has(Card::Crafting) {
                 let requester = Requester { pos: event.pos, face, mounted: mount.is_some() };
-                let mut storage = Storage::from_drives(host, level, &network.drives);
+                let mut storage = Storage::from_network(host, level, network);
                 let stock = if settings.craft_only { Vec::new() } else { storage.entries() };
                 for key in filters.iter().cycle().skip(cycle as usize % filters.len()).take(filters.len()) {
                     if stock.iter().any(|(stored, count)| *count > 0 && PartitionList::build(std::slice::from_ref(key), fuzzy).is_listed(stored)) { continue; }
@@ -428,13 +564,23 @@ fn run(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEv
                 }
             }
         }
-        Kind::Export => {}
+        _ => {}
     }
 }
 
 pub(crate) fn crafting_destination(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
     requester: Requester, output: &AeKey,
 ) -> Option<Capability<dyn ResourceHandler<ItemResource>>> {
+    let target=crafting_target(host,level,network,requester,output)?;
+    level.capability(host,&ITEMS,target,Some(requester.face.opposite()))
+}
+
+pub(crate) fn crafting_fluid_destination(host:&mut dyn ServerHost,level:LevelRef,network:&PoweredStorage,requester:Requester,output:&AeKey)->Option<Capability<dyn ResourceHandler<FluidResource>>>{
+    let target=crafting_target(host,level,network,requester,output)?;
+    level.capability(host,&FLUIDS,target,Some(requester.face.opposite()))
+}
+
+fn crafting_target(host:&mut dyn ServerHost,level:LevelRef,network:&PoweredStorage,requester:Requester,output:&AeKey)->Option<[i32;3]>{
     let mask = network.buses.get(&requester.pos)?;
     if mask & (1 << requester.face as u8) == 0 { return None; }
     let data = host.block_entity(level, requester.pos)?.data(host)?;
@@ -445,14 +591,15 @@ pub(crate) fn crafting_destination(host: &mut dyn ServerHost, level: LevelRef, n
         || inventory_face(host, level, requester.pos) != Some(requester.face) { return None; }
     let settings = Settings::read(host, &data, mount);
     if !settings.has(Card::Crafting) || !settings.filters[..settings.available()].iter().flatten()
-        .any(|stack| key_for_stack(host, stack).as_ref() == Some(output)) { return None; }
-    level.capability(host, &ITEMS, autocrafting::neighbor(requester.pos, requester.face), Some(requester.face.opposite()))
+        .any(|stack| crate::storage::display_key(host, stack).as_ref() == Some(output)) { return None; }
+    Some(autocrafting::neighbor(requester.pos, requester.face))
 }
 
 pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
     let title = match screen.menu {
         Some(IMPORT) => (Kind::Import.title(), "ME Import Bus"),
         Some(EXPORT) => (Kind::Export.title(), "ME Export Bus"),
+        Some(STORAGE) => (Kind::Storage.title(), "ME Storage Bus"),
         _ => return,
     };
     let [x, y, _, _] = screen.rect;
@@ -461,6 +608,12 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
     draw.text(&host.translate("container.inventory").unwrap_or_else(|| "Inventory".to_owned()),
         [x + 8.0, y + HEIGHT - 95.0], 0xff404040, false);
     upgrades::draw_slots(host, draw, [x, y], CARD_START, UPGRADE_SLOTS);
+    if screen.menu == Some(STORAGE) {
+        for slot in [REDSTONE, STORAGE_FILTER, STORAGE_PARTITION, STORAGE_VISIBLE, CRAFTING] {
+            let [left, top] = if slot == CRAFTING { [153.0,-4.0] } else { position(slot) };
+            draw.sprite("ae2:gui/ae2_states", [176.0,128.0,18.0,20.0], [x+left-1.0,y+top-2.0,18.0,20.0], None);
+        }
+    }
     let cards: Vec<_> = host.screen_menu().into_iter().flat_map(|menu| {
         (CARD_START..FUZZY).filter_map(move |slot| menu.slot(host, slot).flatten().and_then(|stack| Card::of(host, &stack)))
     }).collect();
@@ -477,9 +630,25 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
 }
 
 pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
-    if !matches!(screen.menu, Some(IMPORT | EXPORT)) { return; }
+    if !matches!(screen.menu, Some(IMPORT | EXPORT | STORAGE)) { return; }
     let Some(menu) = host.screen_menu() else { return; };
     let [x, y, _, _] = screen.rect;
+    if screen.menu==Some(STORAGE) {
+        for (slot,default) in [(CRAFTING,[144.0,64.0]),(REDSTONE,[32.0,144.0]),(STORAGE_FILTER,[160.0,48.0]),
+            (STORAGE_PARTITION,[32.0,64.0]),(STORAGE_VISIBLE,[80.0,48.0])] {
+            let name=menu.slot(host,slot).flatten().and_then(|stack|crate::terminal_view::display_component(host,&stack))
+                .and_then(|text|host.text_string(&text).ok()).unwrap_or_default();
+            let uv=match (slot,name.as_str()) {
+                (REDSTONE,"Insert only")=>[0.0,144.0],
+                (REDSTONE,"Extract only")=>[16.0,144.0],
+                (STORAGE_FILTER,"Filter insertion only")=>[176.0,48.0],
+                (STORAGE_VISIBLE,"Show inaccessible items")=>[96.0,48.0],
+                _=>default,
+            };
+            let [left,top]=if slot==CRAFTING {[153.0,-4.0]} else {position(slot)};
+            upgrades::draw_setting_button(draw,[x+left,y+top],uv);
+        }
+    }
     let [mx, my] = [screen.mouse[0] - x, screen.mouse[1] - y];
     if (8.0..170.0).contains(&mx) && (29.0..155.0).contains(&my) {
         let row = ((my - 29.0) / 18.0) as usize;
@@ -580,12 +749,12 @@ fn import(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
         let Some(resource) = handler.resource(host, index) else { continue };
         let Some(key) = key_for_stack(host, resource.as_stack()) else { continue };
         if !filter.is_empty() && filter.is_listed(&key) == inverted { continue }
-        let mut storage = Storage::from_drives(host, level, &network.drives);
+        let mut storage = Storage::from_network(host, level, network);
         let offered = budget.min(handler.amount(host, index));
         if offered == 0 { continue }
         let update = host.transaction(|host, tx| {
             let credited = autocrafting::accept_processing(host, level, network, &key, offered)?;
-            let amount = credited + storage.insert(&key, offered - credited);
+            let amount = credited + storage.insert(host, &key, offered - credited);
             if amount == 0 || handler.extract(host, tx, index, &resource, amount) != amount || !network.pay(host, tx, amount) { return Err(()) }
             Ok((amount, storage.write(host, tx)?))
         });
@@ -600,13 +769,13 @@ fn import(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
 fn export(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
     handler: &Capability<dyn ResourceHandler<ItemResource>>, filter: &PartitionList, mut budget: u32,
 ) -> u32 {
-    let mut storage = Storage::from_drives(host, level, &network.drives);
+    let mut storage = Storage::from_network(host, level, network);
     let mut list: Vec<(AeKey, i64)> = storage.entries().into_iter().filter(|(key, _)| filter.is_listed(key)).collect();
     list.sort_unstable_by(|(a, _), (b, _)| a.id().cmp(b.id()).then_with(|| a.components().cmp(b.components())));
     for (key, _) in list {
         let Some(stack) = crate::storage::stack_for_key(host, &key, 1) else { continue };
         let resource = ItemResource::of(&stack);
-        storage = Storage::from_drives(host, level, &network.drives);
+        storage = Storage::from_network(host, level, network);
         let amount = storage.extract(&key, budget, Actionable::Simulate);
         let update = host.transaction(|host, tx| {
             let moved = handler.insert_any(host, tx, &resource, amount);
@@ -618,6 +787,46 @@ fn export(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
             mark_changed(host, Ok(changed));
         }
         if budget == 0 { break }
+    }
+    budget
+}
+
+fn import_fluid(host:&mut dyn ServerHost,level:LevelRef,network:&PoweredStorage,
+    handler:&Capability<dyn ResourceHandler<FluidResource>>,filter:&PartitionList,inverted:bool,mut budget:u32,
+) {
+    for slot in 0..handler.size(host) {
+        if budget==0 {break;}
+        let Some(resource)=handler.resource(host,slot) else{continue;};
+        let Some(key)=crate::storage::key_for_fluid(host,&resource) else{continue;};
+        if !filter.is_empty() && filter.is_listed(&key)==inverted {continue;}
+        let offered=budget.min(handler.amount(host,slot));
+        let mut storage=Storage::from_network(host,level,network);
+        let change=host.transaction(|host,tx|{
+            let credited=autocrafting::accept_processing(host,level,network,&key,offered)?;
+            let moved=credited+storage.insert(host,&key,offered-credited);
+            if moved==0 || handler.extract(host,tx,slot,&resource,moved)!=moved || !network.pay_fluid(host,tx,moved){return Err(());}
+            Ok((moved,storage.write(host,tx)?))
+        });
+        if let Ok((moved,entities))=change {budget-=moved;mark_changed(host,Ok(entities));}
+    }
+}
+
+fn export_fluid(host:&mut dyn ServerHost,level:LevelRef,network:&PoweredStorage,
+    handler:&Capability<dyn ResourceHandler<FluidResource>>,filter:&PartitionList,mut budget:u32,
+)->u32 {
+    let mut storage=Storage::from_network(host,level,network);
+    let keys:Vec<_>=storage.entries().into_iter().filter(|(key,_)|key.key_type()==crate::core::KeyType::Fluids&&filter.is_listed(key)).collect();
+    for (key,_) in keys {
+        if budget==0 {break;}
+        let Some(resource)=crate::storage::fluid_for_key(host,&key) else{continue;};
+        let mut storage=Storage::from_network(host,level,network);
+        let available=storage.extract(&key,budget,Actionable::Simulate);
+        let change=host.transaction(|host,tx|{
+            let moved=handler.insert_any(host,tx,&resource,available);
+            if moved==0 || storage.extract(&key,moved,Actionable::Modulate)!=moved || !network.pay_fluid(host,tx,moved){return Err(());}
+            Ok((moved,storage.write(host,tx)?))
+        });
+        if let Ok((moved,entities))=change {budget-=moved;mark_changed(host,Ok(entities));}
     }
     budget
 }

@@ -1,0 +1,60 @@
+{
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "base": "ae2:block/part/cable/dense_covered/cyan",
+    "core": "ae2:block/part/cable/core/dense_smart/cyan",
+    "particle": "ae2:block/part/cable/dense_covered/cyan"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        4,
+        -0.006
+      ],
+      "to": [
+        12,
+        12,
+        3.006
+      ],
+      "faces": {
+        "down": {
+          "texture": "#base",
+          "uv": [
+            4,
+            3,
+            12,
+            0
+          ]
+        },
+        "up": {
+          "texture": "#base",
+          "uv": [
+            4,
+            0,
+            12,
+            3
+          ]
+        },
+        "west": {
+          "texture": "#base",
+          "uv": [
+            0,
+            4,
+            3,
+            12
+          ]
+        },
+        "east": {
+          "texture": "#base",
+          "uv": [
+            3,
+            4,
+            0,
+            12
+          ]
+        }
+      }
+    }
+  ]
+}

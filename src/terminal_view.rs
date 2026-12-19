@@ -61,12 +61,13 @@ pub(crate) struct Query {
     pub compact: bool,
     pub pattern_rows: u8,
     pub filter: StockFilter,
+    pub resource_filter:u8,
     pub matching_ids: Vec<i32>,
     pub localized_order: Vec<i32>,
 }
 
 pub(crate) fn changed_order(old: &Query, new: &Query) -> bool {
-    old.search != new.search || old.order != new.order || old.descending != new.descending || old.row != new.row || old.filter != new.filter
+    old.search != new.search || old.order != new.order || old.descending != new.descending || old.row != new.row || old.filter != new.filter || old.resource_filter!=new.resource_filter
 }
 
 #[derive(Clone, Copy, PayloadCodec)]
@@ -102,6 +103,7 @@ impl CpuChoice {
 #[derive(Clone, Default, PayloadCodec)]
 pub(crate) struct PlanEntry {
     pub item: String,
+    pub fluid:bool,
     pub available: i64,
     pub craft: i64,
     pub missing: i64,
@@ -128,12 +130,13 @@ pub(crate) struct CraftOpen {
     pub window: i32,
     pub target: Craftable,
     pub item: String,
+    pub fluid:bool,
 }
 
 pub(crate) fn send_craft_open(host: &mut dyn ServerHost, player: u128, view: &View, slot: usize, key: &crate::core::AeKey) -> bool {
     let Some(target) = view.craftable.iter().find(|entry| usize::from(entry.slot) == slot && entry.fingerprint == fingerprint(key)).copied() else { return false; };
     let Some(player) = host.player(player) else { return false; };
-    let open = CraftOpen { window: view.window, target, item: key.id().to_owned() };
+    let open = CraftOpen { window: view.window, target, item: key.id().to_owned(),fluid:key.key_type()==crate::core::KeyType::Fluids };
     if let Ok(body) = encode_payload(&open, PACKET_LIMIT) {
         let _ = player.send_payload(host, &PayloadId(CRAFT_OPEN.into()), PayloadBytes(body));
     }
@@ -161,6 +164,7 @@ pub(crate) enum Status {
 pub(crate) struct Count {
     pub slot: u8,
     pub amount: i64,
+    pub fluid: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq, PayloadCodec)]
@@ -175,6 +179,7 @@ pub(crate) struct View {
     pub counts: Vec<Count>,
     pub craftable: Vec<Craftable>,
     pub pattern_mode: u8,
+    pub substitutions:u8,
     pub pattern_row: u16,
     pub pattern_max_row: u16,
     pub stone_selection: i32,

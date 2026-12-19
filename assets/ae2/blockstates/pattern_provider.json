@@ -1,7 +1,34 @@
 {
   "variants": {
-    "": {
+    "output=all": {
       "model": "ae2:block/pattern_provider"
+    },
+    "output=north": {
+      "model": "ae2:block/pattern_provider_oriented",
+      "x": 90
+    },
+    "output=south": {
+      "model": "ae2:block/pattern_provider_oriented",
+      "y": 180,
+      "x": 90
+    },
+    "output=west": {
+      "model": "ae2:block/pattern_provider_oriented",
+      "y": 270,
+      "x": 90
+    },
+    "output=east": {
+      "model": "ae2:block/pattern_provider_oriented",
+      "y": 90,
+      "x": 90
+    },
+    "output=up": {
+      "model": "ae2:block/pattern_provider_oriented",
+      "x": 0
+    },
+    "output=down": {
+      "model": "ae2:block/pattern_provider_oriented",
+      "x": 180
     }
   }
 }

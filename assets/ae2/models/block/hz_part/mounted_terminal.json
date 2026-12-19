@@ -1,0 +1,271 @@
+{
+  "textures": {
+    "sides": "ae2:block/part/monitor_sides",
+    "sidesStatus": "ae2:block/part/monitor_sides_status",
+    "back": "ae2:block/part/monitor_back",
+    "front": "ae2:block/part/monitor_front",
+    "particle": "#front",
+    "lightsBright": "ae2:block/part/terminal_bright",
+    "lightsMedium": "ae2:block/part/terminal_medium",
+    "lightsDark": "ae2:block/part/terminal_dark"
+  },
+  "render_type": "minecraft:cutout",
+  "elements": [
+    {
+      "from": [
+        2,
+        2,
+        1
+      ],
+      "to": [
+        14,
+        14,
+        3
+      ],
+      "faces": {
+        "down": {
+          "texture": "#sides"
+        },
+        "up": {
+          "texture": "#sides"
+        },
+        "south": {
+          "texture": "#back"
+        },
+        "east": {
+          "texture": "#sides"
+        },
+        "north": {
+          "texture": "#front"
+        },
+        "west": {
+          "texture": "#sides"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        4,
+        3
+      ],
+      "to": [
+        12,
+        12,
+        4
+      ],
+      "faces": {
+        "down": {
+          "texture": "#sidesStatus"
+        },
+        "up": {
+          "texture": "#sidesStatus"
+        },
+        "south": {
+          "texture": "#back"
+        },
+        "east": {
+          "texture": "#sidesStatus"
+        },
+        "west": {
+          "texture": "#sidesStatus"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        0.9990000000000006
+      ],
+      "to": [
+        14,
+        14,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#lightsBright",
+          "neoforge_data": {
+            "color": "#FFE2A3E3"
+          }
+        }
+      },
+      "light_emission": 15
+    },
+    {
+      "from": [
+        2,
+        2,
+        0.9979999999999993
+      ],
+      "to": [
+        14,
+        14,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#lightsMedium",
+          "neoforge_data": {
+            "color": "#FF915DCD"
+          }
+        }
+      },
+      "light_emission": 15
+    },
+    {
+      "from": [
+        2,
+        2,
+        0.9969999999999999
+      ],
+      "to": [
+        14,
+        14,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#lightsDark",
+          "neoforge_data": {
+            "color": "#FF5A479E"
+          }
+        }
+      },
+      "light_emission": 15
+    },
+    {
+      "from": [
+        2,
+        2,
+        2.9879999999999995
+      ],
+      "to": [
+        14,
+        14,
+        2.9879999999999995
+      ],
+      "faces": {
+        "south": {
+          "texture": "#sides",
+          "uv": [
+            7.25,
+            4.25,
+            7.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        4.012,
+        4.012,
+        3.0120000000000005
+      ],
+      "to": [
+        11.988,
+        11.988,
+        3.9879999999999995
+      ],
+      "faces": {
+        "down": {
+          "texture": "#sides",
+          "uv": [
+            7.25,
+            4.25,
+            7.75,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#sides",
+          "uv": [
+            7.25,
+            4.25,
+            7.75,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#sides",
+          "uv": [
+            7.25,
+            4.25,
+            7.75,
+            4.75
+          ]
+        },
+        "west": {
+          "texture": "#sides",
+          "uv": [
+            7.25,
+            4.25,
+            7.75,
+            4.75
+          ]
+        },
+        "east": {
+          "texture": "#sides",
+          "uv": [
+            7.25,
+            4.25,
+            7.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        6,
+        4
+      ],
+      "to": [
+        10,
+        10,
+        6
+      ],
+      "faces": {
+        "down": {
+          "texture": "#back",
+          "uv": [
+            6,
+            5,
+            10,
+            6
+          ]
+        },
+        "up": {
+          "texture": "#back",
+          "uv": [
+            6,
+            5,
+            10,
+            6
+          ]
+        },
+        "west": {
+          "texture": "#back",
+          "uv": [
+            5,
+            6,
+            6,
+            10
+          ]
+        },
+        "east": {
+          "texture": "#back",
+          "uv": [
+            5,
+            6,
+            6,
+            10
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+mod devices;
+mod wireless;
 mod cables;
 mod autocrafting;
 mod buses;
@@ -8,11 +10,15 @@ mod core;
 mod crafting_terminal;
 mod crystal_processing;
 mod inscriber;
+mod interface;
+mod numeric_ui;
+mod fluid_tank;
 mod machine_visuals;
 mod meteorite;
 mod network_status;
 mod placement;
 mod pattern_terminal;
+mod pattern_access;
 mod patterns;
 mod power;
 mod quartz;
@@ -54,12 +60,16 @@ pub(crate) fn swing_and_consume(host: &mut dyn ServerHost, player: u128, hand: H
 struct Mod {
     terminals: std::sync::Arc<terminal::Terminals>,
     buses: std::sync::Arc<buses::Buses>,
-    bus_items: std::sync::OnceLock<[ItemKey; 2]>,
+    bus_items: std::sync::OnceLock<[ItemKey; 10]>,
+    cable_items: std::sync::OnceLock<std::collections::HashMap<String, ItemKey>>,
     terminal_ui: std::sync::Arc<terminal_ui::TerminalUi>,
     network_status: std::sync::Arc<network_status::NetworkStatus>,
     toolbox: upgrades::Toolbox,
     workbenches: std::sync::Arc<workbench::Workbenches>,
+    interfaces: std::sync::Arc<interface::Interfaces>,
+    numbers: std::sync::Arc<numeric_ui::Numbers>,
     pattern_terminals: std::sync::Arc<pattern_terminal::PatternTerminals>,
+    pattern_access: std::sync::Arc<pattern_access::Access>,
     compass: compass::Compass,
     power: std::sync::Arc<power::Power>,
     water: crystal_processing::WaterReactions,
@@ -89,13 +99,18 @@ impl Hooks for Mod {
         self.glass.register(registrar);
         self.power.register(registrar);
         let _ = self.bus_items.set(self.buses.register(registrar));
-        cables::register(registrar);
+        let _ = self.cable_items.set(cables::register(registrar,self.interfaces.clone(),self.power.clone()));
         smart_cables::register(registrar, self.power.clone());
         crystal_processing::register(registrar);
         inscriber::register(registrar);
-        let cells = StorageTier::ALL.map(|tier| {
-            registrar.item_key(&CellType::item_cell(tier).item_id(tier))
+        let cells = std::array::from_fn(|index| {
+            let tier=StorageTier::ALL[index%5];
+            let kind=if index<5 {CellType::item_cell(tier)} else {CellType::fluid_cell(tier)};
+            let key=registrar.item_key(&kind.item_id(tier));
+            registrar.item_part(key,devices::CellInfo); key
         });
+        devices::register(registrar,cells);
+        wireless::register(registrar,self.terminals.clone(),self.power.clone());
         let drive = registrar.block_key(DRIVE);
         registrar.block_part(drive, DrivePlacement);
         let entity = registrar.block_entity_type(DRIVE).blocks(&[DRIVE]).build();
@@ -122,8 +137,12 @@ impl Hooks for Mod {
         self.network_status.register(registrar);
         self.toolbox.register(registrar);
         self.workbenches.register(registrar);
+        self.interfaces.register(registrar);
+        fluid_tank::register(registrar);
+        self.numbers.register(registrar);
         autocrafting::register(registrar);
         self.pattern_terminals.register(registrar);
+        self.pattern_access.register(registrar);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
@@ -153,35 +172,44 @@ impl Hooks for Mod {
 
     fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
         self.terminal_ui.close();
+        self.numbers.close();
         if event.screen.menu == Some(network_status::MENU) { self.network_status.screen_closed(); }
+        if event.screen.menu == Some(pattern_access::BLOCK) { self.pattern_access.screen_closed(); }
     }
 
     fn screen_render_pre(&self, host: &dyn ClientHost, event: &mut ScreenRenderPreEvent<'_>) -> Flow {
+        if self.numbers.render(host,event)==Flow::Cancel{return Flow::Cancel;}
         self.terminal_ui.modal(host, event.draw, event.screen)
     }
 
     fn screen_render_background(&self, host: &dyn ClientHost, event: &mut ScreenRenderBackgroundEvent<'_>) {
+        devices::background(host,event.draw,event.screen);
         self.terminal_ui.background(host, event.draw, event.screen);
         buses::background(host, event.draw, event.screen);
         self.network_status.background(event.draw, event.screen);
         self.toolbox.draw(host, event.draw, event.screen);
         workbench::background(host, event.draw, event.screen);
+        interface::background(host, event.draw, event.screen);
+        self.pattern_access.background(host, event.draw, event.screen);
     }
 
     fn screen_render_foreground(&self, host: &dyn ClientHost, event: &mut ScreenRenderForegroundEvent<'_>) {
         self.terminal_ui.foreground(host, event.draw, event.screen);
         buses::foreground(host, event.draw, event.screen);
         workbench::foreground(host, event.draw, event.screen);
+        interface::foreground(host, event.draw, event.screen);
         self.toolbox.foreground(host, event.draw, event.screen);
         self.network_status.foreground(host, event.draw, event.screen);
     }
 
     fn render_tooltip_pre(&self, _: &dyn ClientHost, _: &mut RenderTooltipPreEvent<'_>) -> Flow {
-        if self.terminal_ui.amount_open() { Flow::Cancel } else { Flow::Continue }
+        if self.numbers.active() || self.terminal_ui.amount_open() { Flow::Cancel } else { Flow::Continue }
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
         if event.screen.menu == Some(network_status::MENU) { return self.network_status.press(event); }
+        if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.press(host,event); }
+        if self.numbers.press(host,event)==Flow::Cancel{return Flow::Cancel;}
         if self.toolbox.press(host, event) == Flow::Cancel { return Flow::Cancel; }
         self.terminal_ui.press(host, event)
     }
@@ -192,39 +220,50 @@ impl Hooks for Mod {
 
     fn screen_mouse_button_released_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {
         if event.screen.menu == Some(network_status::MENU) { return self.network_status.release(event); }
+        if self.numbers.active(){return Flow::Cancel;}
         if self.toolbox.release(event) == Flow::Cancel { return Flow::Cancel; }
         self.terminal_ui.release(host, event)
     }
 
     fn screen_mouse_dragged_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
         if event.screen.menu == Some(network_status::MENU) { return self.network_status.drag(event); }
+        if self.numbers.active(){return Flow::Cancel;}
         self.terminal_ui.drag(host, event)
     }
 
     fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
         if event.screen.menu == Some(network_status::MENU) { return self.network_status.wheel(event); }
+        if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.wheel(host,event); }
+        if self.numbers.active(){return Flow::Cancel;}
         self.terminal_ui.wheel(host, event)
     }
 
     fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.key(host,event); }
+        if self.numbers.key(host,event)==Flow::Cancel{return Flow::Cancel;}
         self.terminal_ui.key(host, event)
     }
 
     fn screen_char_typed_pre(&self, host: &dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
+        if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.typed(host,event); }
+        if self.numbers.typed(host,event)==Flow::Cancel{return Flow::Cancel;}
         self.terminal_ui.typed(host, event)
     }
 
     fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut MenuClickedEvent) {
+        devices::click(host,event);
         self.terminals.click(host, &self.power, event);
         self.buses.click(host, event);
         self.workbenches.click(host, event);
+        self.interfaces.click(host, event);
         self.pattern_terminals.click(host, event);
+        self.pattern_access.click(host,event);
     }
 
     fn player_container_open(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
         // These machines use Horizon's block-backed menus, which bypass our
         // explicit interaction handlers. Only animate once the menu actually opens.
-        let native_machine = matches!(event.menu, DRIVE | inscriber::BLOCK | "ae2:vibration_chamber"
+        let native_machine = matches!(event.menu, devices::CHEST|devices::IO|devices::AP|devices::EMITTER|devices::ENERGY| DRIVE | inscriber::BLOCK | "ae2:vibration_chamber"
             | autocrafting::PROVIDER | autocrafting::ASSEMBLER) || autocrafting::CPU_BLOCKS.contains(&event.menu);
         if native_machine && let Some(pos) = event.pos
             && let Some(level) = host.player(event.player).and_then(|player| player.level(host))
@@ -236,11 +275,14 @@ impl Hooks for Mod {
     }
 
     fn menu_closed(&self, _: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+        devices::close(event.uuid,event.window);
         self.terminals.close(event.uuid, event.window);
         self.buses.close(event.uuid, event.window);
         self.network_status.close(event.uuid, event.window);
         self.workbenches.close(event.uuid, event.window);
+        self.interfaces.close(event.uuid, event.window);
         self.pattern_terminals.close(event.uuid, event.window);
+        self.pattern_access.close(event.uuid,event.window);
     }
 
     fn chunk_load(&self, _: &mut dyn ServerHost, event: &mut ChunkLoadEvent<'_>) {
@@ -255,9 +297,10 @@ impl Hooks for Mod {
 
     fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
         power::retain_charge(level, event);
+        interface::retain_drop(level,event);
         autocrafting::drop_job(level, event);
-        if let Some(&items) = self.bus_items.get() {
-            cables::add_drops(level, event, items);
+        if let (Some(&items),Some(cable_items)) = (self.bus_items.get(),self.cable_items.get()) {
+            cables::add_drops(level, event, items,cable_items);
         }
         Flow::Continue
     }
@@ -273,7 +316,8 @@ impl Hooks for Mod {
         }
         if event.phase == phase && let HostSide::Server(host) = host
             && let Some(result) = self.network_status.interact(&self.power, host, event.click)
-                .or_else(|| cables::interact(&self.buses, host, event.click))
+                .or_else(|| devices::interact(self,host,event.click))
+                .or_else(|| cables::interact(self,host,event.click))
         {
             *event.cancellation_result = result;
             return Flow::Cancel;
@@ -286,11 +330,16 @@ impl Hooks for Mod {
             self.glass.tick(host, event.level);
             self.compass.update_index(host, event.level);
             self.power.tick(host, event.level);
+            devices::tick(host,event.level);
             autocrafting::level_tick(host, event.level);
+            self.numbers.tick(host,&self.buses,&self.interfaces,&self.pattern_terminals);
+            self.interfaces.tick(host, event.level);
             self.network_status.tick(&self.power, host, event.level);
             self.water.finish_tick(host, event.level);
             self.terminals.refresh(host, &self.power, event.level);
             self.pattern_terminals.refresh(host, event.level);
+            self.pattern_access.refresh(host,event.level);
+            self.interfaces.refresh(host, event.level);
         }
     }
 
@@ -321,7 +370,7 @@ impl Hooks for Mod {
 }
 
 struct Drive {
-    cells: [ItemKey; 5],
+    cells: [ItemKey; 10],
 }
 
 fn drive_slot(slot: usize) -> [f32; 2] {
@@ -361,7 +410,8 @@ impl BlockEntityPart for Drive {
         let bays = (0..DRIVE_SLOTS).map(|slot| {
             let Some(stack) = event.entity.items.get(slot).and_then(Option::as_ref) else { return 0 };
             let Some(tier) = self.cells.iter().position(|key| *key == stack.item()) else { return 0 };
-            let color = storage::cell_status(stack, StorageTier::ALL[tier]).state_color();
+            let kind=if tier<5 {CellType::item_cell(StorageTier::ALL[tier])} else {CellType::fluid_cell(StorageTier::ALL[tier%5])};
+            let color = storage::cell_status(stack,kind).state_color();
             ((tier as i32 + 1) << 24) | color as i32
         }).collect();
         Some([("ae2:bays".into(), Tag::IntArray(bays))].into())
@@ -383,9 +433,12 @@ impl BlockEntityPart for Drive {
         })
     }
 
+    fn screen_click(&self,_:&dyn ClientHost,event:&mut ScreenClickEvent<'_>)->Option<i32>{devices::priority_button(event.at)}
+    fn menu_button(&self,host:&mut dyn ServerHost,event:&mut MenuButtonEvent<'_>){devices::open_number(host,event,DRIVE);}
     fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         let [x, y] = event.origin;
         event.draw.sprite("ae2:gui/drive", [0.0, 0.0, 176.0, 201.0], [x, y, 176.0, 201.0], None);
+        devices::draw_priority(event.draw,x,y);
         let menu = host.local_player().and_then(|player| player.container_menu(host));
         for slot in 0..DRIVE_SLOTS {
             if menu.and_then(|menu| menu.slot(host, slot)).flatten().is_none() {

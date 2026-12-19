@@ -1,0 +1,12 @@
+{
+  "template": "minecraft:chorus_plant",
+  "connects_to": "#ae2:cable_connects_gray",
+  "thickness": 6,
+  "properties": {
+    "hardness": 2.2,
+    "sounds": "minecraft:glass",
+    "requires_tool": false,
+    "explosion_resistance": 11,
+    "occludes": false
+  }
+}

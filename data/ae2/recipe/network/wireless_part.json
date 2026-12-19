@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "ae2:fluix_pearl",
+    "b": "minecraft:iron_ingot",
+    "c": "ae2:quartz_fiber"
+  },
+  "pattern": [
+    " a ",
+    "bcb",
+    " b "
+  ],
+  "result": {
+    "id": "ae2:wireless_receiver"
+  }
+}

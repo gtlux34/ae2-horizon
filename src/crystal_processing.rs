@@ -25,6 +25,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     let rules = Recipes([
         (registrar.item_key(CERTUS), registrar.item_key(CHARGED)),
         (registrar.item_key("minecraft:compass"), registrar.item_key(COMPASS)),
+        (registrar.item_key(crate::wireless::BASIC),registrar.item_key(crate::wireless::BASIC)),(registrar.item_key(crate::wireless::CRAFT),registrar.item_key(crate::wireless::CRAFT)),
     ]);
     let key = registrar.block_key(CHARGER);
     let charger = Charger(rules);
@@ -88,7 +89,7 @@ pub(crate) fn power_side(host: &dyn Host, state: BlockState, charger: bool, side
 }
 
 #[derive(Clone, Copy)]
-struct Recipes([(ItemKey, ItemKey); 2]);
+struct Recipes([(ItemKey, ItemKey); 4]);
 
 impl Recipes {
     fn result(self, item: ItemKey) -> Option<ItemKey> {
@@ -196,7 +197,10 @@ impl BlockEntityPart for Charger {
             let output = input.filter(|stack| stack.count() == 1)
                 .and_then(|stack| self.0.result(stack.item()))
                 .and_then(|item| ItemStack::new(item, 1));
-            if next >= CHARGE_CAP && let Some(stack) = output {
+            if let Some(s)=event.entity.items.first_mut().and_then(Option::as_mut).filter(|s|matches!(s.item().id(host).as_str(),crate::wireless::BASIC|crate::wireless::CRAFT)){
+                let used=crate::wireless::recharge(s,next);
+                if used!=0{next-=used;*event.reply=BlockEntityTickReply::Changed;}
+            }else if next >= CHARGE_CAP && let Some(stack) = output {
                 event.entity.items[0] = Some(stack);
                 next -= CHARGE_CAP;
                 *event.reply = BlockEntityTickReply::Changed;

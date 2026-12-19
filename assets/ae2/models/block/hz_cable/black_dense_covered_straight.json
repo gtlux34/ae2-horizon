@@ -1,0 +1,60 @@
+{
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "base": "ae2:block/part/cable/dense_covered/black",
+    "core": "ae2:block/part/cable/core/dense_smart/black",
+    "particle": "ae2:block/part/cable/dense_covered/black"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        3,
+        -0.006
+      ],
+      "to": [
+        13,
+        13,
+        16.006
+      ],
+      "faces": {
+        "down": {
+          "texture": "#base",
+          "uv": [
+            3,
+            3,
+            13,
+            0
+          ]
+        },
+        "up": {
+          "texture": "#base",
+          "uv": [
+            3,
+            0,
+            13,
+            3
+          ]
+        },
+        "west": {
+          "texture": "#base",
+          "uv": [
+            0,
+            3,
+            3,
+            13
+          ]
+        },
+        "east": {
+          "texture": "#base",
+          "uv": [
+            3,
+            3,
+            0,
+            13
+          ]
+        }
+      }
+    }
+  ]
+}
