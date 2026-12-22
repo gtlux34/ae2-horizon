@@ -80,7 +80,7 @@ impl Terminals {
         session.window = if crafting || remote.is_some() {
             let id = session.menu_id();
             let key = host.menu_keys().into_iter().find(|&key| key.id(host) == id)?;
-            let window = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()),
+            let window = player.open_mod_menu(host, key, session.menu_title(),
                 Vec::new(), remote.is_none().then_some(pos), MenuReplace::CloseFirst).ok()??;
             host.menu_set_items(uuid, window, view).ok()?;
             window
@@ -113,7 +113,7 @@ impl Terminals {
     }
 
     pub(crate) fn click(&self, host: &mut dyn ServerHost, power: &Power, event: &MenuClickedEvent) {
-        let Some(session) = self.for_window(event.uuid, event.window) else { return };
+        let Some(mut session) = self.for_window(event.uuid, event.window) else { return };
         let Some(menu) = host.menu(event.uuid, event.window) else {
             self.close(event.uuid, event.window);
             return;
@@ -236,7 +236,7 @@ impl Terminals {
             let window = if session.crafting || session.remote.is_some() {
                 let id = session.menu_id();
                 let Some(key) = host.menu_keys().into_iter().find(|&key| key.id(host) == id) else { return; };
-                let Ok(Some(window)) = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()), Vec::new(), session.remote.is_none().then_some(session.terminal), MenuReplace::InPlace) else { return; };
+                let Ok(Some(window)) = player.open_mod_menu(host, key, session.menu_title(), Vec::new(), session.remote.is_none().then_some(session.terminal), MenuReplace::InPlace) else { return; };
                 window
             } else {
                 let Ok(Some(window)) = host.open_menu(uuid, if query.compact { 3 } else { ROWS }, Text::translate(TITLE, Vec::new()), items.clone(), MenuReplace::InPlace) else { return; };
@@ -288,7 +288,7 @@ impl Terminals {
             orders.push((uuid, session, order.clone()));
             false
         });
-        for (uuid, session, order) in orders {
+        for (uuid, mut session, order) in orders {
             if host.menu(uuid, order.window).is_some() && session.in_reach(host, uuid) {
                 if let Some(network) = session.access(host,power) {
                     submit_order(host, level, uuid, &network, &session.displayed, order);
@@ -304,7 +304,7 @@ impl Terminals {
             clears.push((uuid, session, clear.to_player));
             false
         });
-        for (uuid, session, to_player) in clears {
+        for (uuid, mut session, to_player) in clears {
             if host.menu(uuid, session.window).is_some() && session.in_reach(host, uuid) {
                 let network = session.access(host,power);
                 if session.remote.is_some() && network.is_none() { continue; }
@@ -329,7 +329,7 @@ impl Terminals {
         let view = session.view(host, access.as_ref());
         if !force && view == *session.items && previous == session.view {
             if session.remote.is_some() && let Some(current)=self.sessions.lock().unwrap().get_mut(&uuid)
-                && current.window==session.window {current.remote=session.remote;}
+                && current.window==session.window {current.remote=session.remote;current.terminal=session.terminal;}
             return;
         }
         session.items = Arc::new(view.clone());
@@ -377,6 +377,15 @@ pub(crate) fn submit_order(host: &mut dyn ServerHost, level: LevelRef, player: u
 }
 
 impl Session {
+    fn menu_title(&self) -> Text {
+        let key = match (self.remote.is_some(), self.crafting) {
+            (true, true) => "item.ae2.wireless_crafting_terminal",
+            (true, false) => "item.ae2.wireless_terminal",
+            (false, _) => crafting_terminal::TITLE,
+        };
+        Text::translate(key, Vec::new())
+    }
+
     fn menu_id(&self)->&'static str {
         if self.remote.is_some() {wireless::menu_id(self.crafting,self.query.compact,self.query.pattern_rows)}
         else {crafting_terminal::menu_id(self.query.pattern_rows)}
@@ -385,6 +394,7 @@ impl Session {
     fn refresh_access(&mut self,host:&mut dyn ServerHost,power:&Power)->Option<PoweredStorage> {
         let Some(remote)=self.remote.as_mut() else {return self.access(host,power)};
         let (network,signal)=remote.access(host,self.owner,self.level,self.crafting)?;
+        self.terminal=signal.pos;
         let tick=self.level.game_time(host)?;
         remote.consume(host,self.owner,tick,signal).then_some(network)
     }
@@ -394,8 +404,12 @@ impl Session {
 
     fn visible_slots(&self) -> usize { if self.crafting { usize::from(self.query.pattern_rows.clamp(2, 4)) * COLUMNS } else { self.storage_slots() } }
 
-    fn access(&self,host:&mut dyn ServerHost,power:&Power)->Option<PoweredStorage>{
-        if let Some(remote)=self.remote { return remote.access(host,self.owner,self.level,self.crafting).map(|(network,_)|network); }
+    fn access(&mut self,host:&mut dyn ServerHost,power:&Power)->Option<PoweredStorage>{
+        if let Some(remote)=self.remote {
+            let (network,signal)=remote.access(host,self.owner,self.level,self.crafting)?;
+            self.terminal=signal.pos;
+            return Some(network);
+        }
         if self.chest{
             let mut net=crate::power::access_network(host,self.level,self.terminal)?;
             if self.chest{net.chest_only(self.terminal);}
@@ -450,10 +464,13 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
         terminal_view::StockFilter::Craftable => craftable.contains(key),
     });
     stock.retain(|key,_|match query.resource_filter{1=>key.key_type()==crate::core::KeyType::Items,2=>key.key_type()==crate::core::KeyType::Fluids,_=>true});
-    let entries = arrange(host, stock.into_iter().collect(), query);
+    let mut entries = arrange(host, stock.into_iter().collect(), query);
+    if query.pin_craftable { entries.sort_by_key(|e| !craftable.contains(&e.key)); }
     view.sequence = query.sequence;
     view.filter = query.filter;
-    view.pattern_jobs = access.map_or(0, |network| crate::autocrafting::active_cpu_count(host, level, network));
+    view.cpus = access.map_or(0, |net| net.cpus.len() as u16);
+    view.jobs = access.map_or_else(Vec::new, |net| crate::autocrafting::terminal_jobs(host,level,net));
+    view.pattern_jobs = view.jobs.len() as u16;
     view.results = entries.len() as i32;
     view.last_row = entries.len().div_ceil(COLUMNS).saturating_sub(slots / COLUMNS) as i32;
     view.row = view.row.clamp(0, view.last_row);

@@ -38,10 +38,72 @@ fn bound(s: &ItemStack, dimension: &str) -> Option<Pos> {
     let Tag::IntArray(pos) = d.get(&LINK.into())? else { return None };
     pos.clone().try_into().ok()
 }
-pub fn pair(host: &mut dyn ServerHost, _level: LevelRef, pos: Pos, be: BlockEntityRef) {
+const MACHINES: &str = "ae2_wireless_machines";
+const INSTANCE: &str = "ae2_wireless_instance";
+const MAX_MACHINES: usize = 12;
+
+// Store position and generation. Replacing a machine at the same coordinates
+// must not give a previously paired terminal access to a different network.
+fn machines(host: &mut dyn ServerHost, level: LevelRef, ap: Pos) -> Option<Tag> {
+    let tick = level.game_time(host)?;
+    let mut records = Vec::new();
+    for pos in power::wireless_machines(host,level,ap) {
+        let Some(be) = host.block_entity(level,pos) else {continue};
+        let Some(nbt) = be.data(host) else {continue};
+        let generation = match nbt.get(&INSTANCE.into()) {
+            Some(Tag::Long(id)) => *id,
+            _ => {
+                let _ = be.merge_data(host, [(INSTANCE.into(),Tag::Long(tick))].into());
+                if !matches!(be.data(host)?.get(&INSTANCE.into()),Some(Tag::Long(v)) if *v==tick) {continue;}
+                let _ = be.set_changed(host);
+                tick
+            }
+        };
+        records.extend(pos.map(i64::from));
+        records.push(generation);
+    }
+    (!records.is_empty()).then_some(Tag::LongArray(records))
+}
+
+fn resolve(records: &Tag, mut generation: impl FnMut(Pos) -> Option<i64>) -> Option<Pos> {
+    let Tag::LongArray(values) = records else {return None};
+    if values.len() > MAX_MACHINES * 4 || values.len() % 4 != 0 {return None;}
+    values.chunks_exact(4).find_map(|v| {
+        let pos = [v[0].try_into().ok()?,v[1].try_into().ok()?,v[2].try_into().ok()?];
+        (generation(pos) == Some(v[3])).then_some(pos)
+    })
+}
+
+fn linked_machine(host: &mut dyn ServerHost, level: LevelRef, uuid: u128, d: &Compound, ap: Pos) -> Option<Pos> {
+    let legacy;
+    let records = if let Some(records) = d.get(&MACHINES.into()) {
+        records
+    } else {
+        // Upgrade old terminals only while their original AP still exists.
+        legacy = machines(host,level,ap)?;
+        let hand = ItemPlace::PlayerHand {player:uuid,hand:Hand::Main};
+        host.transaction(|host,tx| {
+            let mut saved = false;
+            if hand.edit(host,tx,|s| {
+                let mut nbt = data(s);
+                nbt.insert(MACHINES.into(),legacy.clone());
+                saved = save(s,nbt);
+            }) && saved {Ok(())} else {Err(())}
+        }).ok()?;
+        &legacy
+    };
+    resolve(records, |pos| {
+        let nbt = host.block_entity(level,pos)?.data(host)?;
+        match nbt.get(&INSTANCE.into()) {Some(Tag::Long(id)) => Some(*id), _ => None}
+    })
+}
+
+pub fn pair(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, be: BlockEntityRef) {
     let Ok(Some(mut stack)) = be.item_slot(host, 1) else { return };
     if !matches!(stack.item().id(host).as_str(), BASIC | CRAFT) || !matches!(be.item_slot(host, 2), Ok(None)) { return; }
     let mut d = data(&stack);
+    let Some(records) = machines(host,level,pos) else {return};
+    d.insert(MACHINES.into(), records);
     d.insert(LINK.into(), Tag::IntArray(pos.to_vec()));
     d.insert("ae2_dim".into(), Tag::String(host.dimension().into()));
     if !save(&mut stack, d) { return; }
@@ -153,7 +215,8 @@ impl Handheld {
         let stack = self.held(host, uuid, level, crafting)?;
         let p = host.player(uuid)?;
         let loc = p.entity().position(host)?;
-        let result = power::wireless_access(host, level, self.link?, loc)?;
+        let anchor = linked_machine(host,level,uuid,&data(&stack),self.link?)?;
+        let result = power::wireless_access(host, level, anchor, loc)?;
         if result.1.distance > 0. && p.is_creative(host) != Some(true)
             && self.paid_until <= level.game_time(host)? && charge(&data(&stack)) == 0 { return None; }
         Some(result)
@@ -238,13 +301,27 @@ impl ItemPart for Remote{
         e.lines.push((Text::literal(format!("{} / {} AE",charge(&d),capacity(&d))),0xff55ffff));
         let name=host.translate("item.ae2.energy_card").unwrap_or_else(||"Energy Card".to_owned());
         e.lines.push((Text::literal(format!("{name}  {}/2",capacity(&d)/BUFFER-1)),0xffaaaaaa));
-        if let Some(Tag::IntArray(p))=d.get(&LINK.into()){e.lines.push((Text::literal(format!("ME  {p:?}")),0xff55ff55));}
+        if let Some(Tag::IntArray(_))=d.get(&LINK.into()){e.lines.push((Text::translate("gui.ae2.Linked",vec![]),0xff55ff55));}
         else{e.lines.push((Text::translate("gui.ae2.horizon.unlinked",vec![]),0xffffaa00));}
     }
 }
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn machine_survives_antenna_loss_and_rejects_position_reuse() {
+        let r=Tag::LongArray(vec![3,10,-1,55, 12,20,0,88]);
+        assert_eq!(resolve(&r,|p|Some(if p[0]==3 {55}else{88})),Some([3,10,-1]));
+        assert_eq!(resolve(&r,|p|Some(if p[0]==3 {77}else{88})),Some([12,20,0]));
+        assert_eq!(resolve(&r,|_|Some(89)),None);
+        assert_eq!(resolve(&r,|_|None),None);
+    }
+    #[test]
+    fn malformed_machine_references_fail_closed() {
+        for r in [vec![],vec![0;5],vec![0;52],vec![i64::MAX,0,0,0]] {
+            assert_eq!(resolve(&Tag::LongArray(r),|_|Some(0)),None);
+        }
+    }
     #[test]fn boosters_follow_ae2_curve(){assert_eq!(range(0),16.);assert_eq!(range(4),24.);assert_eq!(range(64),528.);assert_eq!(cost(0),8000);assert_eq!(cost(64),4104000);}
     #[test]fn cards_stack_and_removal_clamps_energy(){
         let mut d=Compound::new();

@@ -260,8 +260,15 @@ pub fn crafting_now(host:&dyn Host,level:LevelRef,net:&PoweredStorage,key:&AeKey
     net.cpus.iter().flat_map(|c|job_holders(host,level,c)).filter_map(|(_,_,d)|Job::read(&d)).any(|j|!j.paused&&(j.output==*key||j.pending.get(key)>0))
 }
 
-pub(crate) fn active_cpu_count(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> u16 {
-    network.cpus.iter().filter(|cluster| !job_holders(host, level, cluster).is_empty()).count().min(u16::MAX as usize) as u16
+pub(crate) fn terminal_jobs(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Vec<crate::terminal_view::JobLine> {
+    network.cpus.iter().enumerate().filter_map(|(i,cluster)| {
+        let job=job_holders(host,level,cluster).into_iter().find_map(|(_,_,nbt)| Job::read(&nbt))?;
+        Some(crate::terminal_view::JobLine {
+            cpu: i as u16 + 1, output: job.output.id().to_owned(),
+            remaining: (i64::from(job.remaining)-job.inventory.get(&job.output)).max(0),
+            paused: job.paused, waiting: job.waiting(),
+        })
+    }).collect()
 }
 
 fn job_holders(host: &dyn Host, level: LevelRef, cluster: &Cluster) -> Vec<(Pos, BlockEntityRef, Compound)> {

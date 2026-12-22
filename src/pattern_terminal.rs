@@ -574,7 +574,6 @@ pub(crate) fn mouse_row(screen: &ScreenView<'_>, view: &View) -> u16 {
     (((screen.mouse[1] - top - 7.5) / (rect[3] - 15.0)).clamp(0.0, 1.0) * f32::from(view.pattern_max_row)).round() as u16
 }
 
-pub(crate) fn status_over(screen: &ScreenView<'_>) -> bool { hit([171.0,-6.0,20.0,20.0],screen) }
 
 pub(crate) fn control(screen: &ScreenView<'_>, view: &View) -> Option<usize> {
     let height = screen.rect[3];

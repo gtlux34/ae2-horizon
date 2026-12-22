@@ -357,10 +357,25 @@ pub(crate) fn access_mounted(host: &mut dyn ServerHost, level: LevelRef, pos: Po
 }
 
 
+// Prefer the controller/storage side when a cable is severed. Antennas are
+// interchangeable and can all be removed without invalidating a pairing.
+pub(crate) fn wireless_machines(host: &dyn Host, level: LevelRef, ap: Pos) -> Vec<Pos> {
+    if !crate::storage::block_is(host, level, ap, crate::devices::AP) { return Vec::new(); }
+    let nodes = component(host, level, &network_keys(host), ap, &mut HashSet::new());
+    let mut refs = Vec::new();
+    for group in [
+        &[Kind::Controller][..],
+        &[Kind::Drive, Kind::Chest],
+        &[Kind::Creative, Kind::Cell, Kind::Dense, Kind::Chamber, Kind::Resonance, Kind::Acceptor, Kind::FlatAcceptor],
+        &[Kind::Interface, Kind::Provider, Kind::Cpu],
+    ] {
+        refs.extend(nodes.iter().filter(|(_,kind)| group.contains(kind)).map(|(&pos,_)|pos).take(3));
+    }
+    refs
+}
+
 pub(crate) fn wireless_access(host:&mut dyn ServerHost,level:LevelRef,link:Pos,location:[f64;3])
     ->Option<(PoweredStorage,crate::wireless::Signal)> {
-    // Binding identifies a grid. Never roam to an unrelated grid just because it is nearer.
-    if !crate::storage::block_is(host,level,link,crate::devices::AP) { return None; }
     let nodes=component(host,level,&network_keys(host),link,&mut HashSet::new());
     let channels=Channels::read(host,level,&nodes)?;
     let signal=crate::wireless::nearest(location,nodes.iter().filter_map(|(&pos,&kind)|{

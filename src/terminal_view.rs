@@ -62,12 +62,13 @@ pub(crate) struct Query {
     pub pattern_rows: u8,
     pub filter: StockFilter,
     pub resource_filter:u8,
+    pub pin_craftable:bool,
     pub matching_ids: Vec<i32>,
     pub localized_order: Vec<i32>,
 }
 
 pub(crate) fn changed_order(old: &Query, new: &Query) -> bool {
-    old.search != new.search || old.order != new.order || old.descending != new.descending || old.row != new.row || old.filter != new.filter || old.resource_filter!=new.resource_filter
+    old.search != new.search || old.order != new.order || old.descending != new.descending || old.row != new.row || old.filter != new.filter || old.resource_filter!=new.resource_filter || old.pin_craftable!=new.pin_craftable
 }
 
 #[derive(Clone, Copy, PayloadCodec)]
@@ -187,6 +188,17 @@ pub(crate) struct View {
     pub pattern_max_row: u16,
     pub stone_selection: i32,
     pub pattern_jobs: u16,
+    pub cpus: u16,
+    pub jobs: Vec<JobLine>,
+}
+
+#[derive(Clone, PartialEq, Eq, PayloadCodec)]
+pub(crate) struct JobLine {
+    pub cpu: u16,
+    pub output: String,
+    pub remaining: i64,
+    pub paused: bool,
+    pub waiting: bool,
 }
 
 pub(crate) fn register(

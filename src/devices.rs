@@ -235,7 +235,9 @@ impl BlockEntityPart for Device{
                 d.sprite(&tex,[203.,0.,31.,92.],[x+174.,y,31.,92.],None);
                 let fe=SHOW_FE.load(std::sync::atomic::Ordering::Relaxed);
                 upgrades::draw_setting_button(d,[x-17.,y+4.],[if fe{64.}else{0.},160.]);
-                upgrades::label(host,d,"gui.ae2.Wireless",[x+8.,y+6.]);
+                upgrades::empty_slot_icon(host,d,0,[x+80.,y+47.],[240.,96.]);
+                upgrades::empty_slot_icon(host,d,1,[x+179.,y+6.],[240.,64.]);
+                upgrades::label(host,d,"gui.ae2.Wireless",[x+8.,y+7.]);
                 upgrades::label(host,d,"container.inventory",[x+8.,y+h-95.]);
                 if field(1)!=0 {
                     let count=field(0) as u32;
