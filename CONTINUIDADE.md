@@ -1,0 +1,20 @@
+# Onde paramos no AE2 Horizon
+
+**22 de dezembro de 2026.** A versão instalada e testada é a **0.8.7-preview.5**. O código está na `main`, no commit [444322d](https://github.com/gtlux34/ae2-horizon/commit/444322de74f1396e89a94e8cd346c896ee7c1c96). O alvo desta prévia é o Minecraft 26.3 no Horizon Nightly de 20/12, com o SDK `c666da0`.
+
+## O que já funciona
+
+- Os dois terminais sem fio guardam referências a blocos da rede ME. É possível remover a antena original e instalar outra na mesma rede sem refazer o vínculo. Para migrar um terminal antigo, abra-o uma vez com a antena original conectada. Se todos os blocos de referência forem substituídos, será preciso vincular o terminal de novo.
+- Os terminais têm configurações de busca, ordenação e filtros, ajuda e acompanhamento dos pedidos de fabricação. A grade destaca o slot sob o cursor e mantém a quantidade de itens ou fluidos legível.
+- Os 43 testes em Rust passaram. No Horizon, foram testados a migração do vínculo, a troca de antena com a tela aberta, a reabertura do mundo, o isolamento de uma rede vizinha e a fabricação em sobrevivência com dois cartões de energia.
+- No teste de fabricação automática, a CPU selecionada produziu 12 tábuas e o plano com ingredientes faltantes impediu o início do pedido. No teste de fluidos, a célula conservou 500 mB após reabrir o mundo e o Provedor de Padrões enviou 250 mB ao tanque.
+
+## Por onde continuar
+
+1. Abra esta pasta no Codex e confira `git status`. No mesmo perfil do Windows, o projeto fica em `%USERPROFILE%\Documents\Codex\Projetos\ae2-horizon`. Para compilar a partir daqui, siga o [guia de build](BUILD.md). Com o SDK disponível, rode `cargo test --locked --lib`.
+2. Confira as versões do NeoForge antes de escolher a próxima mudança. Nesta prévia, a referência para o Minecraft 26.3 foi o AE2 26.3.3-alpha. A 26.4.1-alpha introduziu o modo escuro e o destaque de slots, e a 26.1.16-beta levou o destaque à linha 26.1. O modo escuro dos terminais é um candidato para a próxima atualização. A interface está em `src/terminal_ui.rs` e o vínculo sem fio em `src/wireless.rs`. [Versões oficiais do AE2](https://modrinth.com/mod/ae2/versions)
+3. A integração com Jade e JEI continua pendente. A Nightly recusou o Jade 0.1.3 e o JEI 0.4.9 instalados porque foram compilados para outra versão da API de transporte. Quando houver pacotes compatíveis, valide a exibição de informações no Jade e a transferência de receitas pelo botão **+** do JEI para o terminal de fabricação.
+
+## Arquivos de teste neste PC
+
+Dentro de `%USERPROFILE%\Documents\Codex\2026-12-22\c`, o pacote validado está em `outputs\ae2_horizon-0.8.7-preview.5.hmod`. Os resultados dos testes estão em `work\wireless-checked.log`, `work\final-crafting.log` e `work\final-fluids.log`. Esses registros são locais. Para repetir os testes dos atalhos, configure **Pegar bloco** na tecla **R** no perfil de teste.
