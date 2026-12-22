@@ -264,10 +264,8 @@ impl BlockEntityPart for Device{
 }
 
 pub fn bucket_fluid(host:&dyn Host,s:&ItemStack)->Option<crate::core::AeKey>{
-    let id=s.item().id(host);
-    let fluid=id.strip_suffix("_bucket")?;
-    host.fluid_key(fluid)?;
-    Some(crate::core::AeKey::fluid(fluid,""))
+    let fluid=host.bucket_fluid(s.item())?.id(host);
+    Some(crate::core::AeKey::fluid(&fluid,""))
 }
 pub fn tick(host:&mut dyn ServerHost,level:LevelRef){
     let open=std::mem::take(&mut *OPEN.lock().unwrap());for (uuid,pos,id,value) in open{send_dialog(host,uuid,pos,id,value);}

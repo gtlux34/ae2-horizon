@@ -656,7 +656,8 @@ pub(crate) fn fluid_click(
         let handler=cursor.capability(host,&ITEM_FLUIDS).ok_or(())?;
         let wanted=network.fluid_limit(host,u32::MAX);
         let available=storage.extract(key,wanted,Actionable::Simulate);
-        let moved=handler.insert_any(host,tx,&resource,available);
+        let moved=crate::storage::fill_bucket(host,tx,cursor,key,available)
+            .unwrap_or_else(||handler.insert_any(host,tx,&resource,available));
         if moved==0 || storage.extract(key,moved,Actionable::Modulate)!=moved || !network.pay_fluid(host,tx,moved) {return Err(());}
         if empty && event.mode==QUICK_MOVE {
             let stack=cursor.stack(host).ok_or(())?;

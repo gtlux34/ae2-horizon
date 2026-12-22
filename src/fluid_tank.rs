@@ -25,7 +25,22 @@ impl BlockPart for TankBlock {
         let player = host.player(event.click.player)?;
         let level = player.level(host)?;
         let side = Direction::ALL.into_iter().find(|side| side.normal() == event.click.hit.face);
-        fluid_util::interact_with_fluid_handler(host,player,event.click.hand,level,event.click.pos,side)
+        let hand=ItemPlace::PlayerHand {player:event.click.player,hand:event.click.hand};
+        let pos=event.click.pos;
+        if hand.stack(host).is_some_and(|s|s.item().id(host)=="minecraft:bucket") {
+            let tank=level.capability(host,&FLUIDS,pos,side)?;
+            let fluid=tank.resource(host,0)?;
+            let key=crate::storage::key_for_fluid(host,&fluid)?;
+            let amount=tank.amount(host,0);
+            host.transaction(|host,tx|{
+                let moved=crate::storage::fill_bucket(host,tx,&hand,&key,amount).ok_or(())?;
+                if moved==0 || tank.extract(host,tx,0,&fluid,moved)!=moved {return Err(());}
+                Ok(())
+            }).ok()?;
+            fluid_util::trigger_sound_and_game_event(host,&fluid,level,pos.map(|v|f64::from(v)+0.5),Some(player),true);
+            return Some(crate::swing_and_consume(host,event.click.player,event.click.hand));
+        }
+        fluid_util::interact_with_fluid_handler(host,player,event.click.hand,level,pos,side)
             .then(|| crate::swing_and_consume(host,event.click.player,event.click.hand))
     }
 }

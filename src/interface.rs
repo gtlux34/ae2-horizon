@@ -437,7 +437,9 @@ fn fluid_buffer_click(host:&mut dyn ServerHost,session:Session,index:usize,curso
     }else if let Some(resource)=held{
         let amount=buffer.amount(host,index);
         let _=host.transaction(|host,tx|{
-            let moved=container.insert_any(host,tx,&resource,amount);
+            let moved=storage::key_for_fluid(host,&resource)
+                .and_then(|key|storage::fill_bucket(host,tx,cursor,&key,amount))
+                .unwrap_or_else(||container.insert_any(host,tx,&resource,amount));
             if moved==0||buffer.extract(host,tx,index,&resource,moved)!=moved{return Err(());}
             Ok(())
         });

@@ -118,8 +118,10 @@ const FLUID_AMOUNT:&str="ae2:fluid_amount";
 /// millibucket count live in custom data; the icon is never a stored bucket.
 pub(crate) fn fluid_icon(host:&dyn Host,key:&AeKey,amount:u32)->Option<ItemStack> {
     if key.key_type()!=KeyType::Fluids {return None;}
-    let item=match key.id() {"minecraft:water"=>"minecraft:water_bucket","minecraft:lava"=>"minecraft:lava_bucket",_=>"minecraft:bucket"};
-    let mut stack=item_stack(host,item,1)?;
+    let mut stack=match host.fluid_bucket(key.id()){
+        Some(bucket)=>ItemStack::of(bucket),
+        None=>item_stack(host,"minecraft:bucket",1)?,
+    };
     let name=key.id().split(':').next_back()?.replace('_'," ");
     let display=match key.id() {
         "minecraft:water"=>Text::translate("block.minecraft.water",Vec::new()),
@@ -153,6 +155,21 @@ pub(crate) fn display_key(host:&dyn Host,stack:&ItemStack)->Option<AeKey> {
 
 pub(crate) fn display_resource(host:&dyn Host,key:&AeKey,amount:u32)->Option<ItemStack> {
     if key.key_type()==KeyType::Fluids {fluid_icon(host,key,amount)} else {stack_for_key(host,key,amount)}
+}
+
+/// In c666da0 GameBucket::insert uses a fluid-id table that may be missing
+/// in WASM. Resolve plain buckets by querying both sides of the host registry.
+/// Other containers and fluids with components stay with their own handlers.
+pub(crate) fn fill_bucket(
+    host: &mut dyn ServerHost, tx: &Transaction, place: &ItemPlace,
+    key: &AeKey, available: u32,
+) -> Option<u32> {
+    if key.key_type()!=KeyType::Fluids || !key.components().is_empty()
+        || place.stack(host)?.item().id(host)!="minecraft:bucket" {return None;}
+    let bucket=host.fluid_bucket(key.id())?;
+    if host.bucket_fluid(bucket)?.id(host)!=key.id() {return None;}
+    let full=ItemResource::of(&ItemStack::of(bucket));
+    Some(if available>=1000 && place.exchange(host,tx,&full,1)==1 {1000} else {0})
 }
 
 pub(crate) fn fluid_filter(host:&mut dyn ServerHost,place:&ItemPlace)->Option<ItemStack> {
