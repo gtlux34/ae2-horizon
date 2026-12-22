@@ -1,7 +1,13 @@
 #![allow(dead_code)]
 
+mod capabilities;
 mod devices;
 mod wireless;
+
+/// Horizon c666da0 stores position and an optional empty-slot icon together.
+fn screen_slot(position: [f32;2]) -> Option<ScreenSlot> {
+    Some(ScreenSlot { position, no_item_icon: None })
+}
 mod cables;
 mod autocrafting;
 mod buses;
@@ -122,7 +128,7 @@ impl Hooks for Mod {
         let slots: Vec<_> = (0..DRIVE_SLOTS).collect();
         registrar.block_container(
             &drive,
-            ModContainer {
+            ModContainer { facing: None,
                 slots: DRIVE_SLOTS,
                 faces: std::array::from_fn(|_| slots.clone()),
                 inputs: slots.clone(),
@@ -210,6 +216,7 @@ impl Hooks for Mod {
         if event.screen.menu == Some(network_status::MENU) { return self.network_status.press(event); }
         if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.press(host,event); }
         if self.numbers.press(host,event)==Flow::Cancel{return Flow::Cancel;}
+        if self.terminal_ui.amount_open() {return self.terminal_ui.press(host,event);}
         if self.toolbox.press(host, event) == Flow::Cancel { return Flow::Cancel; }
         self.terminal_ui.press(host, event)
     }
@@ -386,7 +393,8 @@ impl BlockPart for DrivePlacement {
         level: &dyn LevelHost,
         event: &mut StateForPlacementEvent<'_>,
     ) -> Option<Option<BlockState>> {
-        let (facing, spin) = placement::drive_orientation(event.context.yaw, event.context.pitch);
+        let (yaw,pitch,_) = placement::angles(event.context.source);
+        let (facing, spin) = placement::drive_orientation(yaw,pitch);
         let state = level.state_with_property(event.state, "facing", placement::face_name(facing))?;
         Some(Some(level.state_with_property(state, "spin", spin)?))
     }
@@ -425,7 +433,7 @@ impl BlockEntityPart for Drive {
         Some(Screen {
             width: 176.0,
             height: 201.0,
-            slots: (0..DRIVE_SLOTS).map(|slot| Some(drive_slot(slot))).collect(),
+            slots: (0..DRIVE_SLOTS).map(|slot| crate::screen_slot(drive_slot(slot))).collect(),
             inventory_x: 8.0,
             inventory_y: 117.0,
             own_background: true,

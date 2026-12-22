@@ -41,6 +41,24 @@
       "categories": [
         "minecraft:crafting"
       ]
+    },
+    {
+      "menu": "ae2:wireless_crafting_terminal",
+      "categories": [
+        "minecraft:crafting"
+      ]
+    },
+    {
+      "menu": "ae2:wireless_crafting_terminal_compact",
+      "categories": [
+        "minecraft:crafting"
+      ]
+    },
+    {
+      "menu": "ae2:wireless_crafting_terminal_tall",
+      "categories": [
+        "minecraft:crafting"
+      ]
     }
   ]
 }

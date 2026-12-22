@@ -554,7 +554,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
             Machine::Assembler => ((0..GRID).collect(), vec![ASSEMBLER_OUTPUT]),
             Machine::Cpu => (Vec::new(), Vec::new()),
         };
-        registrar.block_container(&key, ModContainer { slots, faces: std::array::from_fn(|_| inputs.iter().chain(&outputs).copied().collect()),
+        registrar.block_container(&key, ModContainer { facing: None,  slots, faces: std::array::from_fn(|_| inputs.iter().chain(&outputs).copied().collect()),
             inputs, outputs, menu: Some(id.to_owned()) });
         if id==PROVIDER{let mut tanks=ModFluidTanks::default();tanks.tanks=vec![16000;9];tanks.faces=std::array::from_fn(|_|(0..9).collect());tanks.inputs=(0..9).collect();registrar.block_fluids(&key,tanks);}
     }
@@ -582,9 +582,9 @@ impl BlockEntityPart for Machine {
     fn screen(&self, _: &dyn Host, _: &mut ScreenEvent<'_>) -> Option<Screen> {
         let (_, width, height) = self.texture();
         let slots = match self {
-            Self::Provider => (0..PATTERNS + RETURNED).map(|slot| Some([8.0 + (slot % 9) as f32 * 18.0, if slot < PATTERNS { 45.0 } else { 97.0 }])).collect(),
-            Self::Assembler => (0..GRID).map(|slot| Some([29.0 + (slot % 3) as f32 * 18.0, 31.0 + (slot / 3) as f32 * 18.0]))
-                .chain([Some([126.0, 16.0]), Some([126.0, 49.0])]).chain((0..UPGRADES).map(|slot| Some(upgrades::upgrade_slot(slot)))).collect(),
+            Self::Provider => (0..PATTERNS + RETURNED).map(|slot| crate::screen_slot([8.0 + (slot % 9) as f32 * 18.0, if slot < PATTERNS { 45.0 } else { 97.0 }])).collect(),
+            Self::Assembler => (0..GRID).map(|slot| crate::screen_slot([29.0 + (slot % 3) as f32 * 18.0, 31.0 + (slot / 3) as f32 * 18.0]))
+                .chain([crate::screen_slot([126.0, 16.0]), crate::screen_slot([126.0, 49.0])]).chain((0..UPGRADES).map(|slot| crate::screen_slot(upgrades::upgrade_slot(slot)))).collect(),
             Self::Cpu => vec![None],
         };
         let height = if matches!(self, Self::Cpu) { CPU_HEIGHT } else { height };

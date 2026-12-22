@@ -350,6 +350,7 @@ impl TerminalUi {
         if pane.amount.is_some() { return; }
         let crafting = is_crafting(screen);
         let pattern = is_pattern(screen);
+        let wireless = is_wireless(screen);
         let texture = if pattern { "ae2:gui/pattern" } else if crafting { "ae2:gui/ae2_crafting" } else { TERMINAL };
         let rows = rows(screen);
         tile(draw, texture, [0.0, 0.0, 195.0, 17.0], [x, y]);
@@ -366,12 +367,22 @@ impl TerminalUi {
         if pattern {
             draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], INK, false);
             pattern_terminal::background(host, draw, screen, &view);
-        } else if crafting {
-            draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], INK, false);
-            modal_icon(draw,[x+171.0,y-6.0],[48.0,144.0]);
+        } else if crafting || wireless {
+            let title=if crafting {translated(host,"gui.ae2.horizon.pattern_terminal_title","Terminal")}
+                else {translated(host,"gui.ae2.WirelessTerminal","Wireless Term")};
+            draw.text(&title, [x + 8.0, y + 6.0], INK, false);
+            modal_icon(draw,[x+171.0,y-5.0],[48.0,144.0]);
             let count = view.pattern_jobs.to_string();
             let count_x=x+189.0-draw.text_width(&count)*0.75;
             scaled_text(draw,&count,[count_x,y+4.0],0.75,WHITE,true);
+        }
+        if wireless {
+            let start=if crafting {crafting_terminal::ROWS*COLUMNS+crafting_terminal::EXTRA_SLOTS} else {rows*COLUMNS};
+            crate::upgrades::draw_slots(host,draw,[x+19.,y],start,2);
+            crate::upgrades::wireless_tool_slots(host,screen,start+2);
+            if !crafting {
+                draw.text(&translated(host,"container.inventory","Inventory"),[x+8.,y+screen.rect[3]-95.],INK,false);
+            }
         }
         if crafting {
             draw.text(&translated(host, "gui.ae2.horizon.crafting_terminal_title", "Crafting Terminal"), [x + 8.0, y + screen.rect[3] - 177.0], INK, false);
@@ -391,10 +402,10 @@ impl TerminalUi {
         draw.sprite(TEXT_FIELD, [127.0, skin_row, 1.0, 12.0], [fx + fw - 1.0, fy, 1.0, fh], None);
         if let Some(field) = pane.widgets.text_field_mut(pane.search) {
             field.rect = search_text_box([x, y]);
-            field.suggestion = (!pattern && !crafting && field.value().is_empty() && !focused).then(|| field.message.clone());
+            field.suggestion = (!pattern && !crafting && !wireless && field.value().is_empty() && !focused).then(|| field.message.clone());
         }
         let _ = pane.widgets.draw(draw, host, screen.mouse);
-        if (pattern || crafting) && !focused && pane.widgets.text_field(pane.search).is_some_and(|field| field.value().is_empty()) {
+        if (pattern || crafting || wireless) && !focused && pane.widgets.text_field(pane.search).is_some_and(|field| field.value().is_empty()) {
             draw.text(&translated(host,"gui.ae2.horizon.search","Search..."),[fx+3.0,fy+2.0],WHITE,false);
         }
 
@@ -403,16 +414,16 @@ impl TerminalUi {
             Order::Amount => [16.0, 64.0],
             Order::Mod => [96.0, 64.0],
         };
-        if pattern || crafting {
+        if pattern || crafting || wireless {
             pattern_toolbar(draw, screen, 0, [176.0,0.0]);
             pattern_toolbar(draw, screen, 1, sort_icon);
             pattern_toolbar(draw, screen, 2, [match pane.filter { StockFilter::All => 32.0, StockFilter::Stored => 0.0, StockFilter::Craftable => 48.0 }, 16.0]);
-            let direction = if pattern { 4 } else { 3 };
-            if pattern { pattern_toolbar(draw,screen,3,resource_icon(pane.resource_filter)); }
+            let direction = if pattern || wireless { 4 } else { 3 };
+            if pattern || wireless { pattern_toolbar(draw,screen,3,resource_icon(pane.resource_filter)); }
             pattern_toolbar(draw, screen, direction, if pane.descending { [16.0,48.0] } else { [0.0,48.0] });
             pattern_toolbar(draw, screen, direction+1, [32.0,64.0]);
-            pattern_toolbar(draw, screen, direction+2, [(pane.pattern_rows.saturating_sub(2) as f32)*16.0,208.0]);
-            if crafting {tab(draw,resource_box(screen),resource_icon(pane.resource_filter));}
+            pattern_toolbar(draw, screen, direction+2, [if wireless && !crafting {if pane.compact{0.}else{16.}}else{(pane.pattern_rows.saturating_sub(2) as f32)*16.0},208.0]);
+            if crafting && !wireless {tab(draw,resource_box(screen),resource_icon(pane.resource_filter));}
             return;
         }
         tab(draw, sort_box(screen), sort_icon);
@@ -428,12 +439,15 @@ impl TerminalUi {
         let ClientState { view: Some(view), pane: Some(pane), .. } = &mut *state else { return };
         if let Some(amount) = &mut pane.amount { amount.draw(host, draw, screen); return; }
         let [x, y] = origin(screen);
-        if view.results > 0 && !is_pattern(screen) && !is_crafting(screen) {
+        if view.results > 0 && !full_toolbar(screen) && !is_crafting(screen) {
             let count = view.results.to_string();
             let width = draw.text_width(&count);
             draw.text(&count, [x + 190.0 - width, y + 6.0], INK, false);
         }
         let notice = match view.status {
+            Status::Unlinked => Some(("chat.ae2.DeviceNotLinked","Device is not linked")),
+            Status::OutOfRange => Some(("chat.ae2.OutOfRange","Wireless out of range")),
+            Status::Battery => Some(("gui.ae2.OutOfPower","Out of power")),
             Status::NoPower => Some(("gui.ae2.horizon.no_power", "ME network has no power")),
             Status::NoChannel => Some(("gui.ae2.horizon.no_channel", "ME terminal has no channel")),
             Status::NoCells => Some(("gui.ae2.horizon.no_cells", "Install a cell in the ME Drive")),
@@ -446,7 +460,7 @@ impl TerminalUi {
             let message = translated(host, key, fallback);
             let width = draw.text_width(&message);
             let label_x = x + (176.0 - width) / 2.0;
-            let (ink, background) = if matches!(view.status, Status::NoPower | Status::NoChannel) {
+            let (ink, background) = if matches!(view.status, Status::NoPower | Status::NoChannel | Status::Battery | Status::OutOfRange) {
                 (NO_POWER_INK, 0xfff2d6d6)
             } else {
                 (INK, 0xffe1e2e7)
@@ -487,11 +501,13 @@ impl TerminalUi {
                 }
             }
         }
-        let tooltip = if (is_pattern(screen)||is_crafting(screen)) && contains(toolbar_box(screen, 0), screen.mouse) {
+        let tooltip = if is_wireless(screen) && contains(toolbar_box(screen,0),screen.mouse) {
+            Some(translated(host,"gui.ae2.horizon.wireless_help","Link at a Wireless Access Point. Use Energy Cards to expand capacity."))
+        } else if (is_pattern(screen)||is_crafting(screen)) && contains(toolbar_box(screen, 0), screen.mouse) {
             Some(translated(host,"gui.ae2.horizon.pattern_help","Choose a mode, set ingredients, then encode a blank pattern."))
         } else if contains(resource_box(screen),screen.mouse){
             Some(match pane.resource_filter{1=>translated(host,"gui.ae2.horizon.resources_items","Items"),2=>translated(host,"gui.ae2.horizon.resources_fluids","Fluids"),_=>translated(host,"gui.ae2.horizon.resources_all","Items and fluids")})
-        } else if (is_pattern(screen)||is_crafting(screen)) && contains(toolbar_box(screen, if is_pattern(screen){5}else{4}), screen.mouse) {
+        } else if (full_toolbar(screen)||is_crafting(screen)) && contains(toolbar_box(screen, if full_toolbar(screen){5}else{4}), screen.mouse) {
             Some(translated(host,"gui.ae2.horizon.pattern_settings","Use the adjacent controls to adjust the terminal."))
         } else if contains(sort_box(screen), screen.mouse) {
             let (key, fallback) = match pane.order {
@@ -771,32 +787,34 @@ fn catalog_entries(host: &dyn ClientHost) -> Vec<CatalogEntry> {
     entries
 }
 
+fn is_wireless(screen:&ScreenView<'_>)->bool {screen.menu.is_some_and(crate::wireless::is_menu)}
+fn full_toolbar(screen:&ScreenView<'_>)->bool { is_pattern(screen) || is_wireless(screen) }
 pub(crate) fn is_terminal(screen: &ScreenView<'_>) -> bool {
-    is_crafting(screen) || is_pattern(screen)
+    is_crafting(screen) || full_toolbar(screen)
         || matches!(screen.menu, Some("minecraft:generic_9x6" | "minecraft:generic_9x3"))
         && screen.title.is_some_and(|title| matches!(&title.content, TextContent::Translatable { key, .. } if key == TITLE))
 }
 
-fn is_crafting(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some(crafting_terminal::BLOCK | crafting_terminal::COMPACT | crafting_terminal::TALL)) }
+fn is_crafting(screen: &ScreenView<'_>) -> bool { screen.menu.is_some_and(crate::wireless::is_crafting) || matches!(screen.menu, Some(crafting_terminal::BLOCK | crafting_terminal::COMPACT | crafting_terminal::TALL)) }
 fn is_pattern(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some(pattern_terminal::BLOCK | pattern_terminal::COMPACT | pattern_terminal::TALL)) }
-fn compact(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some("minecraft:generic_9x3" | crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT)) }
+fn compact(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some("minecraft:generic_9x3" | crate::wireless::BASIC_SMALL | crate::wireless::CRAFT_SMALL | crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT)) }
 
 fn origin(screen: &ScreenView<'_>) -> [f32; 2] {
     [screen.rect[0], screen.rect[1]]
 }
 
-fn search_box([x, y]: [f32; 2]) -> [f32; 4] { [x + 80.0, y + 5.0, 89.0, 12.0] }
+fn search_box([x, y]: [f32; 2]) -> [f32; 4] { [x + 80.0, y + 4.0, 89.0, 12.0] }
 fn search_text_box(origin: [f32; 2]) -> [f32; 4] {
     let [x, y, width, height] = search_box(origin);
     [x + 3.0, y + 2.0, width - 6.0, height - 2.0]
 }
 fn rows(screen: &ScreenView<'_>) -> usize {
     match screen.menu {
-        Some(crafting_terminal::BLOCK) => 3,
-        Some(crafting_terminal::TALL) => 4,
+        Some(crafting_terminal::BLOCK | crate::wireless::CRAFT | crate::wireless::BASIC_SMALL) => 3,
+        Some(crafting_terminal::TALL | crate::wireless::CRAFT_TALL) => 4,
         Some(pattern_terminal::BLOCK) => pattern_terminal::ROWS,
         Some(pattern_terminal::TALL) => 4,
-        Some(crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT) => 2,
+        Some(crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT | crate::wireless::CRAFT_SMALL) => 2,
         Some("minecraft:generic_9x3") => 3,
         _ => usize::from(ROWS),
     }
@@ -838,7 +856,7 @@ fn open_amount(host: &dyn ClientHost, screen: &ScreenView<'_>, pane: &mut Pane, 
 fn row_height(screen: &ScreenView<'_>) -> f32 { rows(screen) as f32 * 18.0 }
 fn scroll_bar(screen: &ScreenView<'_>) -> [f32; 4] {
     let [x, y] = origin(screen);
-    [x + 176.0, y + 18.0, 13.0, row_height(screen) - 1.0]
+    [x + 175.0, y + 18.0, 13.0, row_height(screen) - 1.0]
 }
 fn toolbar_box(screen: &ScreenView<'_>, index: usize) -> [f32; 4] {
     let [x,y] = origin(screen);
@@ -850,14 +868,14 @@ fn pattern_toolbar(draw: &mut dyn DrawContext, screen: &ScreenView<'_>, index: u
     draw.sprite(STATES,[u,128.0,18.0,20.0],rect,None);
     draw.sprite(STATES,[uv[0],uv[1],16.0,16.0],[rect[0]+1.0,rect[1]+2.0,16.0,16.0],None);
 }
-fn sort_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen)||is_crafting(screen) { toolbar_box(screen,1) } else { [x-18.0,y+17.0,18.0,18.0] } }
-fn direction_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen) { toolbar_box(screen,4) } else if is_crafting(screen) { toolbar_box(screen,3) } else { [x-18.0,y+36.0,18.0,18.0] } }
-fn size_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen) { toolbar_box(screen,6) } else if is_crafting(screen) { toolbar_box(screen,5) } else { [x-18.0,y+55.0,18.0,18.0] } }
+fn sort_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if full_toolbar(screen)||is_crafting(screen) { toolbar_box(screen,1) } else { [x-18.0,y+17.0,18.0,18.0] } }
+fn direction_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if full_toolbar(screen) { toolbar_box(screen,4) } else if is_crafting(screen) { toolbar_box(screen,3) } else { [x-18.0,y+36.0,18.0,18.0] } }
+fn size_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if full_toolbar(screen) { toolbar_box(screen,6) } else if is_crafting(screen) { toolbar_box(screen,5) } else { [x-18.0,y+55.0,18.0,18.0] } }
 fn resource_icon(filter:u8)->[f32;2]{match filter{1=>[128.0,16.0],2=>[144.0,16.0],_=>[160.0,16.0]}}
 fn resource_box(screen:&ScreenView<'_>)->[f32;4]{
-    if is_pattern(screen){toolbar_box(screen,3)}else if is_crafting(screen){toolbar_box(screen,6)}else{let [x,y]=origin(screen);[x-18.0,y+94.0,18.0,18.0]}
+    if full_toolbar(screen){toolbar_box(screen,3)}else if is_crafting(screen){toolbar_box(screen,6)}else{let [x,y]=origin(screen);[x-18.0,y+94.0,18.0,18.0]}
 }
-fn filter_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if is_pattern(screen)||is_crafting(screen) { toolbar_box(screen,2) } else { [x-18.0,y+74.0,18.0,18.0] } }
+fn filter_box(screen: &ScreenView<'_>) -> [f32; 4] { let [x,y]=origin(screen); if full_toolbar(screen)||is_crafting(screen) { toolbar_box(screen,2) } else { [x-18.0,y+74.0,18.0,18.0] } }
 fn clear_button(screen: &ScreenView<'_>, to_player: bool) -> [f32; 4] {
     let [x, y] = origin(screen);
     [x + if to_player { 91.0 } else { 81.0 }, y + screen.rect[3] - 159.0, 8.0, 8.0]

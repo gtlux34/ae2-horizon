@@ -105,7 +105,7 @@ pub(crate) fn register_mount_storage(registrar:&mut dyn Registrar,id:&str){
     let key=registrar.block_key(id);
     let faces=std::array::from_fn(|face|(face*MOUNT_SLOTS..face*MOUNT_SLOTS+SIZE).collect::<Vec<_>>());
     let slots:Vec<_>=faces.iter().flatten().copied().collect();
-    registrar.block_container(&key,ModContainer{slots:86,faces,inputs:slots.clone(),outputs:slots,menu:None});
+    registrar.block_container(&key,ModContainer{ facing: None, slots:86,faces,inputs:slots.clone(),outputs:slots,menu:None});
     register_fluid_storage(registrar,&key,true,false);
     register_face_guard(registrar,&key,true);
 }
@@ -128,7 +128,7 @@ fn closed_face(host:&dyn Host,at:BlockSide,entity:Option<BlockEntityRef>,mounted
     }
 }
 fn register_face_guard(registrar:&mut dyn Registrar,key:&BlockKey,mounted:bool){
-    registrar.block_capability_before_game(&ITEMS,key,move |host,at,_,entity|closed_face(host,at,entity,mounted).then(||Box::new(ClosedFace) as Box<dyn ResourceHandler<ItemResource>>));
+    crate::capabilities::register(registrar,&ITEMS,BlockProviderOf::ResourceHandlerItemResource,key,move |host,at,_,entity|closed_face(host,at,entity,mounted).then(||Box::new(ClosedFace) as Box<dyn ResourceHandler<ItemResource>>));
 }
 
 
@@ -205,12 +205,12 @@ impl ResourceHandler<FluidResource> for InterfaceFluids{
 fn register_fluid_storage(registrar:&mut dyn Registrar,key:&BlockKey,mounted:bool,flat:bool){
     // Horizon limits its built-in fluid table to 16 tanks. Six independently
     // mounted interfaces can have 54, and must preserve fluid components too.
-    registrar.block_capability_before_game(&FLUIDS,key,move |host,at,_,entity|{
-        if entity.is_none(){return None;}
+    crate::capabilities::register(registrar,&FLUIDS,BlockProviderOf::ResourceHandlerFluidResource,key,move |host,at,_,entity|{
+        entity?;
         if (mounted&&at.side.is_none())||((mounted||flat)&&closed_face(host,at,entity,mounted)){
-            return Some(Box::new(ClosedFace) as Box<dyn ResourceHandler<FluidResource>>);
+            return Some(Box::new(ClosedFace));
         }
-        Some(Box::new(InterfaceFluids{at,mount:if mounted{at.side}else{None}}) as Box<dyn ResourceHandler<FluidResource>>)
+        Some(Box::new(InterfaceFluids{at,mount:if mounted{at.side}else{None}}))
     });
 }
 
@@ -254,7 +254,7 @@ impl Interfaces {
             let entity = registrar.block_entity_type(id).blocks(&[id]).build();
             registrar.block_entity_part(&entity, InterfaceEntity(self.clone())).expect("register ME Interface");
             let slots: Vec<_> = (0..SIZE).collect();
-            registrar.block_container(&key, ModContainer { slots: SIZE + 2, faces: std::array::from_fn(|_| slots.clone()),
+            registrar.block_container(&key, ModContainer { facing: None,  slots: SIZE + 2, faces: std::array::from_fn(|_| slots.clone()),
                 inputs: slots.clone(), outputs: slots, menu: None });
             register_fluid_storage(registrar,&key,false,id==FLAT);
             if id==FLAT{register_face_guard(registrar,&key,false);}
@@ -540,8 +540,8 @@ struct InterfaceScreen;
 #[mod_api::horizon_part]
 impl MenuPart for InterfaceScreen {
     fn menu_screen(&self,_:&dyn ClientHost,_:&mut MenuScreenEvent<'_>)->Option<Screen> {
-        Some(Screen { width:176.0,height:HEIGHT,slots:(0..SLOTS).map(|i|Some(position(i))).collect(),
-            inventory_y:HEIGHT-84.0,inventory_x:8.0,own_background:true,own_labels:true,recipe_book:None,recipe_book_toggle:None })
+        Some(Screen { width:176.0,height:HEIGHT,slots:(0..SLOTS).map(|i|crate::screen_slot(position(i))).collect(),
+            inventory_y:HEIGHT-84.0,inventory_x:8.0,own_background:true,own_labels:true,..Screen::default() })
     }
 }
 

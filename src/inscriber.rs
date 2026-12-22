@@ -32,21 +32,21 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     registrar.block_part(block, Placement);
     registrar.block_entity_part(&entity, Machine(rules.clone(), speed)).expect("register Inscriber entity");
     registrar.menu_part(BLOCK, Machine(rules.clone(), speed));
-    registrar.block_container(&block, ModContainer {
+    registrar.block_container(&block, ModContainer { facing: None,
         slots: UPGRADE_START + UPGRADES,
         faces: std::array::from_fn(|_| vec![TOP, BOTTOM, MIDDLE, OUTPUT]),
         inputs: vec![TOP, BOTTOM, MIDDLE],
         outputs: vec![OUTPUT],
         menu: Some(BLOCK.to_owned()),
     });
-    registrar.block_energy(&block, ModEnergyBuffer {
+    registrar.block_energy(&block, ModEnergyBuffer { facing: None,
         capacity: CAPACITY_FE,
         max_insert: CAPACITY_FE,
         max_extract: 0,
         insert_faces: [true; 6],
         extract_faces: [false; 6],
     });
-    registrar.block_capability_before_game(&ITEMS, &block, move |_, side, _, entity| {
+    crate::capabilities::register(registrar, &ITEMS, BlockProviderOf::ResourceHandlerItemResource, &block, move |_, side, _, entity| {
         Some(Box::new(Automation { machine: Machine(rules.clone(), speed), side, entity: entity? }))
     });
 }
@@ -163,7 +163,7 @@ struct Placement;
 #[mod_api::horizon_part]
 impl BlockPart for Placement {
     fn state_for_placement(&self, level: &dyn LevelHost, event: &mut StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
-        let (facing, _) = placement::drive_orientation(event.context.yaw, 0.0);
+        let (facing, _) = placement::drive_orientation(placement::angles(event.context.source).0, 0.0);
         Some(Some(level.state_with_property(event.state, "facing", placement::face_name(facing))?))
     }
 
@@ -497,7 +497,7 @@ impl BlockEntityPart for Machine {
         Some(Screen {
             width: 176.0,
             height: 178.0,
-            slots: SLOTS.into_iter().chain((0..UPGRADES).map(|slot| Some(upgrades::upgrade_slot(slot)))).collect(),
+            slots: SLOTS.into_iter().map(|slot| slot.and_then(crate::screen_slot)).chain((0..UPGRADES).map(|slot| crate::screen_slot(upgrades::upgrade_slot(slot)))).collect(),
             inventory_x: 8.0,
             inventory_y: 94.0,
             own_background: true,

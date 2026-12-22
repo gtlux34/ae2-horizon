@@ -6,6 +6,7 @@ use std::{collections::HashMap,sync::{LazyLock,Mutex}};
 type Pos=[i32;3];
 pub const CHEST:&str="ae2:me_chest";
 pub const IO:&str="ae2:io_port";
+static SHOW_FE: std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
 pub const AP:&str="ae2:wireless_access_point";
 pub const EMITTER:&str="ae2:level_emitter";
 pub const ENERGY:&str="ae2:energy_level_emitter";
@@ -80,7 +81,7 @@ pub fn register(r:&mut dyn Registrar,cells:[ItemKey;10]){
         r.block_entity_part(&be,d).expect("register AE2 device");
         r.menu_part(id,d);
         let visible:Vec<_>=inputs.iter().chain(&outputs).copied().collect();
-        r.block_container(&key,ModContainer{slots,faces:std::array::from_fn(|_|visible.clone()),inputs,outputs,menu:Some(id.into())});
+        r.block_container(&key,ModContainer{ facing: None, slots,faces:std::array::from_fn(|_|visible.clone()),inputs,outputs,menu:Some(id.into())});
     }
     r.menu_part(FLAT,FlatScreen);
 }
@@ -90,7 +91,7 @@ struct DeviceBlock{id:&'static str}
 #[mod_api::horizon_part]
 impl BlockPart for DeviceBlock{
     fn state_for_placement(&self,level:&dyn LevelHost,e:&mut StateForPlacementEvent<'_>)->Option<Option<BlockState>>{
-        let side=if matches!(self.id,EMITTER|ENERGY|AP){e.context.face}else{crate::placement::drive_orientation(e.context.yaw,0.).0};
+        let side=if matches!(self.id,EMITTER|ENERGY|AP){e.context.face}else{crate::placement::drive_orientation(crate::placement::angles(e.context.source).0,0.).0};
         Some(level.state_with_property(e.state,"facing",crate::placement::face_name(side)))
     }
     fn is_signal_source(&self,_:&dyn LevelHost,e:&mut IsSignalSourceEvent){if matches!(self.id,EMITTER|ENERGY){e.source=true;}}
@@ -148,7 +149,10 @@ impl BlockEntityPart for Device{
             if cards==0{data[2]=-1;}
             if matches!((data[2],high),(1,true)|(2,false))||data[2]==3&&(!high||prev){data.push(0);}else{data.push(1);}
         }
-        if self.id==AP{data[0]=e.entity.items.first().and_then(Option::as_ref).map_or(0,|s|s.count() as i32);}
+        if self.id==AP{
+            data[0]=e.entity.items.first().and_then(Option::as_ref).map_or(0,|s|s.count() as i32);
+            data[1]=level.block_state(host,e.pos).is_some_and(|s|s.property(&host.block_states(),"powered").ok().flatten()==Some("true")) as i32;
+        }
         if self.id==EMITTER{
             let filter=watch(host,&e.entity.nbt);
             data.push(filter.as_ref().map_or(-1,|s|crate::terminal_view::item_registry_id(host,&s.item().id(host)).unwrap_or(-1)));
@@ -162,16 +166,20 @@ impl BlockEntityPart for Device{
     fn screen(&self,_:&dyn Host,_:&mut ScreenEvent<'_>)->Option<Screen>{
         let h=if matches!(self.id,EMITTER|ENERGY){186.}else{168.};
         let slots=match self.id{
-            CHEST=>vec![Some([80.,37.])],
-            IO=>(0..12).map(|s|Some([if s<6{19.}else{122.}+(s%2) as f32*18.,17.+(s%6/2) as f32*18.])).chain((0..3).map(|s|Some(upgrades::upgrade_slot(s)))).collect(),
-            AP=>[Some([80.,47.]),Some([179.,6.]),Some([179.,64.])].into_iter().collect(),
-            EMITTER=>vec![Some(upgrades::upgrade_slot(0))],_=>vec![None],
+            CHEST=>vec![crate::screen_slot([80.,37.])],
+            IO=>(0..12).map(|s|crate::screen_slot([if s<6{19.}else{122.}+(s%2) as f32*18.,17.+(s%6/2) as f32*18.])).chain((0..3).map(|s|crate::screen_slot(upgrades::upgrade_slot(s)))).collect(),
+            AP=>[crate::screen_slot([80.,47.]),crate::screen_slot([179.,6.]),crate::screen_slot([179.,64.])].into_iter().collect(),
+            EMITTER=>vec![crate::screen_slot(upgrades::upgrade_slot(0))],_=>vec![None],
         };
-        Some(Screen{width:176.,height:h,slots,inventory_x:8.,inventory_y:h-84.,own_background:true,..Screen::default()})
+        Some(Screen{width:176.,height:h,slots,inventory_x:8.,inventory_y:h-84.,own_background:true,own_labels:self.id==AP,..Screen::default()})
     }
     fn screen_click(&self,host:&dyn ClientHost,e:&mut ScreenClickEvent<'_>)->Option<i32>{
         let p=e.at;
         match self.id{
+            AP if hit(p,-18.,2.,18.,20.)=>{
+                SHOW_FE.fetch_xor(true,std::sync::atomic::Ordering::Relaxed);
+                Some(0)
+            }
             CHEST=>priority_button(p),
             IO if hit(p,58.,16.,60.,20.)=>Some(2),
             IO if hit(p,57.,37.,62.,20.)=>Some(3),
@@ -225,9 +233,20 @@ impl BlockEntityPart for Device{
             }
             AP=>{
                 d.sprite(&tex,[203.,0.,31.,92.],[x+174.,y,31.,92.],None);
-                let count=field(0)as u32;
-                d.text(&format!("{}  {} m",label(host,"range"),wireless::range(count)as i32),[x+28.,y+20.],0xff404040,false);
-                d.text(&format!("{:.1} AE/t",wireless::cost(count)as f64/1000.),[x+50.,y+32.],0xff404040,false);
+                let fe=SHOW_FE.load(std::sync::atomic::Ordering::Relaxed);
+                upgrades::draw_setting_button(d,[x-17.,y+4.],[if fe{64.}else{0.},160.]);
+                upgrades::label(host,d,"gui.ae2.Wireless",[x+8.,y+6.]);
+                upgrades::label(host,d,"container.inventory",[x+8.,y+h-95.]);
+                if field(1)!=0 {
+                    let count=field(0) as u32;
+                    let range=format!("{:.1}",wireless::range(count));
+                    let usage=crate::network_status::energy(i64::from(wireless::cost(count)),fe,true);
+                    for (key,value,dy) in [("gui.ae2.WirelessRange",range,20.),("gui.ae2.PowerUsageRate",usage,32.)]{
+                        let line=host.translate(key).unwrap_or_else(||"%s".to_string()).replace("%s",&value);
+                        let left=x+88.-d.text_width(&line)/2.;
+                        d.text(&line,[left,y+dy],0xff404040,false);
+                    }
+                }
             }
             EMITTER|ENERGY=>{
                 if self.id==EMITTER{
@@ -359,8 +378,8 @@ struct FlatScreen;
 #[mod_api::horizon_part]
 impl MenuPart for FlatScreen{
     fn menu_screen(&self,_:&dyn ClientHost,_:&mut MenuScreenEvent<'_>)->Option<Screen>{
-        let mut slots:Vec<_>=(0..9).map(|i|Some([8.+i as f32*18.,45.])).collect();
-        slots.push(Some([8.,17.]));
+        let mut slots:Vec<_>=(0..9).map(|i|crate::screen_slot([8.+i as f32*18.,45.])).collect();
+        slots.push(crate::screen_slot([8.,17.]));
         Some(Screen{width:176.,height:215.,slots,inventory_x:8.,inventory_y:131.,own_background:true,own_labels:true,..Screen::default()})
     }
 }

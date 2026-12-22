@@ -254,7 +254,7 @@ fn label(host: &dyn ClientHost, key: &str, fallback: &str, value: &str) -> Strin
     host.translate(&format!("gui.ae2.horizon.network.{key}")).unwrap_or_else(|| fallback.to_owned()).replace("%s", value)
 }
 
-fn energy(raw: i64, fe: bool, rate: bool) -> String {
+pub(crate) fn energy(raw: i64, fe: bool, rate: bool) -> String {
     let value = raw as f64 / if fe { 500.0 } else { 1_000.0 };
     let unit = if fe { "FE" } else { "AE" };
     let suffix = if rate { "/t" } else { "" };
@@ -286,6 +286,6 @@ impl MenuPart for ScreenPart {
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
         // The SDK requires one positioned container slot even for blockless, read-only menus.
         Some(Screen { width: WIDTH, height: HEIGHT, inventory_y: 2048.0,
-            slots: vec![Some([0.0, 2048.0])], own_labels: true, own_background: true, ..Screen::default() })
+            slots: vec![crate::screen_slot([0.0, 2048.0])], own_labels: true, own_background: true, ..Screen::default() })
     }
 }

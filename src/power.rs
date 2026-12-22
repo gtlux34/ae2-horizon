@@ -191,7 +191,7 @@ impl Power {
                 .expect("register AE2 energy block entity");
             let capacity = kind.capacity() as i32;
             if capacity > 0 {
-                registrar.block_energy(&key, ModEnergyBuffer {
+                registrar.block_energy(&key, ModEnergyBuffer { facing: None,
                     capacity,
                     max_insert: capacity,
                     max_extract: capacity,
@@ -204,7 +204,7 @@ impl Power {
         let key = registrar.block_key(Kind::Chamber.id());
         registrar.block_part(key, DrivePlacement);
         registrar.menu_part(Kind::Chamber.id(), FuelMenu);
-        registrar.block_container(&key, ModContainer {
+        registrar.block_container(&key, ModContainer { facing: None,
             slots: 1 + CHAMBER_UPGRADES,
             faces: std::array::from_fn(|_| vec![0]),
             inputs: vec![0],
@@ -354,6 +354,21 @@ pub(crate) fn access_mounted(host: &mut dyn ServerHost, level: LevelRef, pos: Po
     let mask = channels.mounts(pos);
     if mask == 0 { return None; }
     powered_storage(host, level, &nodes, &channels).map(|storage| (storage, mask))
+}
+
+
+pub(crate) fn wireless_access(host:&mut dyn ServerHost,level:LevelRef,link:Pos,location:[f64;3])
+    ->Option<(PoweredStorage,crate::wireless::Signal)> {
+    // Binding identifies a grid. Never roam to an unrelated grid just because it is nearer.
+    if !crate::storage::block_is(host,level,link,crate::devices::AP) { return None; }
+    let nodes=component(host,level,&network_keys(host),link,&mut HashSet::new());
+    let channels=Channels::read(host,level,&nodes)?;
+    let signal=crate::wireless::nearest(location,nodes.iter().filter_map(|(&pos,&kind)|{
+        if kind!=Kind::Access || !channels.active(pos) ||
+            level.block_state(host,pos)?.property(&host.block_states(),"powered").ok().flatten()!=Some("true"){return None;}
+        Some((pos,crate::wireless::boosters(host,level,pos)))
+    }))?;
+    Some((powered_storage(host,level,&nodes,&channels)?,signal))
 }
 
 fn powered_storage(host: &mut dyn ServerHost, level: LevelRef, nodes: &BTreeMap<Pos, Kind>, channels: &Channels) -> Option<PoweredStorage> {
@@ -876,8 +891,8 @@ impl BlockEntityPart for Machine {
         (self.kind == Kind::Chamber).then(|| Screen {
             width: 176.0,
             height: 168.0,
-            slots: std::iter::once(Some([80.0, 37.0]))
-                .chain((0..CHAMBER_UPGRADES).map(|slot| Some(upgrades::upgrade_slot(slot)))).collect(),
+            slots: std::iter::once(crate::screen_slot([80.0, 37.0]))
+                .chain((0..CHAMBER_UPGRADES).map(|slot| crate::screen_slot(upgrades::upgrade_slot(slot)))).collect(),
             inventory_x: 8.0,
             inventory_y: 84.0,
             own_background: true,

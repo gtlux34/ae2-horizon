@@ -406,8 +406,8 @@ struct BusScreen { kind: Kind }
 impl MenuPart for BusScreen {
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
         Some(Screen {
-            width: 176.0, height: HEIGHT, slots: (0..self.kind.slots()).map(|slot| Some(if self.kind == Kind::Storage && slot == CRAFTING { [153.0,-4.0] } else { position(slot) })).collect(), inventory_y: HEIGHT - 84.0, inventory_x: 8.0,
-            own_labels: true, own_background: true, recipe_book: None, recipe_book_toggle: None,
+            width: 176.0, height: HEIGHT, slots: (0..self.kind.slots()).map(|slot| crate::screen_slot(if self.kind == Kind::Storage && slot == CRAFTING { [153.0,-4.0] } else { position(slot) })).collect(), inventory_y: HEIGHT - 84.0, inventory_x: 8.0,
+            own_labels: true, own_background: true, ..Screen::default()
         })
     }
 

@@ -462,5 +462,13 @@
   "gui.ae2.horizon.done": "Concluída",
   "gui.ae2.horizon.range": "Alcance",
   "gui.ae2.horizon.blocking": "Bloqueio",
-  "gui.ae2.horizon.unlinked": "Sem vínculo"
+  "gui.ae2.horizon.unlinked": "Sem vínculo",
+  "gui.ae2.Wireless": "Ponto de Acesso Sem Fio",
+  "gui.ae2.WirelessTerminal": "Term. Sem Fio",
+  "gui.ae2.WirelessRange": "Alcance: %s m",
+  "gui.ae2.PowerUsageRate": "Uso de Energia: %s",
+  "gui.ae2.OutOfPower": "Sem Energia",
+  "chat.ae2.OutOfRange": "Fora de alcance do sinal sem fio.",
+  "chat.ae2.DeviceNotLinked": "Dispositivo não conectado.",
+  "gui.ae2.horizon.wireless_help": "Vincule na antena ME. Aceita dois Cartões de Energia."
 }

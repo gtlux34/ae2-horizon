@@ -1,93 +1,243 @@
+use crate::{power::{self, Power, PoweredStorage}, terminal::Terminals, upgrades::{self, Card}};
 use mod_api::*;
 use std::sync::Arc;
-use crate::{devices::AP,storage,power::Power,terminal::Terminals};
-pub const BASIC:&str="ae2:wireless_terminal";
-pub const CRAFT:&str="ae2:wireless_crafting_terminal";
-pub const BOOSTER:&str="ae2:wireless_booster";
-const BUFFER:i32=1_600_000;
-const KEY:&str="minecraft:custom_data";
-const LINK:&str="ae2_link";
-const CHARGE:&str="ae2_battery";
-type Pos=[i32;3];
-pub fn range(n:u32)->f64{16.+f64::from(n.min(64)).powf(1.5)}
-pub fn cost(n:u32)->u32{let n=f64::from(n.min(64));((8.+n.powf(1.+n/64.))*1000.) as u32}
-pub fn boosters(host:&dyn Host,level:LevelRef,pos:Pos)->u32{
-    host.block_entity(level,pos).and_then(|be|be.item_slot(host,0).ok().flatten()).filter(|s|s.item().id(host)==BOOSTER).map_or(0,|s|s.count().min(64))
+
+pub const BASIC: &str = "ae2:wireless_terminal";
+pub const CRAFT: &str = "ae2:wireless_crafting_terminal";
+pub const BOOSTER: &str = "ae2:wireless_booster";
+const BUFFER: i32 = 1_600_000;
+const KEY: &str = "minecraft:custom_data";
+const LINK: &str = "ae2_link";
+const CHARGE: &str = "ae2_battery";
+const CARDS: [&str; 2] = ["ae2_energy_card_0", "ae2_energy_card_1"];
+pub const PANEL: usize = 2 + upgrades::TOOLBOX_SIZE;
+type Pos = [i32; 3];
+
+pub fn range(n: u32) -> f64 { 16. + f64::from(n.min(64)).powf(1.5) }
+pub fn cost(n: u32) -> u32 {
+    let n = f64::from(n.min(64));
+    ((8. + n.powf(1. + n / 64.)) * 1000.) as u32
 }
-fn data(s:&ItemStack)->Compound{
-    let patch=s.components().map(Compound::from).unwrap_or_default();
-    match patch.get(&KEY.into()){Some(Tag::Compound(d))=>d.clone(),_=>Compound::new()}
+pub fn boosters(host: &dyn Host, level: LevelRef, pos: Pos) -> u32 {
+    host.block_entity(level, pos).and_then(|be| be.item_slot(host, 0).ok().flatten())
+        .filter(|s| s.item().id(host) == BOOSTER).map_or(0, |s| s.count().min(64))
 }
-fn save(s:&mut ItemStack,d:Compound)->bool{
-    let mut patch=s.components().map(Compound::from).unwrap_or_default();
-    patch.insert(KEY.into(),Tag::Compound(d));
+fn data(s: &ItemStack) -> Compound {
+    let patch = s.components().map(Compound::from).unwrap_or_default();
+    match patch.get(&KEY.into()) { Some(Tag::Compound(d)) => d.clone(), _ => Compound::new() }
+}
+fn save(s: &mut ItemStack, d: Compound) -> bool {
+    let mut patch = s.components().map(Compound::from).unwrap_or_default();
+    patch.insert(KEY.into(), Tag::Compound(d));
     s.set_components(patch.into()).is_ok()
 }
-fn bound(s:&ItemStack,dimension:&str)->Option<Pos>{
-    let d=data(s);
-    let Tag::String(dim)=d.get(&"ae2_dim".into())?else{return None};
-    if dim.to_string().ok()?!=dimension{return None;}
-    let Tag::IntArray(pos)=d.get(&LINK.into())?else{return None};
+fn bound(s: &ItemStack, dimension: &str) -> Option<Pos> {
+    let d = data(s);
+    let Tag::String(dim) = d.get(&"ae2_dim".into())? else { return None };
+    if dim.to_string().ok()? != dimension { return None; }
+    let Tag::IntArray(pos) = d.get(&LINK.into())? else { return None };
     pos.clone().try_into().ok()
 }
-pub fn pair(host:&mut dyn ServerHost,_level:LevelRef,pos:Pos,be:BlockEntityRef){
-    let Ok(Some(mut stack))=be.item_slot(host,1)else{return};
-    if !matches!(stack.item().id(host).as_str(),BASIC|CRAFT)||!matches!(be.item_slot(host,2),Ok(None)){return;}
-    let mut d=data(&stack);
-    d.insert(LINK.into(),Tag::IntArray(pos.to_vec()));d.insert("ae2_dim".into(),Tag::String(host.dimension().into()));
-    if !save(&mut stack,d){return;}
-    let result=host.transaction(|host,tx|{
-        if be.set_item_slot(host,tx,1,None)!=Ok(true)||be.set_item_slot(host,tx,2,Some(stack))!=Ok(true){return Err(())}
+pub fn pair(host: &mut dyn ServerHost, _level: LevelRef, pos: Pos, be: BlockEntityRef) {
+    let Ok(Some(mut stack)) = be.item_slot(host, 1) else { return };
+    if !matches!(stack.item().id(host).as_str(), BASIC | CRAFT) || !matches!(be.item_slot(host, 2), Ok(None)) { return; }
+    let mut d = data(&stack);
+    d.insert(LINK.into(), Tag::IntArray(pos.to_vec()));
+    d.insert("ae2_dim".into(), Tag::String(host.dimension().into()));
+    if !save(&mut stack, d) { return; }
+    let result = host.transaction(|host, tx| {
+        if be.set_item_slot(host, tx, 1, None) != Ok(true) || be.set_item_slot(host, tx, 2, Some(stack)) != Ok(true) {
+            return Err(());
+        }
         Ok(vec![be])
     });
-    crate::terminal::mark_changed(host,result);
+    crate::terminal::mark_changed(host, result);
 }
-pub fn recharge(stack:&mut ItemStack,amount:u32)->u32{
-    let mut d=data(stack);let stored=crate::devices::int(&d,CHARGE).clamp(0,BUFFER);
-    let added=(amount/1000).min((BUFFER-stored)as u32);
-    d.insert(CHARGE.into(),Tag::Int(stored+added as i32));
-    if added!=0&&save(stack,d){added*1000}else{0}
+
+fn capacity(d: &Compound) -> i32 {
+    BUFFER * (1 + CARDS.iter().filter(|&&k| matches!(d.get(&k.into()), Some(Tag::Compound(_)))).count() as i32)
 }
-pub fn valid(host:&dyn Host,uuid:u128,level:LevelRef,pos:Pos,crafting:bool)->Option<u32>{
-    let p=host.player(uuid)?;
-    let slot=p.selected_slot(host)?;
-    let s=p.inventory_slots(host)?.into_iter().find(|(n,_)|*n==slot as u32)?.1;
-    if s.item().id(host)!=if crafting{CRAFT}else{BASIC}||p.level(host)!=Some(level)||!storage::block_is(host,level,pos,AP)||bound(&s,host.dimension())?!=pos{return None;}
-    let dist=p.entity().position(host)?.into_iter().zip(pos).map(|(a,b)|(a-f64::from(b)-0.5).powi(2)).sum::<f64>().sqrt();
-    if dist>range(boosters(host,level,pos)){return None;}
-    let cost=if p.is_creative(host)==Some(true){0}else{dist.ceil().max(1.)as u32};
-    (crate::devices::int(&data(&s),CHARGE)>=cost as i32).then_some(cost)
+
+fn charge(d: &Compound) -> i32 { crate::devices::int(d, CHARGE).clamp(0, capacity(d)) }
+
+pub fn recharge(stack: &mut ItemStack, amount: u32) -> u32 {
+    let mut d = data(stack);
+    let stored = charge(&d);
+    let added = (amount / 1000).min((capacity(&d) - stored) as u32);
+    d.insert(CHARGE.into(), Tag::Int(stored + added as i32));
+    if added != 0 && save(stack, d) { added * 1000 } else { 0 }
 }
-pub fn pay(host:&mut dyn ServerHost,uuid:u128,amount:u32)->Option<()>{
-    if amount==0{return Some(());}
-    let p=host.player(uuid)?;let slot=p.selected_slot(host)?;
-    let mut s=p.inventory_slots(host)?.into_iter().find(|(n,_)|*n==slot as u32)?.1;let mut d=data(&s);
-    let remaining=crate::devices::int(&d,CHARGE)-amount as i32;
-    if remaining<0{return None;}
-    d.insert(CHARGE.into(),Tag::Int(remaining));
-    save(&mut s,d).then_some(())?;
-    p.set_inventory_slot(host,slot as u32,Some(s)).ok()
+
+fn card(host: &dyn Host, d: &Compound, slot: usize) -> Option<ItemStack> {
+    let Tag::Compound(raw) = d.get(&CARDS[slot].into())? else { return None };
+    let stack = ItemStack::from_nbt(host, raw)?;
+    (Card::of(host, &stack) == Some(Card::Energy) && stack.count() == 1).then_some(stack)
 }
+
+pub fn panel(host: &mut dyn ServerHost, player: u128) -> Vec<Option<ItemStack>> {
+    let hand = ItemPlace::PlayerHand { player, hand: Hand::Main };
+    let mut slots = vec![None; PANEL];
+    if let Some(stack) = hand.stack(host) {
+        let d = data(&stack);
+        for i in 0..2 { slots[i] = card(host, &d, i); }
+    }
+    slots
+}
+
+// Cards are stored separately from the crafting grid. Move the original item
+// and update capacity together, even if the cursor or inventory is full.
+pub fn edit_card(host: &mut dyn ServerHost, player: u128, source: &ItemPlace, index: Option<usize>, shift: bool) -> bool {
+    let hand = ItemPlace::PlayerHand { player, hand: Hand::Main };
+    let Some(stack) = hand.stack(host) else { return false };
+    if !matches!(stack.item().id(host).as_str(), BASIC | CRAFT) { return false; }
+    let mut d = data(&stack);
+    let Some(i) = index.or_else(|| (0..2).find(|&n| card(host, &d, n).is_none())) else { return false };
+    if i >= CARDS.len() { return false; }
+    let installed = card(host, &d, i);
+    let remove = installed.is_some();
+    let target = if remove && shift {
+        let Some(dst) = upgrades::card_destination(host, player, Card::Energy) else { return false };
+        dst
+    } else { source.clone() };
+    let moved = if let Some(item) = installed {
+        if !shift && target.stack(host).is_some() { return false; }
+        d.remove(&CARDS[i].into());
+        let remaining = charge(&d);
+        d.insert(CHARGE.into(), Tag::Int(remaining));
+        item
+    } else {
+        if shift && index.is_some() { return false; }
+        let Some(mut item) = source.stack(host) else { return false };
+        if Card::of(host, &item) != Some(Card::Energy) || item.set_count(1).is_err() { return false; }
+        let Some(raw) = item.to_nbt(host) else { return false };
+        d.insert(CARDS[i].into(), Tag::Compound(raw));
+        item
+    };
+    let resource = ItemResource::of(&moved);
+    host.transaction(|host, tx| {
+        let count = if remove { target.insert(host, tx, &resource, 1) } else { target.extract(host, tx, &resource, 1) };
+        if count != 1 { return Err(()); }
+        let mut written = false;
+        if !hand.edit(host, tx, |s| written = save(s, d)) || !written { return Err(()); }
+        Ok(())
+    }).is_ok()
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Signal { pub pos: Pos, pub distance: f64 }
+
+pub fn nearest(player: [f64; 3], antennas: impl IntoIterator<Item=(Pos, u32)>) -> Option<Signal> {
+    antennas.into_iter().filter_map(|(pos, count)| {
+        let sq = player.into_iter().zip(pos).map(|(a,b)| (a - f64::from(b)).powi(2)).sum::<f64>();
+        (sq < range(count).powi(2)).then(|| Signal { pos, distance: sq.sqrt() })
+    }).min_by(|a,b| a.distance.total_cmp(&b.distance).then(a.pos.cmp(&b.pos)))
+}
+
+#[derive(Clone, Copy)]
+pub struct Handheld {
+    pub slot: usize,
+    pub link: Option<Pos>,
+    pub paid_until: i64,
+}
+
+impl Handheld {
+    pub fn held(self, host: &dyn Host, uuid: u128, level: LevelRef, crafting: bool) -> Option<ItemStack> {
+        let p = host.player(uuid)?;
+        if p.level(host)? != level || p.selected_slot(host)? != self.slot { return None; }
+        let s = p.inventory_slots(host)?.into_iter().find(|(n,_)| *n == self.slot as u32)?.1;
+        let expected = if crafting { CRAFT } else { BASIC };
+        (s.item().id(host) == expected && bound(&s, host.dimension()) == self.link).then_some(s)
+    }
+
+    pub fn access(self, host: &mut dyn ServerHost, uuid: u128, level: LevelRef, crafting: bool) -> Option<(PoweredStorage,Signal)> {
+        let stack = self.held(host, uuid, level, crafting)?;
+        let p = host.player(uuid)?;
+        let loc = p.entity().position(host)?;
+        let result = power::wireless_access(host, level, self.link?, loc)?;
+        if result.1.distance > 0. && p.is_creative(host) != Some(true)
+            && self.paid_until <= level.game_time(host)? && charge(&data(&stack)) == 0 { return None; }
+        Some(result)
+    }
+
+    pub fn consume(&mut self, host: &mut dyn ServerHost, player: u128, tick: i64, signal: Signal) -> bool {
+        if tick < self.paid_until || signal.distance == 0. || host.player(player).and_then(|p| p.is_creative(host)) == Some(true) {
+            return true;
+        }
+        let hand = ItemPlace::PlayerHand { player, hand: Hand::Main };
+        let Some(s) = hand.stack(host) else { return false };
+        let mut d = data(&s);
+        let stored = charge(&d);
+        let used = stored.min((10. * signal.distance).ceil() as i32);
+        if used <= 0 { return false; }
+        d.insert(CHARGE.into(), Tag::Int(stored - used));
+        let written = host.transaction(|host, tx| {
+            let mut ok = false;
+            if hand.edit(host, tx, |s| ok = save(s, d)) && ok { Ok(()) } else { Err(()) }
+        });
+        if written.is_err() { return false; }
+        self.paid_until = tick + ((f64::from(used) / signal.distance).ceil() as i64).clamp(1,10);
+        true
+    }
+}
+
+pub const BASIC_SMALL: &str = "ae2:wireless_terminal_compact";
+pub const CRAFT_SMALL: &str = "ae2:wireless_crafting_terminal_compact";
+pub const CRAFT_TALL: &str = "ae2:wireless_crafting_terminal_tall";
+
+pub fn menu_id(crafting:bool, compact:bool, rows:u8) -> &'static str {
+    if crafting {match rows {2=>CRAFT_SMALL,4=>CRAFT_TALL,_=>CRAFT}}
+    else if compact {BASIC_SMALL} else {BASIC}
+}
+pub fn is_crafting(id:&str)->bool { matches!(id, CRAFT|CRAFT_SMALL|CRAFT_TALL) }
+pub fn is_menu(id:&str)->bool { matches!(id, BASIC|BASIC_SMALL) || is_crafting(id) }
+
 pub fn register(r:&mut dyn Registrar,t:Arc<Terminals>,power:Arc<Power>){
-    for id in [BASIC,CRAFT]{let item=r.item_key(id);if id==CRAFT{r.item_container(&item,|_:&dyn Host|Some(9));}r.item_part(item,Remote(t.clone(),power.clone(),id==CRAFT));}
+    for id in [BASIC,CRAFT] {
+        let item=r.item_key(id);
+        if id==CRAFT {r.item_container(&item,|_:&dyn Host|Some(9));}
+        r.item_part(item,Remote(t.clone(),power.clone(),id==CRAFT));
+    }
+    for (id,rows) in [(BASIC,6),(BASIC_SMALL,3),(CRAFT,3),(CRAFT_SMALL,2),(CRAFT_TALL,4)] {
+        r.menu_part(id,WirelessMenu(rows,is_crafting(id),t.clone()));
+    }
 }
+struct WirelessMenu(usize,bool,Arc<Terminals>);
+#[mod_api::horizon_part]
+impl MenuPart for WirelessMenu {
+    fn menu_screen(&self,_:&dyn ClientHost,_:&mut MenuScreenEvent<'_>)->Option<Screen>{
+        Some(crate::crafting_terminal::layout(self.0,self.1,true))
+    }
+    fn menu_transfer(&self,host:&mut dyn ServerHost,event:&mut MenuTransferEvent<'_>)->Option<RecipeTransferResult>{
+        if !self.1 {return Some(RecipeTransferResult::NotIntoMenu);}
+        let Some(pos)=self.2.remote_position(host,event.player) else {return Some(RecipeTransferResult::NotIntoMenu);};
+        Some(crate::terminal_transfer::fill(host,event,Some(pos)))
+    }
+}
+
+pub fn empty(stack:&ItemStack)->bool {charge(&data(stack))==0}
+
 struct Remote(Arc<Terminals>,Arc<Power>,bool);
 #[mod_api::horizon_part]
 impl ItemPart for Remote{
     fn use_item(&self,side:HostSide<'_>,e:&mut UseItemEvent<'_>)->Option<InteractionResult>{
         if e.hand!=Hand::Main{return None;}
-        if let HostSide::Server(host)=side{
-            let level=host.player(e.player)?.level(host)?;
-            let pos=bound(e.stack,host.dimension())?;
-            let cost=valid(host,e.player,level,pos,self.2)?;
-            if crate::power::access_network(host,level,pos).is_none(){return Some(InteractionResult::Fail);}
-            pay(host,e.player,cost)?;
-            return self.0.start(host,&self.1,e.player,e.hand,pos,self.2,true);
+        if let HostSide::Server(host)=side {
+            let link=bound(e.stack,host.dimension());
+            let held=Handheld {link,slot:host.player(e.player)?.selected_slot(host)?,paid_until:0};
+            return self.0.start(host,&self.1,e.player,e.hand,link.unwrap_or_default(),self.2,Some(held));
         }
         Some(InteractionResult::Consume)
     }
-    fn tooltip(&self,_:&dyn ClientHost,e:&mut TooltipEvent<'_>){
-        let d=data(e.stack);e.lines.push((Text::literal(format!("{} / {} AE",crate::devices::int(&d,CHARGE),BUFFER)),0xff55ffff));
+    fn item_bar(&self,_:&dyn ClientHost,e:&mut ItemBarEvent<'_>){
+        let d=data(e.stack);
+        let max=capacity(&d);
+        *e.bar=Some(((charge(&d)*13+max/2)/max,0x00ff00));
+    }
+    fn tooltip(&self,host:&dyn ClientHost,e:&mut TooltipEvent<'_>){
+        let d=data(e.stack);
+        e.lines.push((Text::literal(format!("{} / {} AE",charge(&d),capacity(&d))),0xff55ffff));
+        let name=host.translate("item.ae2.energy_card").unwrap_or_else(||"Energy Card".to_owned());
+        e.lines.push((Text::literal(format!("{name}  {}/2",capacity(&d)/BUFFER-1)),0xffaaaaaa));
         if let Some(Tag::IntArray(p))=d.get(&LINK.into()){e.lines.push((Text::literal(format!("ME  {p:?}")),0xff55ff55));}
         else{e.lines.push((Text::translate("gui.ae2.horizon.unlinked",vec![]),0xffffaa00));}
     }
@@ -96,4 +246,25 @@ impl ItemPart for Remote{
 mod tests{
     use super::*;
     #[test]fn boosters_follow_ae2_curve(){assert_eq!(range(0),16.);assert_eq!(range(4),24.);assert_eq!(range(64),528.);assert_eq!(cost(0),8000);assert_eq!(cost(64),4104000);}
+    #[test]fn cards_stack_and_removal_clamps_energy(){
+        let mut d=Compound::new();
+        assert_eq!(capacity(&d),1_600_000);
+        for (index,key) in CARDS.iter().enumerate(){
+            d.insert((*key).into(),Tag::Compound(Compound::new()));
+            assert_eq!(capacity(&d),BUFFER*(index as i32+2));
+        }
+        d.insert(CHARGE.into(),Tag::Int(4_800_000));
+        d.remove(&CARDS[0].into());
+        assert_eq!(charge(&d),3_200_000);
+    }
+    #[test]fn closest_in_range_wins_even_with_fewer_boosters(){
+        let aps=[([0,0,0],64),([30,0,0],0)];
+        assert_eq!(nearest([25.,0.,0.],aps).unwrap().pos,[30,0,0]);
+        assert_eq!(nearest([10.,0.,0.],aps).unwrap().pos,[0,0,0]);
+    }
+    #[test]fn coverage_uses_strict_three_dimensional_distance(){
+        assert!(nearest([0.,16.,0.],[([0;3],0)]).is_none());
+        assert!(nearest([0.,15.99,0.],[([0;3],0)]).is_some());
+        assert!(nearest([0.,0.,0.],[]).is_none());
+    }
 }

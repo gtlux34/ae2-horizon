@@ -462,5 +462,13 @@
   "gui.ae2.horizon.done": "Done",
   "gui.ae2.horizon.range": "Range",
   "gui.ae2.horizon.blocking": "Blocking",
-  "gui.ae2.horizon.unlinked": "Not linked"
+  "gui.ae2.horizon.unlinked": "Not linked",
+  "gui.ae2.Wireless": "Wireless Access Point",
+  "gui.ae2.WirelessTerminal": "Wireless Term",
+  "gui.ae2.WirelessRange": "Range: %s m",
+  "gui.ae2.PowerUsageRate": "Energy Usage: %s",
+  "gui.ae2.OutOfPower": "Out of Power",
+  "chat.ae2.OutOfRange": "Wireless Out Of Range.",
+  "chat.ae2.DeviceNotLinked": "Device is not linked.",
+  "gui.ae2.horizon.wireless_help": "Link at a Wireless Access Point. Accepts two Energy Cards."
 }

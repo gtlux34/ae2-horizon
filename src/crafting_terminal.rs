@@ -51,27 +51,29 @@ impl MenuPart for CraftingMenu {
     }
 
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
-        let height = 17.0 + self.0 as f32 * 18.0 + 180.0;
-        let storage = (0..ROWS * COLUMNS).map(|slot| {
-            // Virtual menus on this Nightly require finite coordinates for every slot.
-            Some(if slot >= self.0 * COLUMNS { [-10000.0, -10000.0] }
-                else { [8.0 + (slot % COLUMNS) as f32 * 18.0, 18.0 + (slot / COLUMNS) as f32 * 18.0] })
-        });
-        let grid = (0..GRID).map(|slot| {
-            Some([26.0 + (slot % 3) as f32 * 18.0, height - 158.0 + (slot / 3) as f32 * 18.0])
-        });
-        Some(Screen {
-            width: 195.0,
-            height,
-            slots: storage.chain(grid).chain([Some([134.0, height - 140.0])]).collect(),
-            inventory_x: 8.0,
-            inventory_y: height - 84.0,
-            own_background: true,
-            own_labels: true,
-            recipe_book: None,
-            recipe_book_toggle: None,
-        })
+        Some(layout(self.0,true,false))
     }
+}
+
+pub(crate) fn layout(rows:usize,crafting:bool,wireless:bool)->Screen {
+    let height=17.0+rows as f32*18.0+if crafting {180.0}else{99.0};
+    let storage_rows=if crafting {ROWS}else{rows};
+    let mut slots:Vec<_>=(0..storage_rows*COLUMNS).map(|slot| {
+        // This Nightly requires finite coordinates even for hidden slots.
+        crate::screen_slot(if slot >= rows * COLUMNS { [-10000.0,-10000.0] }
+            else { [8.0+(slot%COLUMNS) as f32*18.0,18.0+(slot/COLUMNS) as f32*18.0] })
+    }).collect();
+    if crafting {
+        slots.extend((0..GRID).map(|slot| crate::screen_slot([26.0+(slot%3) as f32*18.0,height-158.0+(slot/3) as f32*18.0])));
+        slots.push(crate::screen_slot([134.0,height-140.0]));
+    }
+    if wireless {
+        slots.extend((0..2).map(crate::upgrades::upgrade_slot)
+            .chain((0..crate::upgrades::TOOLBOX_SIZE).map(|i|crate::upgrades::virtual_slot(height,i)))
+            .map(|[x,y]|crate::screen_slot([x+19.,y])));
+    }
+    Screen {width:195.,height,slots,inventory_x:8.,inventory_y:height-84.,
+        own_background:true,own_labels:true,..Screen::default()}
 }
 
 pub fn offset(host:&dyn Host,level:LevelRef,pos:[i32;3])->u32{if crate::cables::mounted_id(host,level,pos).is_some(){66}else if crate::storage::block_is(host,level,pos,crate::devices::AP){REMOTE}else{0}}

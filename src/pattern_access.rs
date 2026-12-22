@@ -303,7 +303,7 @@ struct AccessScreen;
 #[mod_api::horizon_part]
 impl MenuPart for AccessScreen {
     fn menu_screen(&self,_:&dyn ClientHost,_:&mut MenuScreenEvent<'_>)->Option<Screen> {
-        Some(Screen { width:176.0,height:HEIGHT,slots:(0..SLOTS).map(|i|Some([8.0+(i%COLUMNS) as f32*18.0,36.0+(i/COLUMNS) as f32*36.0])).collect(),
-            inventory_y:HEIGHT-84.0,inventory_x:8.0,own_background:true,own_labels:true,recipe_book:None,recipe_book_toggle:None })
+        Some(Screen { width:176.0,height:HEIGHT,slots:(0..SLOTS).map(|i|crate::screen_slot([8.0+(i%COLUMNS) as f32*18.0,36.0+(i/COLUMNS) as f32*36.0])).collect(),
+            inventory_y:HEIGHT-84.0,inventory_x:8.0,own_background:true,own_labels:true,..Screen::default() })
     }
 }

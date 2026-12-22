@@ -1,4 +1,19 @@
-use mod_api::Direction;
+use mod_api::{Direction,PlacementSource};
+
+pub(crate) fn angles(source: PlacementSource) -> (f32,f32,bool) {
+    match source {
+        PlacementSource::Player { yaw, pitch, sneaking } => (yaw,pitch,sneaking),
+        PlacementSource::Directional { direction } => match direction {
+            Direction::South => (0.,0.,false),
+            Direction::West => (90.,0.,false),
+            Direction::North => (180.,0.,false),
+            Direction::East => (270.,0.,false),
+            Direction::Up => (0.,-90.,true),
+            Direction::Down => (0.,90.,true),
+        },
+        _ => (0.,0.,false),
+    }
+}
 
 pub(crate) fn face_name(direction: Direction) -> &'static str {
     match direction {

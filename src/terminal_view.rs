@@ -158,6 +158,9 @@ pub(crate) enum Status {
     NoCells,
     NoResults,
     NoChannel,
+    Unlinked,
+    Battery,
+    OutOfRange,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PayloadCodec)]

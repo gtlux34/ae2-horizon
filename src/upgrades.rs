@@ -24,6 +24,7 @@ impl Card {
     pub(crate) fn limit(self, device: &str) -> usize {
         use Card::*;
         match (device, self) {
+            (id, Energy) if crate::wireless::is_menu(id) => 2,
             (crate::devices::IO, Speed) => 3,
             (crate::devices::IO, Redstone) | (crate::devices::EMITTER, Fuzzy | Crafting) => 1,
             (crate::autocrafting::ASSEMBLER, Speed) => 5,
@@ -165,7 +166,7 @@ impl Toolbox {
         if device == crate::workbench::BLOCK && menu.slot(host, 0).flatten().is_none() { return; }
         let [x, y, _, _] = screen.rect;
         let [mx, my] = screen.mouse;
-        let Some([left, top]) = (0..upgrade_count(device)).map(upgrade_slot).find(|[left, top]| {
+        let Some([left, top]) = (0..upgrade_count(device)).map(upgrade_slot).map(|[x,y]|[if crate::wireless::is_menu(device){x+19.}else{x},y]).find(|[left, top]| {
             (x + left..x + left + 16.0).contains(&mx) && (y + top..y + top + 16.0).contains(&my)
         }) else { return; };
         let Some(slot) = menu.slot_boxes(host).and_then(|boxes| boxes.iter().position(|rect| {
@@ -266,6 +267,18 @@ pub(crate) fn machine_click(host: &mut dyn ServerHost, event: &mut MenuButtonEve
 
 pub(crate) fn virtual_slot(height: f32, index: usize) -> [f32; 2] { panel_slot([178.0, height - 90.0, 59.0, 66.0], index) }
 
+/// Keep the side inventory inaccessible when no Network Tool is carried.
+pub(crate) fn wireless_tool_slots(host:&dyn ClientHost, screen:&ScreenView<'_>, start:usize) {
+    let enabled=panel_tool(host,screen).is_some();
+    for index in 0..TOOLBOX_SIZE {
+        let pos=enabled.then(|| {
+            let [x,y]=virtual_slot(screen.rect[3],index);
+            [x+19.,y]
+        });
+        if host.screen_slot(start+index)!=pos { let _=host.set_screen_slot(start+index,pos); }
+    }
+}
+
 pub(crate) fn virtual_click(host: &mut dyn ServerHost, event: &MenuClickedEvent, menu: MenuRef, index: usize) {
     let Some(place) = toolbox_place(host, event.uuid, index) else { return };
     let cursor = ItemPlace::PlayerCursor { menu };
@@ -288,7 +301,7 @@ fn remove_toolbox_stack(host: &mut dyn ServerHost, player: u128, place: &ItemPla
     });
 }
 
-fn sync_card_cursor(host: &mut dyn ServerHost, uuid: u128, stack: Option<ItemStack>) {
+pub(crate) fn sync_card_cursor(host: &mut dyn ServerHost, uuid: u128, stack: Option<ItemStack>) {
     let Some(player) = host.player(uuid) else { return };
     let packet = Identifier::parse("minecraft:set_cursor_item").expect("cursor packet id");
     let mut body = Vec::new();
@@ -343,9 +356,10 @@ pub(crate) fn card_destination(host: &mut dyn ServerHost, player: u128, card: Ca
 
 const DEVICES: [&str; 11] = [crate::devices::IO,crate::devices::EMITTER,crate::inscriber::BLOCK, "ae2:vibration_chamber", crate::buses::IMPORT, crate::buses::EXPORT, crate::buses::STORAGE, crate::workbench::BLOCK, crate::autocrafting::ASSEMBLER, crate::interface::BLOCK, crate::interface::FLAT];
 
-fn has_panel(menu: &str) -> bool { DEVICES.contains(&menu) }
+fn has_panel(menu: &str) -> bool { DEVICES.contains(&menu) || crate::wireless::is_menu(menu) }
 
 fn upgrade_count(menu: &str) -> usize {
+    if crate::wireless::is_menu(menu) { return 2; }
     match menu {
         "ae2:vibration_chamber"|crate::devices::IO => 3,
         crate::devices::EMITTER=>1,
@@ -420,7 +434,7 @@ impl MenuPart for ToolMenu {
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
         Some(Screen {
             width: 176.0, height: 168.0, inventory_y: 84.0, own_background: true, own_labels: true,
-            slots: (0..TOOLBOX_SIZE).map(|slot| Some([62.0 + (slot % 3) as f32 * 18.0, 19.0 + (slot / 3) as f32 * 18.0])).collect(),
+            slots: (0..TOOLBOX_SIZE).map(|slot| crate::screen_slot([62.0 + (slot % 3) as f32 * 18.0, 19.0 + (slot / 3) as f32 * 18.0])).collect(),
             ..Screen::default()
         })
     }

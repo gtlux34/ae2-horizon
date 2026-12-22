@@ -1,8 +1,8 @@
 id = "ae2_horizon"
 namespaces = ["ae2"]
 name = "Applied Energistics 2 (Horizon preview)"
-version = "0.8.7-preview.3"
-description = "Adds ME fluid storage and transport, stock and priority dialogs, and cable-mounted ME Interfaces."
+version = "0.8.7-preview.4"
+description = "ME networks, storage, crafting and wireless terminals with energy cards and automatic access point selection."
 authors = ["TeamAppliedEnergistics", "Joeypc6"]
 api = "0.2"
 side = "both"
@@ -11,5 +11,5 @@ license = "LGPL-3.0-or-later AND CC-BY-NC-SA-3.0"
 credits = "Unofficial Horizon port based on Applied Energistics 2 by TeamAppliedEnergistics and AlgorithmX2 et al. and the Rust port by Joeypc6. Textures and models by Ridanisaurus Rid and AlgorithmX2 et al., including the Inscriber model by Sea_Kerman. See NOTICE."
 
 [wasm]
-sha512 = "5672a61967bd5523c16f330c5bcfd1ab81f683a54aa3fef6f073034805a54c914485b5f67b6a6a168edf311fa628f487d36538ce361f791b55e8f3453ac97533"
+sha512 = "54ab62008dcdd6d855791cd2fc2fef6c890f62dabd5a60fa4e89e6e36f5bf433ed114efdadc315b0f4210e2bcf5becbd37a7e9c34f3b19abd807eaac351d2d7f"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

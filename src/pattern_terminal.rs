@@ -698,7 +698,7 @@ impl MenuPart for EncodingMenu {
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
         let height = 17.0 + self.1 as f32 * 18.0 + 180.0;
         Some(Screen { width: 195.0, height, inventory_x: 8.0, inventory_y: height - 84.0,
-            slots: (0..SLOTS).map(|slot| Some(position(slot, height, self.1))).collect(), own_background: true, own_labels: true, ..Screen::default() })
+            slots: (0..SLOTS).map(|slot| crate::screen_slot(position(slot, height, self.1))).collect(), own_background: true, own_labels: true, ..Screen::default() })
     }
 
     fn menu_transfer(&self, host: &mut dyn ServerHost, event: &mut MenuTransferEvent<'_>) -> Option<RecipeTransferResult> {

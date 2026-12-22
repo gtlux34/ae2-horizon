@@ -1,7 +1,7 @@
 //! An ME terminal exposes virtual slots. The only real changes are to the cells and the player.
 
 use crate::core::{Actionable, AeKey};
-use crate::crafting_terminal;
+use crate::{crafting_terminal,wireless,upgrades};
 use crate::placement::face_name;
 use crate::power::{Power, PoweredStorage};
 use crate::storage::{Storage, block_is, key_for_stack, stack_for_key};
@@ -21,7 +21,7 @@ struct Session {
     level: LevelRef,
     terminal: [i32; 3],
     powered: bool,
-    crafting: bool,remote:bool,chest:bool,
+    crafting: bool,remote:Option<wireless::Handheld>,chest:bool,
     displayed: Vec<Option<AeKey>>,
     query: Arc<Query>,
     view: View,
@@ -63,25 +63,25 @@ impl BlockPart for TerminalBlock {
 impl Terminals {
     pub(crate) fn open(&self, host: &mut dyn ServerHost, power: &Power, click: &BlockClick<'_>, crafting: bool) -> Option<InteractionResult> {
         if click.hand != Hand::Main { return None; }
-        self.start(host,power,click.player,click.hand,click.pos,crafting,false)
+        self.start(host,power,click.player,click.hand,click.pos,crafting,None)
     }
-    pub fn start(&self,host:&mut dyn ServerHost,power:&Power,uuid:u128,hand:Hand,pos:[i32;3],crafting:bool,remote:bool)->Option<InteractionResult>{
+    pub fn start(&self,host:&mut dyn ServerHost,power:&Power,uuid:u128,hand:Hand,pos:[i32;3],crafting:bool,remote:Option<wireless::Handheld>)->Option<InteractionResult>{
         let player = host.player(uuid)?;
         let level = player.level(host)?;
         let compact = self.compact_players.lock().unwrap().contains(&uuid);
         let pattern_rows = if crafting { self.craft_heights.lock().unwrap().get(&uuid).copied().unwrap_or(3) } else { 0 };
         let mut session = Session {
-            owner:uuid,window: 0, level, terminal: pos, powered: false, crafting,remote,chest:crate::storage::block_is(host,level,pos,crate::devices::CHEST), displayed: Vec::new(),
+            owner:uuid,window: 0, level, terminal: pos, powered: false, crafting,remote,chest:remote.is_none()&&crate::storage::block_is(host,level,pos,crate::devices::CHEST), displayed: Vec::new(),
             query: Arc::new(Query { compact, pattern_rows, ..Query::default() }), view: View::default(), items: Arc::default(),
         };
-        let access = session.access(host,power);
+        let access = session.refresh_access(host,power);
         let view = session.view(host, access.as_ref());
         session.items = Arc::new(view.clone());
-        session.window = if crafting {
-            let id = crafting_terminal::menu_id(pattern_rows);
+        session.window = if crafting || remote.is_some() {
+            let id = session.menu_id();
             let key = host.menu_keys().into_iter().find(|&key| key.id(host) == id)?;
             let window = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()),
-                Vec::new(), (!remote).then_some(pos), MenuReplace::CloseFirst).ok()??;
+                Vec::new(), remote.is_none().then_some(pos), MenuReplace::CloseFirst).ok()??;
             host.menu_set_items(uuid, window, view).ok()?;
             window
         } else {
@@ -93,9 +93,10 @@ impl Terminals {
         Some(crate::swing_and_consume(host, uuid, hand))
     }
 
-    pub(crate) fn remote_position(&self,host:&dyn ServerHost,player:u128)->Option<[i32;3]>{
+    pub(crate) fn remote_position(&self,host:&mut dyn ServerHost,player:u128)->Option<[i32;3]>{
         let s=self.sessions.lock().unwrap().get(&player).cloned()?;
-        (s.remote&&s.crafting&&s.in_reach(host,player)&&host.menu(player,s.window).is_some()).then_some(s.terminal)
+        if !s.crafting || host.menu(player,s.window).is_none() {return None;}
+        Some(s.remote?.access(host,player,s.level,true)?.1.pos)
     }
     pub(crate) fn close(&self, uuid: u128, window: i32) {
         let mut sessions = self.sessions.lock().unwrap();
@@ -129,7 +130,21 @@ impl Terminals {
         let cursor = ItemPlace::PlayerCursor { menu };
         let access = session.access(host,power);
         let storage_slots = session.storage_slots();
+        let first = storage_slots + if session.crafting { crafting_terminal::EXTRA_SLOTS } else { 0 };
+        let total = first + if session.remote.is_some() { wireless::PANEL } else { 0 };
         match slot {
+            slot if (first..total).contains(&slot) => {
+                if event.mode==3 {return;}
+                let index=slot-first;
+                if index<2 {
+                    if wireless::edit_card(host,event.uuid,&cursor,Some(index),event.mode==QUICK_MOVE) && event.mode==PICKUP {
+                        let held=cursor.stack(host);
+                        upgrades::sync_card_cursor(host,event.uuid,held);
+                    }
+                } else {
+                    upgrades::virtual_click(host,event,menu,index-2);
+                }
+            }
             slot if slot < storage_slots => {
                 if slot >= session.visible_slots() { return; }
                 if let Some(network) = &access {
@@ -157,16 +172,18 @@ impl Terminals {
             }
             _ if event.mode == 3 => { return; }
             slot if session.crafting && slot < storage_slots + crafting_terminal::EXTRA_SLOTS => {
+                if session.remote.is_some() && access.is_none() {return;}
                 crafting_terminal::click(host, session.level, session.terminal, access.as_ref(),
                     slot - storage_slots, event.uuid, &cursor, event.mode == QUICK_MOVE, event.button == 1);
             }
             _ => {
-                let total = storage_slots + if session.crafting { crafting_terminal::EXTRA_SLOTS } else { 0 };
                 let Some(slot) = player_slot(slot, total) else { return };
-                if session.remote&&host.player(event.uuid).and_then(|p|p.selected_slot(host))==Some(slot as usize){return;}
+                if session.remote.is_some()&&host.player(event.uuid).and_then(|p|p.selected_slot(host))==Some(slot as usize){return;}
                 let place = ItemPlace::PlayerSlot { player: event.uuid, slot };
                 if event.mode == QUICK_MOVE {
-                    if let Some(network) = &access
+                    if session.remote.is_some() && place.stack(host).is_some_and(|s| upgrades::Card::of(host,&s)==Some(upgrades::Card::Energy)) {
+                        wireless::edit_card(host,event.uuid,&place,None,false);
+                    } else if let Some(network) = &access
                         && let Some(stack) = place.stack(host)
                     {
                         let storage = Storage::from_network(host, session.level, network);
@@ -216,10 +233,10 @@ impl Terminals {
             session.displayed.clear();
             let access = session.access(host,power);
             let items = session.view(host, access.as_ref());
-            let window = if session.crafting {
-                let id = crafting_terminal::menu_id(query.pattern_rows);
+            let window = if session.crafting || session.remote.is_some() {
+                let id = session.menu_id();
                 let Some(key) = host.menu_keys().into_iter().find(|&key| key.id(host) == id) else { return; };
-                let Ok(Some(window)) = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()), Vec::new(), (!session.remote).then_some(session.terminal), MenuReplace::InPlace) else { return; };
+                let Ok(Some(window)) = player.open_mod_menu(host, key, Text::translate(crafting_terminal::TITLE, Vec::new()), Vec::new(), session.remote.is_none().then_some(session.terminal), MenuReplace::InPlace) else { return; };
                 window
             } else {
                 let Ok(Some(window)) = host.open_menu(uuid, if query.compact { 3 } else { ROWS }, Text::translate(TITLE, Vec::new()), items.clone(), MenuReplace::InPlace) else { return; };
@@ -290,6 +307,7 @@ impl Terminals {
         for (uuid, session, to_player) in clears {
             if host.menu(uuid, session.window).is_some() && session.in_reach(host, uuid) {
                 let network = session.access(host,power);
+                if session.remote.is_some() && network.is_none() { continue; }
                 crafting_terminal::clear(host, level, session.terminal, network.as_ref(), uuid, to_player);
                 self.update(host, power, uuid, session, true);
             }
@@ -297,20 +315,23 @@ impl Terminals {
         let dimension = host.dimension();
         let changed: Vec<_> = self.sessions.lock().unwrap().iter()
             .filter(|(_, session)| session.level == level
-                && (tick % 12 == 0 || session.remote && tick%20==0 || !session.remote&&!session.chest&&!session.powered&&power.terminal_powered(dimension, session.terminal)))
+                && (tick % 12 == 0 || session.remote.is_some() || !session.chest&&!session.powered&&power.terminal_powered(dimension, session.terminal)))
             .map(|(&uuid, session)| (uuid, session.clone()))
             .collect();
         for (uuid, session) in changed {
-            if session.remote && (crate::wireless::valid(host,uuid,level,session.terminal,session.crafting).and_then(|cost|if tick%20==0{crate::wireless::pay(host,uuid,cost)}else{Some(())}).is_none()||session.access(host,power).is_none()){host.close_menu(uuid);continue;}
             if session.in_reach(host, uuid) {self.update(host, power, uuid, session, false);}else{host.close_menu(uuid);}
         }
     }
 
     fn update(&self, host: &mut dyn ServerHost, power: &Power, uuid: u128, mut session: Session, force: bool) {
-        let access = session.access(host,power);
+        let access = session.refresh_access(host,power);
         let previous = session.view.clone();
         let view = session.view(host, access.as_ref());
-        if !force && view == *session.items && previous == session.view { return }
+        if !force && view == *session.items && previous == session.view {
+            if session.remote.is_some() && let Some(current)=self.sessions.lock().unwrap().get_mut(&uuid)
+                && current.window==session.window {current.remote=session.remote;}
+            return;
+        }
         session.items = Arc::new(view.clone());
         if host.menu_set_items(uuid, session.window, view).is_ok()
             && let Some(current) = self.sessions.lock().unwrap().get_mut(&uuid)
@@ -356,6 +377,17 @@ pub(crate) fn submit_order(host: &mut dyn ServerHost, level: LevelRef, player: u
 }
 
 impl Session {
+    fn menu_id(&self)->&'static str {
+        if self.remote.is_some() {wireless::menu_id(self.crafting,self.query.compact,self.query.pattern_rows)}
+        else {crafting_terminal::menu_id(self.query.pattern_rows)}
+    }
+
+    fn refresh_access(&mut self,host:&mut dyn ServerHost,power:&Power)->Option<PoweredStorage> {
+        let Some(remote)=self.remote.as_mut() else {return self.access(host,power)};
+        let (network,signal)=remote.access(host,self.owner,self.level,self.crafting)?;
+        let tick=self.level.game_time(host)?;
+        remote.consume(host,self.owner,tick,signal).then_some(network)
+    }
     fn storage_slots(&self) -> usize {
         if self.crafting { crafting_terminal::ROWS * COLUMNS } else if self.query.compact { 3 * COLUMNS } else { SLOTS }
     }
@@ -363,7 +395,8 @@ impl Session {
     fn visible_slots(&self) -> usize { if self.crafting { usize::from(self.query.pattern_rows.clamp(2, 4)) * COLUMNS } else { self.storage_slots() } }
 
     fn access(&self,host:&mut dyn ServerHost,power:&Power)->Option<PoweredStorage>{
-        if self.chest||self.remote{
+        if let Some(remote)=self.remote { return remote.access(host,self.owner,self.level,self.crafting).map(|(network,_)|network); }
+        if self.chest{
             let mut net=crate::power::access_network(host,self.level,self.terminal)?;
             if self.chest{net.chest_only(self.terminal);}
             return Some(net)
@@ -374,7 +407,7 @@ impl Session {
         power.access(host,self.level,self.terminal)
     }
     fn in_reach(&self, host: &dyn Host, uuid: u128) -> bool {
-        if self.remote{return crate::wireless::valid(host,uuid,self.level,self.terminal,self.crafting).is_some();}
+        if let Some(remote)=self.remote {return remote.held(host,uuid,self.level,self.crafting).is_some();}
         let id = if self.chest{crate::devices::CHEST}else if self.crafting { crafting_terminal::BLOCK } else { BLOCK };
         in_reach(host, uuid, self.level, self.terminal, id)
     }
@@ -385,7 +418,20 @@ impl Session {
         self.displayed = displayed;
         view.resize(self.storage_slots(), None);
         if self.crafting {
-            view.extend(crafting_terminal::grid_view(host, self.level, self.terminal, self.powered,self.owner));
+            if self.remote.is_some() && !self.powered {
+                view.resize(view.len()+crafting_terminal::EXTRA_SLOTS,None);
+            } else {
+                view.extend(crafting_terminal::grid_view(host, self.level, self.terminal, self.powered,self.owner));
+            }
+        }
+        if let Some(remote)=self.remote {
+            view.extend(wireless::panel(host,self.owner));
+            if !self.powered {
+                self.view.status=if remote.link.is_none() {Status::Unlinked}
+                    else if host.player(self.owner).and_then(|p|p.is_creative(host))!=Some(true)
+                        && remote.held(host,self.owner,self.level,self.crafting).is_some_and(|stack|wireless::empty(&stack)) {Status::Battery}
+                    else {Status::OutOfRange};
+            }
         }
         view
     }

@@ -30,7 +30,7 @@ impl Workbenches {
         registrar.block_part(key, Bench(self.clone()));
         let entity = registrar.block_entity_type(BLOCK).blocks(&[BLOCK]).build();
         registrar.block_entity_part(&entity, BenchEntity).expect("register cell workbench");
-        registrar.block_container(&key, ModContainer { slots: 1, faces: std::array::from_fn(|_| Vec::new()),
+        registrar.block_container(&key, ModContainer { facing: None,  slots: 1, faces: std::array::from_fn(|_| Vec::new()),
             inputs: vec![0], outputs: vec![0], menu: None });
         registrar.menu_part(BLOCK, BenchScreen);
     }
@@ -277,7 +277,7 @@ struct BenchScreen;
 impl MenuPart for BenchScreen {
     fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
         Some(Screen { width: 176.0, height: HEIGHT, inventory_y: HEIGHT - 84.0, own_background: true, own_labels: true,
-            slots: (0..SLOTS).map(|index| Some(position(index))).collect(), ..Screen::default() })
+            slots: (0..SLOTS).map(|index| crate::screen_slot(position(index))).collect(), ..Screen::default() })
     }
 
 }

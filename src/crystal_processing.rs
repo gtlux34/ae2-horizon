@@ -30,10 +30,10 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     let key = registrar.block_key(CHARGER);
     let charger = Charger(rules);
     registrar.block_part(key, ChargerClick(rules));
-    registrar.block_container(&key, ModContainer {
+    registrar.block_container(&key, ModContainer { facing: None,
         slots: 1, faces: std::array::from_fn(|_| vec![0]), inputs: vec![0], outputs: vec![0], menu: None,
     });
-    registrar.block_capability_before_game(&ITEMS, &key, move |_, _, _, entity| {
+    crate::capabilities::register(registrar, &ITEMS, BlockProviderOf::ResourceHandlerItemResource, &key, move |_, _, _, entity| {
         Some(Box::new(ChargerPort { entity: entity?, rules }))
     });
     let entity = registrar.block_entity_type(CHARGER).blocks(&[CHARGER]).build();
@@ -49,13 +49,12 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     registrar.block_entity_part(&entity, CrankAnimation).expect("register Crank entity");
     for id in [CHARGER, ACCELERATOR] {
         let key = registrar.block_key(id);
+        // The SDK rotates this north-facing mask with the placed machine.
         registrar.block_energy(&key, ModEnergyBuffer {
+            facing: Some("facing".into()),
             capacity: FE_CAP, max_insert: FE_CAP, max_extract: 0,
-            insert_faces: [true; 6], extract_faces: [false; 6],
-        });
-        registrar.block_capability_before_game(&ENERGY, &key, move |host, at, state, _| {
-            at.side.filter(|&side| !power_side(host, state, id == CHARGER, side))
-                .map(|_| Box::new(EmptyEnergyHandler) as Box<dyn EnergyHandler>)
+            insert_faces: std::array::from_fn(|i|accepts_power("north",id==CHARGER,Direction::ALL[i])),
+            extract_faces: [false;6],
         });
     }
 }
@@ -106,12 +105,13 @@ struct ChargerClick(Recipes);
 #[mod_api::horizon_part]
 impl BlockPart for ChargerClick {
     fn state_for_placement(&self, level: &dyn LevelHost, event: &mut StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
-        let pitch = if event.context.face == Direction::Up && !event.context.sneaking {
+        let (yaw,pitch,sneaking)=placement::angles(event.context.source);
+        let pitch = if event.context.face == Direction::Up && !sneaking {
             0.0
         } else {
-            event.context.pitch
+            pitch
         };
-        let (facing, spin) = placement::drive_orientation(event.context.yaw, pitch);
+        let (facing, spin) = placement::drive_orientation(yaw, pitch);
         let state = level.state_with_property(event.state, "facing", placement::face_name(facing))?;
         Some(Some(level.state_with_property(state, "spin", spin)?))
     }

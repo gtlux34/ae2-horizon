@@ -39,8 +39,8 @@ pub(crate) fn register(registrar: &mut dyn Registrar, interfaces:std::sync::Arc<
         let entity = registrar.block_entity_type(id).blocks(&[id]).build();
         registrar.block_entity_part(&entity, MountedCable { smart, interfaces:interfaces.clone(),power:power.clone() }).expect("register mounted ME cable entity");
         crate::interface::register_mount_storage(registrar, id);
-        let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
-        registrar.block_capability_before_game(&ENERGY,&key,move|host,at,_,entity|{
+        let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{ facing: None, capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
+        crate::capabilities::register(registrar,&ENERGY,BlockProviderOf::EnergyHandler,&key,move|host,at,_,entity|{
             // The grid drains the internal buffer without a side. External
             // machines can only insert through an installed acceptor.
             let allowed=entity.and_then(|be|be.data(host)).is_some_and(|data| match at.side {
