@@ -160,6 +160,7 @@ impl ItemPart for Portable {
     fn use_item(&self, side: HostSide<'_>, e: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
         if e.hand != Hand::Main { return None; }
         if let HostSide::Server(host) = side {
+            if let Some(result) = crate::cell_recipes::disassemble(host, e) { return Some(result); }
             let held = Held { slot: host.player(e.player)?.selected_slot(host)?, item: e.stack.item(), paid_until: 0 };
             return self.0.start_portable(host, &self.1, e.player, e.hand, held);
         }

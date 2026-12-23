@@ -1,7 +1,7 @@
 id = "ae2_horizon"
 namespaces = ["ae2"]
 name = "Applied Energistics 2 (Horizon preview)"
-version = "0.8.7-preview.6.1"
+version = "0.8.7-preview.7"
 description = "ME storage, automation, wireless terminals, portable cells, P2P tunnels and quantum network bridges."
 authors = ["TeamAppliedEnergistics", "Joeypc6"]
 api = "0.2"

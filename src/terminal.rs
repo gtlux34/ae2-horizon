@@ -193,7 +193,9 @@ impl Terminals {
                 if session.handheld()&&host.player(event.uuid).and_then(|p|p.selected_slot(host))==Some(slot as usize){return;}
                 let place = ItemPlace::PlayerSlot { player: event.uuid, slot };
                 if event.mode == QUICK_MOVE {
-                    if session.handheld() && place.stack(host).is_some_and(|s| upgrades::Card::of(host,&s)==Some(upgrades::Card::Energy)) {
+                    if session.portable.is_none() && place.stack(host).is_some_and(|s| s.item().id(host)==crate::view_cell::ID) {
+                        crate::view_cell::toggle(host,event.uuid,&place);
+                    } else if session.handheld() && place.stack(host).is_some_and(|s| upgrades::Card::of(host,&s)==Some(upgrades::Card::Energy)) {
                         wireless::edit_card(host,event.uuid,&place,None,false);
                     } else if let Some(network) = &access
                         && let Some(stack) = place.stack(host)
@@ -456,7 +458,7 @@ impl Session {
 
     fn view(&mut self, host: &mut dyn ServerHost, access: Option<&PoweredStorage>) -> Vec<Option<ItemStack>> {
         self.powered = access.is_some();
-        let (mut view, displayed) = stock_page(host, self.level, self.terminal, access, &self.query, self.visible_slots(), &mut self.view, &self.displayed);
+        let (mut view, displayed) = stock_page(host, self.level, self.terminal, self.portable.is_none().then_some(self.owner), access, &self.query, self.visible_slots(), &mut self.view, &self.displayed);
         self.displayed = displayed;
         view.resize(self.storage_slots(), None);
         if self.crafting {
@@ -483,13 +485,16 @@ impl Session {
     }
 }
 
-pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], access: Option<&PoweredStorage>,
+pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], viewer:Option<u128>, access: Option<&PoweredStorage>,
     query: &Query, slots: usize, view: &mut View, previous: &[Option<AeKey>],
 ) -> (Vec<Option<ItemStack>>, Vec<Option<AeKey>>) {
     let mut storage = access.map(|network| Storage::from_network(host, level, network));
     let mut stock: HashMap<_, _> = storage.as_mut().map_or_else(Vec::new, Storage::entries).into_iter().collect();
     let craftable: HashSet<_> = access.into_iter().flat_map(|network| crate::autocrafting::craftables(host, level, network)).collect();
     for key in &craftable { stock.entry(key.clone()).or_insert(0); }
+    let filters=viewer.map(|player| crate::view_cell::filters(host,player)).unwrap_or_default();
+    view.active_filters=filters.len() as u8;
+    if !filters.is_empty() {stock.retain(|key,_|crate::view_cell::visible(&filters,key));}
     stock.retain(|key, count| match query.filter {
         terminal_view::StockFilter::All => true,
         terminal_view::StockFilter::Stored => *count > 0,

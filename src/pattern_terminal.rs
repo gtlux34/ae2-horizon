@@ -334,7 +334,7 @@ impl PatternTerminals {
         let network = crate::cables::access(host, session.level, session.pos,BLOCK);
         let previous = session.view.clone();
         let visible = usize::from(session.query.pattern_rows.clamp(2, 4)) * 9;
-        let (mut slots, displayed) = terminal::stock_page(host, session.level, session.pos, network.as_ref(), &session.query, visible, &mut session.view, &session.displayed);
+        let (mut slots, displayed) = terminal::stock_page(host, session.level, session.pos, Some(player), network.as_ref(), &session.query, visible, &mut session.view, &session.displayed);
         slots.resize(SLOTS, None);
         let draft = read_draft(host, entity, session.mode);
         let recipes = if session.mode == Mode::Stonecutting {

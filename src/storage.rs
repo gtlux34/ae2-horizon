@@ -246,7 +246,7 @@ pub(crate) struct CellSettings {
 }
 
 impl CellSettings {
-    fn fuzzy(&self) -> FuzzyMode { FuzzyMode::VALUES[self.mode] }
+    pub(crate) fn fuzzy(&self) -> FuzzyMode { FuzzyMode::VALUES[self.mode] }
 }
 
 pub(crate) fn cell_settings(stack: &ItemStack) -> CellSettings {

@@ -1,5 +1,12 @@
 # Onde paramos no AE2 Horizon
 
+## Prévia 7 em desenvolvimento · 23/12/2026
+
+Base de comportamento e receitas em [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O jogo continua no Minecraft 26.3, SDK `c666da0`. A prévia 6.1 continua instalada até a validação final.
+
+- Etapa 1 concluída em código. Os 72 testes Rust passaram. As portáteis entram no Gabinete, no Baú e na Porta de E/S. A grade ME reconhece 40 melhorias de células. Shift + usar desmonta uma célula vazia se houver espaço. A Célula de Visualização usa a Bancada de Células e fica no inventário, com até cinco filtros ativos por jogador. Use a célula na mão ou Shift + clique no inventário de um terminal ME para alternar.
+- A seguir, completar o Cartão de Memória, P2P, fachadas e modo escuro. Validar o pacote em mundo isolado antes de instalar. O armazenamento espacial fica para outra atualização.
+
 ## Prévia 6 instalada em 23 de dezembro de 2026
 
 A [0.8.7-preview.6.1](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-preview.6.1) foi instalada no Horizon Nightly de 20/12, com Minecraft 26.3 e SDK `c666da0`. Foram integrados, em ordem, os cinco PRs de [@thomasxd24](https://github.com/thomasxd24) para a [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1).

@@ -1,4 +1,9 @@
 {
+  "gui.ae2.horizon.view_hint": "Configure na Bancada de Células. Use na mão para alternar.",
+  "gui.ae2.horizon.view_limit": "Até cinco células de visualização ativas.",
+  "gui.ae2.horizon.view_off": "Filtro de visualização inativo",
+  "gui.ae2.horizon.view_on": "Filtro de visualização ativo",
+  "item.ae2.view_cell": "Célula de Visualização",
   "block.ae2.drive": "Gabinete ME",
   "block.ae2.terminal": "Terminal ME",
   "gui.ae2.horizon.controls": "Armazenamento ME",

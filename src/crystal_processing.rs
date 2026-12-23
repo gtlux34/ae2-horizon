@@ -202,7 +202,12 @@ impl BlockEntityPart for Charger {
                 .and_then(|item| ItemStack::new(item, 1));
             let battery=event.entity.items.first().and_then(Option::as_ref).and_then(|s|crate::wireless::battery(&s.item().id(host)));
             if let Some(b)=battery && let Some(s)=event.entity.items.first_mut().and_then(Option::as_mut){
-                let used=crate::wireless::recharge(b,s,next);
+                // PortableCellItem.getChargeRate: 80 AE/t per battery stage, five ticks per update.
+                let budget = if crate::portable::is_cell(&s.item().id(host)) {
+                    let cards = crate::wireless::energy(b, s).1.saturating_sub(b.base) / (8 * b.base);
+                    next.min(400_000 * (1 + cards as u32))
+                } else { next };
+                let used=crate::wireless::recharge(b,s,budget);
                 if used!=0{next-=used;*event.reply=BlockEntityTickReply::Changed;}
             }else if next >= CHARGE_CAP && let Some(stack) = output {
                 event.entity.items[0] = Some(stack);

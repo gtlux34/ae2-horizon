@@ -106,9 +106,10 @@ impl Workbenches {
                 let carried = cursor.stack(host);
                 match index {
                     FILTER_START..CARD_START => {
-                        let Some(kind)=storage::cell_type(&stack.item().id(host)) else{return;};
-                        if index-FILTER_START>=kind.total_types as usize {return;}
-                        let key=if kind.key_type==crate::core::KeyType::Fluids {
+                        let kind=storage::cell_type(&stack.item().id(host));
+                        if index-FILTER_START>=kind.map_or(63, |k| k.total_types as usize) {return;}
+                        let fluid=kind.is_some_and(|k| k.key_type==crate::core::KeyType::Fluids);
+                        let key=if fluid || (kind.is_none() && event.button==1) {
                             storage::fluid_filter(host,&cursor).as_ref().and_then(storage::displayed_fluid).map(|(key,_)|key)
                         } else {carried.as_ref().and_then(|stack|storage::key_for_stack(host,stack))};
                         if carried.is_none() || key.is_some() {
@@ -142,7 +143,10 @@ impl Workbenches {
     }
 }
 
-fn is_cell(host: &dyn Host, item: &ItemStack) -> bool { storage::cell_type(&item.item().id(host)).is_some() }
+fn is_cell(host: &dyn Host, item: &ItemStack) -> bool {
+    let id = item.item().id(host);
+    id == crate::view_cell::ID || storage::cell_type(&id).is_some()
+}
 
 fn write(host: &mut dyn ServerHost, place: &ItemPlace, stack: ItemStack, settings: &storage::CellSettings) {
     if let Some(stack) = storage::write_cell_settings(stack, settings) {
@@ -155,8 +159,13 @@ fn write(host: &mut dyn ServerHost, place: &ItemPlace, stack: ItemStack, setting
 fn set_card(host: &mut dyn ServerHost, cell: &ItemPlace, source: &ItemPlace, stack: ItemStack,
     mut settings: storage::CellSettings, index: usize, incoming: Option<Card>,
 ) {
-    let Some(kind)=storage::cell_type(&stack.item().id(host)) else{return;};
-    if index>=kind.upgrade_slots() || (kind.key_type==crate::core::KeyType::Fluids && incoming==Some(Card::Fuzzy)) {return;}
+    let id=stack.item().id(host);
+    if id==crate::view_cell::ID {
+        if index>=2 || !matches!(incoming,None|Some(Card::Fuzzy|Card::Inverter)) {return;}
+    } else {
+        let Some(kind)=storage::cell_type(&id) else{return;};
+        if index>=kind.upgrade_slots() || (kind.key_type==crate::core::KeyType::Fluids && incoming==Some(Card::Fuzzy)) {return;}
+    }
     let old = settings.cards[index];
     if old == incoming { return }
     if incoming.is_some_and(|card| card.limit(BLOCK) == 0 || settings.cards.contains(&Some(card))) { return }
@@ -182,7 +191,7 @@ fn sync(host: &mut dyn ServerHost, player: u128, session: Session) {
         for (index, filter) in settings.filters.iter().take(kind.map_or(63,|kind|kind.total_types as usize)).enumerate() {
             slots[index + FILTER_START] = filter.as_ref().and_then(|key| storage::display_resource(host, key, if key.key_type()==crate::core::KeyType::Fluids {1000}else{1}));
         }
-        for (index, card) in settings.cards.into_iter().take(kind.map_or(4,|kind|kind.upgrade_slots())).enumerate() {
+        for (index, card) in settings.cards.into_iter().take(kind.map_or(2,|kind|kind.upgrade_slots())).enumerate() {
             slots[CARD_START + index] = card.and_then(|card| storage::item_stack(host, card.id(), 1));
         }
     }
@@ -207,10 +216,11 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
     upgrades::label(host, draw, "container.inventory", [x + 8.0, y + HEIGHT - 95.0]);
     upgrades::empty_slot_icon(host, draw, CELL, [x + 152.0, y + 8.0], [240.0, 0.0]);
     let Some(stack) = host.screen_menu().and_then(|menu| menu.slot(host, CELL).flatten()) else{return;};
-    let Some(kind)=storage::cell_type(&stack.item().id(host)) else{return;};
+    let kind=storage::cell_type(&stack.item().id(host));
+    if !is_cell(host,&stack) {return;}
     let settings=storage::cell_settings(&stack);
-    upgrades::draw_slots(host, draw, [x, y], CARD_START, kind.upgrade_slots());
-    for slot in FILTER_START..FILTER_START+kind.total_types as usize {
+    upgrades::draw_slots(host, draw, [x, y], CARD_START, kind.map_or(2,|c|c.upgrade_slots()));
+    for slot in FILTER_START..FILTER_START+kind.map_or(63,|c|c.total_types as usize) {
         let [left, top] = position(slot);
         upgrades::draw_filter_slot(draw, [x + left, y + top]);
     }

@@ -33,6 +33,10 @@ pub fn drain(host:&dyn Host,level:LevelRef,pos:Pos,slots:u32)->u32 {
 pub struct CellInfo;
 #[mod_api::horizon_part]
 impl ItemPart for CellInfo {
+    fn use_item(&self, side: HostSide<'_>, e: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+        let HostSide::Server(host) = side else { return None };
+        crate::cell_recipes::disassemble(host, e)
+    }
     fn tooltip(&self,host:&dyn ClientHost,e:&mut TooltipEvent<'_>){
         let Some(cell)=storage::read_inventory(host,e.stack)else{return};
         for (key,a,b) in [("bytes",cell.used_bytes(),cell.total_bytes()),("types",cell.stored_item_types(),cell.total_item_types())]{
@@ -69,8 +73,8 @@ pub fn close(uuid:u128,window:i32){
     for map in [&EDITS,&FLATS]{map.lock().unwrap().retain(|&player,s|player!=uuid||s.0!=window);}
 }
 #[derive(Clone,Copy)]
-struct Device{ id:&'static str,cells:[ItemKey;10],booster:ItemKey,remotes:[ItemKey;2] }
-pub fn register(r:&mut dyn Registrar,cells:[ItemKey;10]){
+struct Device{ id:&'static str,cells:[ItemKey;20],booster:ItemKey,remotes:[ItemKey;2] }
+pub fn register(r:&mut dyn Registrar,cells:[ItemKey;20]){
     let booster=r.item_key(wireless::BOOSTER);
     let remotes=[r.item_key(wireless::BASIC),r.item_key(wireless::CRAFT)];
     for (id,slots,inputs,outputs) in [(CHEST,1,vec![0],vec![0]),(IO,15,(0..6).collect(),(6..12).collect()),(AP,3,vec![1],vec![2]),(EMITTER,1,vec![],vec![]),(ENERGY,1,vec![],vec![])]{

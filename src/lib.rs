@@ -34,6 +34,8 @@ mod quartz;
 mod quartz_glass;
 mod smart_cables;
 mod storage;
+mod cell_recipes;
+mod view_cell;
 mod terminal;
 mod terminal_transfer;
 mod terminal_ui;
@@ -125,13 +127,18 @@ impl Hooks for Mod {
         smart_cables::register(registrar, self.power.clone());
         crystal_processing::register(registrar);
         inscriber::register(registrar);
-        let cells = std::array::from_fn(|index| {
+        let cells: [ItemKey; 20] = std::array::from_fn(|index| {
+            if index >= 10 {
+                let id = portable::ids().nth(index - 10).expect("portable storage tier");
+                return registrar.item_key(&id);
+            }
             let tier=StorageTier::ALL[index%5];
             let kind=if index<5 {CellType::item_cell(tier)} else {CellType::fluid_cell(tier)};
             let key=registrar.item_key(&kind.item_id(tier));
             registrar.item_part(key,devices::CellInfo); key
         });
         devices::register(registrar,cells);
+        view_cell::register(registrar);
         wireless::register(registrar,self.terminals.clone(),self.power.clone());
         portable::register(registrar,self.terminals.clone(),self.power.clone());
         let drive = registrar.block_key(DRIVE);
@@ -415,7 +422,7 @@ impl Hooks for Mod {
 }
 
 struct Drive {
-    cells: [ItemKey; 10],
+    cells: [ItemKey; 20],
 }
 
 fn drive_slot(slot: usize) -> [f32; 2] {
@@ -456,9 +463,15 @@ impl BlockEntityPart for Drive {
         let bays = (0..DRIVE_SLOTS).map(|slot| {
             let Some(stack) = event.entity.items.get(slot).and_then(Option::as_ref) else { return 0 };
             let Some(tier) = self.cells.iter().position(|key| *key == stack.item()) else { return 0 };
-            let kind=if tier<5 {CellType::item_cell(StorageTier::ALL[tier])} else {CellType::fluid_cell(StorageTier::ALL[tier%5])};
+            let size = StorageTier::ALL[tier % 5];
+            let kind = match tier / 5 {
+                0 => CellType::item_cell(size),
+                1 => CellType::fluid_cell(size),
+                2 => CellType::portable_item_cell(size),
+                _ => CellType::portable_fluid_cell(size),
+            };
             let color = storage::cell_status(stack,kind).state_color();
-            ((tier as i32 + 1) << 24) | color as i32
+            (((tier % 10) as i32 + 1) << 24) | color as i32
         }).collect();
         Some([("ae2:bays".into(), Tag::IntArray(bays))].into())
     }

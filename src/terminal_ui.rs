@@ -598,6 +598,14 @@ impl TerminalUi {
                 scaled_text(draw,&count,[left,y+8.],0.6,INK,false);
             }
         }
+        if view.active_filters > 0 {
+            let fy = y + if handheld { 50. } else { 4. };
+            draw.fill([x+197.,fy,19.,19.],0xff45495b);
+            if let Some(cell)=crate::storage::item_stack(host,crate::view_cell::ID,1) {
+                draw.item(cell.item(), [x+198.,fy+1.],16.);
+            }
+            scaled_text(draw,&view.active_filters.to_string(),[x+210.,fy+11.],0.8,WHITE,true);
+        }
         let sort_icon = match pane.order {
             Order::Name => [0.0, 64.0],
             Order::Amount => [16.0, 64.0],

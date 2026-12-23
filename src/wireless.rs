@@ -174,7 +174,7 @@ pub fn recharge(b: Battery, stack: &mut ItemStack, amount: u32) -> u32 {
     if added != 0 && save(stack, d) { added * 1000 } else { 0 }
 }
 
-fn card(host: &dyn Host, d: &Compound, slot: usize) -> Option<ItemStack> {
+pub(crate) fn card(host: &dyn Host, d: &Compound, slot: usize) -> Option<ItemStack> {
     let Tag::Compound(raw) = d.get(&CARDS[slot].into())? else { return None };
     let stack = ItemStack::from_nbt(host, raw)?;
     (Card::of(host, &stack) == Some(Card::Energy) && stack.count() == 1).then_some(stack)

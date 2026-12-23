@@ -178,6 +178,7 @@ pub(crate) struct View {
     pub row: i32,
     pub last_row: i32,
     pub results: i32,
+    pub active_filters: u8,
     pub status: Status,
     pub filter: StockFilter,
     pub counts: Vec<Count>,
