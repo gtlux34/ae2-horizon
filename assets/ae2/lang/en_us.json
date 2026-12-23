@@ -543,5 +543,15 @@
   "gui.tooltips.ae2.MatterBalls": "Condense Into Matter Balls\n%s per item",
   "gui.tooltips.ae2.Singularity": "Condense Into Singularities\n%s per item",
   "gui.ae2.StoredEnergy": "Stored Energy",
-  "gui.ae2.QuantumLinkChamber": "Quantum Link Chamber"
+  "gui.ae2.QuantumLinkChamber": "Quantum Link Chamber",
+  "item.ae2.fluix_sword": "Fluix Sword",
+  "item.ae2.fluix_axe": "Fluix Axe",
+  "item.ae2.fluix_pickaxe": "Fluix Pickaxe",
+  "item.ae2.fluix_shovel": "Fluix Shovel",
+  "item.ae2.fluix_hoe": "Fluix Hoe",
+  "item.ae2.fluix_upgrade_smithing_template": "Fluix Upgrade",
+  "item.ae2.certus_quartz_cutting_knife": "Certus Quartz Cutting Knife",
+  "item.ae2.nether_quartz_cutting_knife": "Nether Quartz Cutting Knife",
+  "item.ae2.charged_staff": "Charged Staff",
+  "item.ae2.entropy_manipulator": "Entropy Manipulator"
 }

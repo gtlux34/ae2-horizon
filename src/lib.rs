@@ -43,6 +43,7 @@ mod workbench;
 mod condenser;
 mod quantum;
 mod fixtures;
+mod tools;
 
 mod crafting;
 #[cfg(test)]
@@ -170,6 +171,7 @@ impl Hooks for Mod {
         condenser::register(registrar);
         quantum::register(registrar);
         fixtures::register(registrar);
+        tools::register(registrar);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {

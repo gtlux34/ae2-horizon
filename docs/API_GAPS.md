@@ -31,3 +31,12 @@ gaps already fixed there are marked "fixed upstream, waiting for a Nightly" and 
   this port computes a grid one dimension at a time; that is this port's limit, not the API's.
 - **Light Detecting Fixture** (`LightDetectorBlock`): `LevelRef::brightness` and `get_sky_darken` give
   `getMaxLocalRawBrightness`; `block_signal` and `update_neighbors` give the signal.
+- **AE2's own recipe types** (`ae2:entropy`, `ae2:transform`, `ae2:quartz_cutting`): Horizon has
+  `Registrar::register_recipe_type` and read-only recipe serializers, so these could be loaded as data. This
+  port keeps the handful of recipes in code for now (entropy, entangled singularity) and turns
+  `cable_anchor` into a shapeless craft whose knife survives through `ItemPart::crafting_remainder`.
+- **Charged Staff and Entropy Manipulator** (`ChargedStaffItem`, `EntropyManipulatorItem`): `ItemPart::hurt_enemy`,
+  `EntityRef::hurt`, `set_remaining_fire_ticks`, `pick_with_fluids`, `LevelRef::recipe_for` (smelting) and
+  `block_drops` cover them.
+- **Tiny TNT** (`TinyTNTPrimedEntity`), not ported yet: the pinned SDK has general entity types, and
+  `Hooks::general_entity_tick` (for the fuse) is on horizon main, so it is waiting for a Nightly rather than a gap.

@@ -543,5 +543,15 @@
   "gui.tooltips.ae2.MatterBalls": "Condensar em Bolas de Matéria\n%s por item",
   "gui.tooltips.ae2.Singularity": "Condensar em Singularidades\n%s por item",
   "gui.ae2.StoredEnergy": "Energia Armazenada",
-  "gui.ae2.QuantumLinkChamber": "Câmara de Ligação Quântica"
+  "gui.ae2.QuantumLinkChamber": "Câmara de Ligação Quântica",
+  "item.ae2.fluix_sword": "Espada de Fluix",
+  "item.ae2.fluix_axe": "Machado de Fluix",
+  "item.ae2.fluix_pickaxe": "Picareta de Fluix",
+  "item.ae2.fluix_shovel": "Pá de Fluix",
+  "item.ae2.fluix_hoe": "Enxada de Fluix",
+  "item.ae2.fluix_upgrade_smithing_template": "Molde de Ferraria de Fluix",
+  "item.ae2.certus_quartz_cutting_knife": "Faca de Corte de Quartzo Certus",
+  "item.ae2.nether_quartz_cutting_knife": "Faca de Corte de Quartzo do Nether",
+  "item.ae2.charged_staff": "Cajado Carregado",
+  "item.ae2.entropy_manipulator": "Manipulador de Entropia"
 }

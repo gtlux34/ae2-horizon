@@ -128,7 +128,7 @@ pub const WIRELESS: Battery = Battery { base: BUFFER, per_card: 1 };
 /// The item's battery, for the items that keep their charge and energy cards
 /// in this module's custom data: wireless terminals and portable cells.
 pub fn battery(id: &str) -> Option<Battery> {
-    if matches!(id, BASIC | CRAFT) { Some(WIRELESS) } else { crate::portable::cell_type(id).map(|_| crate::portable::BATTERY) }
+    if matches!(id, BASIC | CRAFT) { Some(WIRELESS) } else { crate::portable::cell_type(id).map(|_| crate::portable::BATTERY).or_else(|| crate::tools::battery(id)) }
 }
 
 fn cards(d: &Compound) -> i32 {
