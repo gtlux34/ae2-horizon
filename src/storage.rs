@@ -552,6 +552,14 @@ impl Storage {
             let mounted = crate::cables::mounted_id(host, level, pos).is_some();
             for face in Direction::ALL {
                 if mask & (1 << face as u8) == 0 { continue; }
+                if mounted && crate::cables::installed(&data, face) == Some(crate::buses::Kind::Formation) {
+                    let config = crate::buses::storage_config(host, &data, Some(face));
+                    let plane = crate::parts::FormationStorage::new(host, level, pos, face, config);
+                    let id = (storage.cells.len() + storage.external.len()) as u64;
+                    storage.network.mount(id, plane.config.priority, Box::new(plane));
+                    storage.external.push(id);
+                    continue;
+                }
                 if mounted {
                     if crate::cables::installed(&data, face) != Some(crate::buses::Kind::Storage) { continue; }
                 } else if !block_is(host, level, pos, crate::buses::STORAGE) || crate::buses::inventory_face(host, level, pos) != Some(face) { continue; }
@@ -609,6 +617,8 @@ impl Storage {
                 inventory.prepare_insert(host, key);
             } else if let Some(subnet)=storage.as_any().downcast_mut::<SubnetworkStorage>() {
                 subnet.storage.prepare_insert(host,key);
+            } else if let Some(plane)=storage.as_any().downcast_mut::<crate::parts::FormationStorage>() {
+                plane.prepare_insert(host,key);
             }
         }
     }
@@ -650,6 +660,8 @@ impl Storage {
                 if inventory.write(host, tx)? && let Some(entity) = inventory.entity && !changed.contains(&entity) { changed.push(entity); }
             } else if let Some(inventory)=storage.as_any().downcast_mut::<ExternalInventory<FluidResource>>() {
                 if inventory.write(host, tx)? && let Some(entity) = inventory.entity && !changed.contains(&entity) { changed.push(entity); }
+            } else if let Some(plane)=storage.as_any().downcast_mut::<crate::parts::FormationStorage>() {
+                plane.write(host, tx)?;
             } else if let Some(subnet)=storage.as_any().downcast_mut::<SubnetworkStorage>() {
                 for entity in subnet.storage.write(host,tx)? {
                     if !changed.contains(&entity) { changed.push(entity); }

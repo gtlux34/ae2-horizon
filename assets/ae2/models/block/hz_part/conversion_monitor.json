@@ -1,0 +1,72 @@
+{
+  "textures": {
+    "m0_sides": "ae2:block/part/monitor_sides",
+    "m0_sidesStatus": "ae2:block/part/monitor_sides_status",
+    "m0_back": "ae2:block/part/monitor_back",
+    "m0_front": "ae2:block/part/monitor_front",
+    "particle": "ae2:block/part/monitor_sides"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        2,
+        0.01
+      ],
+      "to": [
+        14,
+        14,
+        2
+      ],
+      "faces": {
+        "down": {
+          "texture": "#m0_sides"
+        },
+        "up": {
+          "texture": "#m0_sides"
+        },
+        "south": {
+          "texture": "#m0_back"
+        },
+        "east": {
+          "texture": "#m0_sides"
+        },
+        "north": {
+          "texture": "#m0_front"
+        },
+        "west": {
+          "texture": "#m0_sides"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        4,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        3
+      ],
+      "faces": {
+        "down": {
+          "texture": "#m0_sidesStatus"
+        },
+        "up": {
+          "texture": "#m0_sidesStatus"
+        },
+        "south": {
+          "texture": "#m0_back"
+        },
+        "east": {
+          "texture": "#m0_sidesStatus"
+        },
+        "west": {
+          "texture": "#m0_sidesStatus"
+        }
+      }
+    }
+  ]
+}

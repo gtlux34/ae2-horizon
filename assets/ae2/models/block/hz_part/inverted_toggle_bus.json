@@ -1,0 +1,190 @@
+{
+  "textures": {
+    "m0_bus": "ae2:block/part/toggle_bus",
+    "m0_sides": "ae2:block/part/monitor_sides_status",
+    "particle": "ae2:block/part/toggle_bus"
+  },
+  "elements": [
+    {
+      "from": [
+        6,
+        6,
+        0.01
+      ],
+      "to": [
+        10,
+        10,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            0,
+            8,
+            4
+          ],
+          "texture": "#m0_bus"
+        },
+        "east": {
+          "uv": [
+            8,
+            4,
+            4,
+            6
+          ],
+          "rotation": 90,
+          "texture": "#m0_bus"
+        },
+        "west": {
+          "uv": [
+            4,
+            6,
+            8,
+            4
+          ],
+          "rotation": 90,
+          "texture": "#m0_bus"
+        },
+        "up": {
+          "uv": [
+            4,
+            4,
+            8,
+            6
+          ],
+          "texture": "#m0_bus"
+        },
+        "down": {
+          "uv": [
+            8,
+            6,
+            4,
+            4
+          ],
+          "texture": "#m0_bus"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        6,
+        3
+      ],
+      "to": [
+        10,
+        10,
+        5
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          0,
+          0,
+          16
+        ]
+      },
+      "faces": {
+        "east": {
+          "uv": [
+            8,
+            6,
+            4,
+            4
+          ],
+          "rotation": 90,
+          "texture": "#m0_bus"
+        },
+        "south": {
+          "uv": [
+            8,
+            0,
+            4,
+            4
+          ],
+          "texture": "#m0_bus"
+        },
+        "west": {
+          "uv": [
+            4,
+            4,
+            8,
+            6
+          ],
+          "rotation": 90,
+          "texture": "#m0_bus"
+        },
+        "up": {
+          "uv": [
+            4,
+            6,
+            8,
+            4
+          ],
+          "texture": "#m0_bus"
+        },
+        "down": {
+          "uv": [
+            8,
+            4,
+            4,
+            6
+          ],
+          "texture": "#m0_bus"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        6,
+        2
+      ],
+      "to": [
+        10,
+        10,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            13,
+            6,
+            14,
+            10
+          ],
+          "texture": "#m0_sides"
+        },
+        "west": {
+          "uv": [
+            2,
+            6,
+            3,
+            10
+          ],
+          "texture": "#m0_sides"
+        },
+        "up": {
+          "uv": [
+            6,
+            2,
+            10,
+            3
+          ],
+          "texture": "#m0_sides"
+        },
+        "down": {
+          "uv": [
+            6,
+            13,
+            10,
+            14
+          ],
+          "texture": "#m0_sides"
+        }
+      }
+    }
+  ]
+}

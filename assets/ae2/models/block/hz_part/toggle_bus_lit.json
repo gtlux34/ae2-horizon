@@ -1,0 +1,48 @@
+{
+  "textures": {
+    "m0_indicator": "ae2:block/part/monitor_sides_status_on",
+    "particle": "ae2:block/part/monitor_sides_status_on"
+  },
+  "elements": [
+    {
+      "from": [
+        6,
+        6,
+        2
+      ],
+      "to": [
+        10,
+        10,
+        3
+      ],
+      "faces": {
+        "down": {
+          "texture": "#m0_indicator",
+          "neoforge_data": {
+            "color": "#FF5A479E"
+          }
+        },
+        "up": {
+          "texture": "#m0_indicator",
+          "neoforge_data": {
+            "color": "#FF5A479E"
+          }
+        },
+        "east": {
+          "texture": "#m0_indicator",
+          "neoforge_data": {
+            "color": "#FF5A479E"
+          }
+        },
+        "west": {
+          "texture": "#m0_indicator",
+          "neoforge_data": {
+            "color": "#FF5A479E"
+          }
+        }
+      },
+      "light_emission": 15,
+      "shade": false
+    }
+  ]
+}

@@ -470,13 +470,6 @@ pub(crate) fn signal(pos: Pos, toward: Direction) -> i32 {
     i32::from(SIGNALS.lock().unwrap().get(&End::new(pos, toward.opposite())).copied().unwrap_or(0))
 }
 
-/// The light a mounted cable gives (`light_emission`).
-pub(crate) fn light(host: &dyn Host, pos: Pos) -> Option<u8> {
-    let level = host.level(host.dimension())?;
-    let data = host.block_entity(level, pos)?.data(host)?;
-    Some(light_of(&data)).filter(|&l| l > 0)
-}
-
 /// The saved tunnel keys a client needs (the light it gives).
 pub(crate) fn sync_keys() -> impl Iterator<Item = String> { Direction::ALL.into_iter().map(key) }
 
@@ -578,10 +571,6 @@ fn retype(host: &mut dyn ServerHost, level: LevelRef, entity: BlockEntityRef, da
 pub(crate) fn register(r: &mut dyn Registrar) {
     let card = r.item_key(MEMORY_CARD);
     r.item_part(card, MemoryCard);
-    for id in [crate::cables::MOUNTED, crate::cables::MOUNTED_SMART] {
-        let key = r.block_key(id);
-        r.block_part(key, TunnelSignals);
-    }
 }
 
 /// `MemoryCardItem`: sneak-use clears it; its tooltip names the saved tunnel.
@@ -619,17 +608,6 @@ impl ItemPart for MemoryCard {
 /// `Platform.formatFrequency`-like: the frequency as four hex digits.
 pub(crate) fn format_frequency(freq: u16) -> String { format!("{:04X}", freq) }
 
-/// Redstone and light from the tunnels on a mounted cable.
-struct TunnelSignals;
-
-#[mod_api::horizon_part]
-impl BlockPart for TunnelSignals {
-    fn is_signal_source(&self, _: &dyn LevelHost, e: &mut IsSignalSourceEvent) { e.source = true; }
-    fn block_signal(&self, _: &dyn LevelHost, e: &mut BlockSignalEvent) {
-        e.signal = e.signal.max(signal([e.pos.x, e.pos.y, e.pos.z], e.face));
-    }
-    fn light_emission(&self, host: &dyn Host, e: &mut LightEmissionEvent) -> Option<u8> { light(host, [e.pos.x, e.pos.y, e.pos.z]) }
-}
 
 #[cfg(test)]
 mod tests {

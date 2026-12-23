@@ -33,7 +33,8 @@ impl Card {
             (crate::buses::IMPORT | crate::buses::EXPORT, Capacity) => 5,
             (crate::buses::IMPORT | crate::buses::EXPORT, Redstone | Fuzzy) => 1,
             (crate::buses::IMPORT, Inverter) | (crate::buses::EXPORT, Crafting) => 1,
-            (crate::buses::STORAGE, Capacity) => 5,
+            (crate::buses::STORAGE | crate::parts::FORMATION, Capacity) => 5,
+            (crate::parts::FORMATION, Fuzzy | Inverter) => 1,
             (crate::buses::STORAGE, Fuzzy | Inverter | Void) => 1,
             (crate::interface::BLOCK | crate::interface::FLAT, Fuzzy | Crafting) => 1,
             (crate::workbench::BLOCK, Fuzzy | Inverter | Equal | Void) => 1,
@@ -354,7 +355,7 @@ pub(crate) fn card_destination(host: &mut dyn ServerHost, player: u128, card: Ca
     None
 }
 
-const DEVICES: [&str; 11] = [crate::devices::IO,crate::devices::EMITTER,crate::inscriber::BLOCK, "ae2:vibration_chamber", crate::buses::IMPORT, crate::buses::EXPORT, crate::buses::STORAGE, crate::workbench::BLOCK, crate::autocrafting::ASSEMBLER, crate::interface::BLOCK, crate::interface::FLAT];
+const DEVICES: [&str; 12] = [crate::parts::FORMATION, crate::devices::IO,crate::devices::EMITTER,crate::inscriber::BLOCK, "ae2:vibration_chamber", crate::buses::IMPORT, crate::buses::EXPORT, crate::buses::STORAGE, crate::workbench::BLOCK, crate::autocrafting::ASSEMBLER, crate::interface::BLOCK, crate::interface::FLAT];
 
 fn has_panel(menu: &str) -> bool { DEVICES.contains(&menu) || crate::wireless::is_menu(menu) }
 
@@ -365,7 +366,7 @@ fn upgrade_count(menu: &str) -> usize {
         crate::devices::EMITTER=>1,
         crate::interface::BLOCK | crate::interface::FLAT => 2,
         crate::inscriber::BLOCK | crate::workbench::BLOCK => 4,
-        crate::autocrafting::ASSEMBLER | crate::buses::IMPORT | crate::buses::EXPORT | crate::buses::STORAGE => 5,
+        crate::autocrafting::ASSEMBLER | crate::buses::IMPORT | crate::buses::EXPORT | crate::buses::STORAGE | crate::parts::FORMATION => 5,
         _ => 0,
     }
 }

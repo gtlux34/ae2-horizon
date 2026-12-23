@@ -517,5 +517,16 @@
   "chat.ae2.SavedSettings": "Copied current device configuration to memory card.",
   "chat.ae2.SettingCleared": "Memory card cleared.",
   "exported_setting.ae2.exported_p2p_frequency": "P2P Frequency",
-  "exported_setting.ae2.exported_p2p_type": "P2P Type"
+  "exported_setting.ae2.exported_p2p_type": "P2P Type",
+  "item.ae2.monitor": "Bright Illuminated Panel",
+  "item.ae2.dark_monitor": "Dark Illuminated Panel",
+  "item.ae2.cable_anchor": "Cable Anchor",
+  "item.ae2.toggle_bus": "ME Toggle Bus",
+  "item.ae2.inverted_toggle_bus": "ME Inverted Toggle Bus",
+  "item.ae2.annihilation_plane": "ME Annihilation Plane",
+  "item.ae2.formation_plane": "ME Formation Plane",
+  "item.ae2.storage_monitor": "ME Storage Monitor",
+  "item.ae2.conversion_monitor": "ME Conversion Monitor",
+  "chat.ae2.isNowLocked": "Monitor is now Locked.",
+  "chat.ae2.isNowUnlocked": "Monitor is now Unlocked."
 }

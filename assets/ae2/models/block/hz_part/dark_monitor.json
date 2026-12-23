@@ -1,0 +1,137 @@
+{
+  "textures": {
+    "m0_sides": "ae2:block/part/monitor_sides",
+    "m0_back": "ae2:block/part/monitor_back_no_status",
+    "m0_front": "ae2:block/part/monitor_front",
+    "particle": "ae2:block/part/monitor_sides"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        2,
+        0.01
+      ],
+      "to": [
+        14,
+        14,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#m0_front"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            16,
+            14
+          ],
+          "texture": "#m0_sides"
+        },
+        "south": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#m0_back"
+        },
+        "west": {
+          "uv": [
+            0,
+            2,
+            2,
+            14
+          ],
+          "texture": "#m0_sides"
+        },
+        "up": {
+          "uv": [
+            2,
+            0,
+            14,
+            2
+          ],
+          "texture": "#m0_sides"
+        },
+        "down": {
+          "uv": [
+            2,
+            14,
+            14,
+            16
+          ],
+          "texture": "#m0_sides"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        4,
+        2
+      ],
+      "to": [
+        12,
+        12,
+        3
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            11,
+            4,
+            12,
+            12
+          ],
+          "texture": "#m0_back"
+        },
+        "south": {
+          "uv": [
+            4,
+            4,
+            12,
+            12
+          ],
+          "texture": "#m0_back"
+        },
+        "west": {
+          "uv": [
+            4,
+            4,
+            5,
+            12
+          ],
+          "texture": "#m0_back"
+        },
+        "up": {
+          "uv": [
+            4,
+            4,
+            12,
+            5
+          ],
+          "texture": "#m0_back"
+        },
+        "down": {
+          "uv": [
+            4,
+            11,
+            12,
+            12
+          ],
+          "texture": "#m0_back"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "textures": {
+    "m0_indicator": "ae2:block/part/monitor_sides_status_off",
+    "particle": "ae2:block/part/monitor_sides_status_off"
+  },
+  "elements": [
+    {
+      "from": [
+        6,
+        6,
+        2
+      ],
+      "to": [
+        10,
+        10,
+        3
+      ],
+      "faces": {
+        "down": {
+          "texture": "#m0_indicator"
+        },
+        "up": {
+          "texture": "#m0_indicator"
+        },
+        "east": {
+          "texture": "#m0_indicator"
+        },
+        "west": {
+          "texture": "#m0_indicator"
+        }
+      }
+    }
+  ]
+}

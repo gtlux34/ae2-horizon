@@ -54,7 +54,9 @@
     "ae2:quartz_fiber",
     "ae2:formation_core",
     "ae2:annihilation_core",
+    "ae2:monitor",
     "ae2:semi_dark_monitor",
+    "ae2:dark_monitor",
     "ae2:network_tool",
     "ae2:memory_card",
     "ae2:item_cell_housing",
@@ -273,6 +275,13 @@
     "ae2:fluid_p2p_tunnel",
     "ae2:fe_p2p_tunnel",
     "ae2:redstone_p2p_tunnel",
-    "ae2:light_p2p_tunnel"
+    "ae2:light_p2p_tunnel",
+    "ae2:cable_anchor",
+    "ae2:toggle_bus",
+    "ae2:inverted_toggle_bus",
+    "ae2:annihilation_plane",
+    "ae2:formation_plane",
+    "ae2:storage_monitor",
+    "ae2:conversion_monitor"
   ]
 }

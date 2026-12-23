@@ -7,7 +7,7 @@ use mod_api::*;
 pub(crate) const GLASS: &str = "ae2:fluix_glass_cable";
 pub(crate) const MOUNTED: &str = "ae2:mounted_fluix_glass_cable";
 pub(crate) const MOUNTED_SMART: &str = "ae2:mounted_fluix_smart_cable";
-const WRENCHES: [&str; 3] = ["ae2:certus_quartz_wrench", "ae2:nether_quartz_wrench", crate::network_status::TOOL];
+pub(crate) const WRENCHES: [&str; 3] = ["ae2:certus_quartz_wrench", "ae2:nether_quartz_wrench", crate::network_status::TOOL];
 const CONNECTOR: &str = "ae2:block/hz_part/bus_cable_mount";
 const SOURCE: &str = "ae2_cable_type";
 pub(crate) const NEIGHBORS: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
@@ -182,6 +182,10 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
                 }
                 return Some(result);
             }
+            if let Some((side, kind)) = mounted && kind.monitor()
+                && let Some(result) = crate::parts::use_monitor(host, click, level, side, kind) {
+                return Some(result);
+            }
             if let Some((side, kind)) = mounted && player.is_secondary_use_active(host) != Some(true) {
                 return match kind{
                     Kind::Interface=>interfaces.open_mounted(host,click,side),
@@ -190,7 +194,8 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
                     Kind::Access=>m.pattern_access.open(host,click),
                     Kind::Provider=>crate::devices::open_flat(host,click),
                     Kind::Acceptor=>None,
-                    _ if kind.tunnel()=>None,
+                    Kind::Formation=>buses.open(host,click,kind,Some(side)),
+                    _ if !matches!(kind,Kind::Import|Kind::Export|Kind::Storage)=>None,
                     _=>buses.open(host,click,kind,Some(side))
                 };
             }
@@ -224,12 +229,21 @@ fn hit_bus(click: &BlockClick<'_>, data: &Compound, smart: bool) -> Option<(Dire
         let kind = installed(data, side)?;
         let normal = side.normal();
         let depth = local.iter().zip(normal).map(|(&point, direction)| (0.5 - point) * f64::from(direction)).sum::<f64>() + 0.5;
-        let radius = if depth < 0.127 { if kind.index()>=2 { 0.46 } else { 0.252 } } else { 0.1895 };
+        let radius = if depth < 0.127 { face_radius(kind) } else { 0.1895 };
         let neck = if smart { 5.0 / 16.0 } else { 6.0 / 16.0 };
         if depth > neck + 0.002 || depth < -0.002 { return None; }
         local.iter().zip(normal).all(|(&point, direction)| direction != 0 || (point - 0.5).abs() <= radius)
             .then_some((side, kind))
     })
+}
+
+/// Half the width of a part's face plate (`getBoxes`), for hit tests.
+fn face_radius(kind: Kind) -> f64 {
+    match kind {
+        Kind::Annihilation | Kind::Formation => 0.5,
+        Kind::Anchor | Kind::Toggle | Kind::InvertedToggle | Kind::Import | Kind::Export => 0.252,
+        _ => 0.46,
+    }
 }
 
 fn cable_state(host: &dyn Host, level: LevelRef, pos: [i32; 3], mask: u8, powered: bool, original:&str) -> Option<BlockState> {
@@ -370,7 +384,7 @@ impl BlockEntityPart for MountedCable {
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
         Some(Direction::ALL.into_iter().map(|face| mount_key(face).to_owned())
-            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE].map(str::to_owned)).chain(crate::p2p::sync_keys()).filter_map(|name| {
+            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE].map(str::to_owned)).chain(crate::p2p::sync_keys()).chain(crate::parts::sync_keys()).filter_map(|name| {
             let key = name.as_str().into();
             let value = event.entity.nbt.get(&key)?.clone();
             Some((key, value))
@@ -382,6 +396,7 @@ impl BlockEntityPart for MountedCable {
         let Some(level) = host.level(host.dimension()) else { return };
         if Direction::ALL.into_iter().any(|f|installed(&event.entity.nbt,f)==Some(Kind::Acceptor)){self.power.sample(host.dimension(),event.pos,0);}
         crate::p2p::tick(host, level, event.pos, &event.entity.nbt);
+        crate::parts::tick(host, level, event.pos, &event.entity.nbt);
         let _source = CableTickGuard::enter(level,event.pos,&event.entity.nbt);
         let Some(tick) = level.game_time(host) else { return };
         if tick.rem_euclid(4)==0 {for face in Direction::ALL {if installed(&event.entity.nbt,face)==Some(Kind::Interface) {self.interfaces.queue_mount(level,event.pos,face);}}}
@@ -407,6 +422,7 @@ impl BlockEntityPart for MountedCable {
         }
         if Direction::ALL.into_iter().any(|f|installed(&event.entity.nbt,f)==Some(Kind::Provider)){crate::autocrafting::queue_provider(level,event.pos);}
         let access = power::access_mounted(host, level, event.pos);
+        if let Some((network, mask)) = access.as_ref() { crate::parts::tick_planes(host, level, event.pos, &event.entity.nbt, network, *mask); }
         buses::tick_mounts(host, level, event, tick, access.as_ref().map(|(network, active)| (network, *active)));
     }
 
@@ -444,11 +460,13 @@ impl BlockEntityPart for MountedCable {
             };
             event.draw.push();
             if angle != 0.0 { event.draw.rotate_about(axis, angle, [0.5; 3]); }
-            for name in [model_name(kind, ""), model_name(kind, if lit { "_lit" } else { "_unlit" }), CONNECTOR.to_owned()] {
+            let connector = (!matches!(kind, Kind::Anchor)).then(|| CONNECTOR.to_owned());
+            for name in [model_name(kind, ""), model_name(kind, if lit { "_lit" } else { "_unlit" })].into_iter().chain(connector) {
                 if let Ok(id) = Identifier::parse(&name) && let Ok(model) = host.render_assets().model(&id) {
                     let _ = event.draw.terrain_model(model, TerrainModelOptions::default());
                 }
             }
+            if kind.monitor() { crate::parts::draw_monitor(host, event.draw, &event.entity.nbt, side); }
             event.draw.pop();
         }
         event.draw.keep();

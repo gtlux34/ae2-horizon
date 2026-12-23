@@ -140,6 +140,7 @@ fn mounted_idle(part: buses::Kind) -> u32 {
     match part {
         buses::Kind::Acceptor => 0,
         kind if kind.tunnel() => crate::p2p::idle(kind),
+        kind if crate::parts::idle(kind).is_some() => crate::parts::idle(kind).unwrap_or(0),
         buses::Kind::Provider | buses::Kind::Interface => Kind::Provider.idle(),
         _ => Kind::Bus.idle(),
     }
@@ -517,7 +518,9 @@ fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Dire
         return buses::inventory_face(host, level, pos).is_some_and(|face| side == face.opposite());
     }
     if kind.mounted() {
-        return level.block_state(host, pos).is_some_and(|state| !cables::mounted_on(host, state, side));
+        // ToggleBusPart: an enabled toggle bus joins its cable to what it faces.
+        return level.block_state(host, pos).is_some_and(|state| !cables::mounted_on(host, state, side))
+            || crate::parts::toggle_open(host, level, pos, side);
     }
     if !matches!(kind, Kind::Charger | Kind::Accelerator) {
         return true;
@@ -568,9 +571,12 @@ impl Channels {
                 let mask = cables::mount_mask(host, state);
                 let parts = std::array::from_fn(|face| {
                     if mask & (1 << face) == 0 { return None; }
+                    let part_kind=cables::data_at(host,level,pos).and_then(|data|cables::installed(&data,Direction::ALL[face]));
+                    // CableAnchorPart has no grid node; panels, toggle buses and the acceptor need no channel.
+                    if part_kind.is_some_and(buses::Kind::nodeless) { return None; }
                     let part = next_id;
                     next_id += 1;
-                    let passive=cables::data_at(host,level,pos).and_then(|data|cables::installed(&data,Direction::ALL[face]))==Some(buses::Kind::Acceptor);
+                    let passive=part_kind.is_some_and(buses::Kind::passive);
                     network.add_node(part, if passive{grid::NodeKind::passive(0.)}else{grid::NodeKind::device(0.5)}, pos);
                     network.connect(id, part);
                     Some(part)

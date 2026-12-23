@@ -25,6 +25,7 @@ mod network_status;
 mod placement;
 mod portable;
 mod p2p;
+mod parts;
 mod pattern_terminal;
 mod pattern_access;
 mod patterns;
@@ -162,6 +163,7 @@ impl Hooks for Mod {
         self.pattern_terminals.register(registrar);
         self.pattern_access.register(registrar);
         p2p::register(registrar);
+        parts::register(registrar);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
@@ -325,6 +327,11 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
+    fn left_click_block(&self, host: &mut dyn ServerHost, event: &mut LeftClickBlockEvent) -> Flow {
+        // ConversionMonitorPart.onClicked: a left click takes items instead of digging.
+        if parts::left_click(host, event.pos, event.face) { Flow::Cancel } else { Flow::Continue }
+    }
+
     fn use_item_on_block(&self, host: HostSide<'_>, event: &mut UseItemOnBlockEvent<'_>) -> Flow {
         let phase = if event.click.stack.is_some() { UsePhase::ItemBeforeBlock } else { UsePhase::Block };
         if event.phase == UsePhase::ItemBeforeBlock && let HostSide::Client(client) = &host
@@ -384,6 +391,7 @@ impl Hooks for Mod {
         autocrafting::reset_cpu_server();
         self.power.reset();
         p2p::clear_all();
+        parts::reset();
         self.network_status.reset();
         self.water.reset();
         self.glass.reset();

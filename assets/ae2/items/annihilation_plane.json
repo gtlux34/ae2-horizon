@@ -1,0 +1,28 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "ae2:item/annihilation_plane",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -1
+      },
+      {
+        "type": "minecraft:constant",
+        "value": -10860642
+      },
+      {
+        "type": "minecraft:constant",
+        "value": -7250483
+      },
+      {
+        "type": "minecraft:constant",
+        "value": -1924125
+      },
+      {
+        "type": "minecraft:constant",
+        "value": -5169050
+      }
+    ]
+  }
+}

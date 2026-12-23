@@ -1,0 +1,146 @@
+{
+  "textures": {
+    "front": "ae2:block/part/formation_plane",
+    "back": "ae2:block/part/transition_plane_back",
+    "sides": "ae2:block/part/plane_sides",
+    "particle": "ae2:block/part/plane_sides"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        1,
+        0.01
+      ],
+      "to": [
+        15,
+        15,
+        1
+      ],
+      "faces": {
+        "north": {
+          "texture": "#front",
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ]
+        },
+        "south": {
+          "texture": "#back",
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ]
+        },
+        "east": {
+          "texture": "#sides",
+          "uv": [
+            0,
+            1,
+            1,
+            15
+          ]
+        },
+        "west": {
+          "texture": "#sides",
+          "uv": [
+            0,
+            1,
+            1,
+            15
+          ]
+        },
+        "up": {
+          "texture": "#sides",
+          "uv": [
+            1,
+            0,
+            15,
+            1
+          ]
+        },
+        "down": {
+          "texture": "#sides",
+          "uv": [
+            1,
+            0,
+            15,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        5,
+        1
+      ],
+      "to": [
+        11,
+        11,
+        2
+      ],
+      "faces": {
+        "north": {
+          "texture": "#sides",
+          "uv": [
+            5,
+            5,
+            11,
+            11
+          ]
+        },
+        "south": {
+          "texture": "#sides",
+          "uv": [
+            5,
+            5,
+            11,
+            11
+          ]
+        },
+        "east": {
+          "texture": "#sides",
+          "uv": [
+            0,
+            5,
+            1,
+            11
+          ]
+        },
+        "west": {
+          "texture": "#sides",
+          "uv": [
+            0,
+            5,
+            1,
+            11
+          ]
+        },
+        "up": {
+          "texture": "#sides",
+          "uv": [
+            5,
+            0,
+            11,
+            1
+          ]
+        },
+        "down": {
+          "texture": "#sides",
+          "uv": [
+            5,
+            0,
+            11,
+            1
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "textures": {
+    "m0_base": "ae2:block/part/cable_anchor",
+    "particle": "ae2:block/part/cable_anchor"
+  },
+  "elements": [
+    {
+      "from": [
+        7,
+        7,
+        0.01
+      ],
+      "to": [
+        9,
+        9,
+        6
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6,
+            0,
+            8,
+            2
+          ],
+          "texture": "#m0_base"
+        },
+        "east": {
+          "uv": [
+            0,
+            4,
+            6,
+            6
+          ],
+          "texture": "#m0_base"
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            4
+          ],
+          "texture": "#m0_base"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            6,
+            2
+          ],
+          "texture": "#m0_base"
+        },
+        "up": {
+          "uv": [
+            0,
+            2,
+            6,
+            4
+          ],
+          "rotation": 90,
+          "texture": "#m0_base"
+        },
+        "down": {
+          "uv": [
+            0,
+            6,
+            6,
+            8
+          ],
+          "rotation": 90,
+          "texture": "#m0_base"
+        }
+      }
+    }
+  ]
+}

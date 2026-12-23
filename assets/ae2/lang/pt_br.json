@@ -517,5 +517,16 @@
   "chat.ae2.SavedSettings": "Configuração atual do dispositivo copiada para o cartão de memória.",
   "chat.ae2.SettingCleared": "Cartão de memória limpo.",
   "exported_setting.ae2.exported_p2p_frequency": "Frequência P2P",
-  "exported_setting.ae2.exported_p2p_type": "Tipo de P2P"
+  "exported_setting.ae2.exported_p2p_type": "Tipo de P2P",
+  "item.ae2.monitor": "Painel Iluminado Claro",
+  "item.ae2.dark_monitor": "Painel Iluminado Escuro",
+  "item.ae2.cable_anchor": "Âncora de Cabo",
+  "item.ae2.toggle_bus": "Barramento Alternável",
+  "item.ae2.inverted_toggle_bus": "Barramento Alternável Invertido",
+  "item.ae2.annihilation_plane": "Plano de Aniquilação",
+  "item.ae2.formation_plane": "Plano de Formação",
+  "item.ae2.storage_monitor": "Monitor de Armazenamento ME",
+  "item.ae2.conversion_monitor": "Monitor de Conversão ME",
+  "chat.ae2.isNowLocked": "O monitor agora está bloqueado.",
+  "chat.ae2.isNowUnlocked": "O monitor agora está desbloqueado."
 }

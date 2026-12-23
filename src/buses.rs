@@ -134,19 +134,35 @@ fn byte(data: &Compound, name: &str) -> u8 {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind { Import, Export, Storage, Interface, Terminal, Craft, Pattern, Access, Provider, Acceptor,
-    MeTunnel, ItemTunnel, FluidTunnel, FeTunnel, RedstoneTunnel, LightTunnel }
+    MeTunnel, ItemTunnel, FluidTunnel, FeTunnel, RedstoneTunnel, LightTunnel,
+    Monitor, SemiDarkMonitor, DarkMonitor, Anchor, Toggle, InvertedToggle,
+    Annihilation, Formation, StorageMonitor, ConversionMonitor }
 impl Kind {
-    pub const COUNT:usize=16;
+    pub const COUNT:usize=26;
     pub const ALL:[Self;Self::COUNT]=[Self::Import,Self::Export,Self::Storage,Self::Interface,Self::Terminal,Self::Craft,Self::Pattern,Self::Access,Self::Provider,Self::Acceptor,
-        Self::MeTunnel,Self::ItemTunnel,Self::FluidTunnel,Self::FeTunnel,Self::RedstoneTunnel,Self::LightTunnel];
+        Self::MeTunnel,Self::ItemTunnel,Self::FluidTunnel,Self::FeTunnel,Self::RedstoneTunnel,Self::LightTunnel,
+        Self::Monitor,Self::SemiDarkMonitor,Self::DarkMonitor,Self::Anchor,Self::Toggle,Self::InvertedToggle,
+        Self::Annihilation,Self::Formation,Self::StorageMonitor,Self::ConversionMonitor];
     pub(crate) fn id(self)->&'static str{[IMPORT,EXPORT,STORAGE,crate::interface::FLAT,crate::terminal::BLOCK,crate::crafting_terminal::BLOCK,crate::pattern_terminal::BLOCK,crate::pattern_access::BLOCK,crate::devices::FLAT,"ae2:cable_energy_acceptor",
-        crate::p2p::ME,crate::p2p::ITEM,crate::p2p::FLUID,crate::p2p::FE,crate::p2p::REDSTONE,crate::p2p::LIGHT][self.index()]}
+        crate::p2p::ME,crate::p2p::ITEM,crate::p2p::FLUID,crate::p2p::FE,crate::p2p::REDSTONE,crate::p2p::LIGHT,
+        crate::parts::MONITOR,crate::parts::SEMI_DARK_MONITOR,crate::parts::DARK_MONITOR,crate::parts::ANCHOR,crate::parts::TOGGLE,crate::parts::INVERTED_TOGGLE,
+        crate::parts::ANNIHILATION,crate::parts::FORMATION,crate::parts::STORAGE_MONITOR,crate::parts::CONVERSION_MONITOR][self.index()]}
     /// A P2P tunnel (`P2PTunnelPart`).
-    pub(crate) fn tunnel(self)->bool{self.index()>=Self::MeTunnel.index()}
+    pub(crate) fn tunnel(self)->bool{(Self::MeTunnel.index()..=Self::LightTunnel.index()).contains(&self.index())}
+    /// An illuminated panel (`AbstractPanelPart`).
+    pub(crate) fn panel(self)->bool{matches!(self,Self::Monitor|Self::SemiDarkMonitor|Self::DarkMonitor)}
+    /// A toggle bus (`ToggleBusPart`, `InvertedToggleBusPart`).
+    pub(crate) fn toggle(self)->bool{matches!(self,Self::Toggle|Self::InvertedToggle)}
+    /// A storage or conversion monitor (`AbstractMonitorPart`).
+    pub(crate) fn monitor(self)->bool{matches!(self,Self::StorageMonitor|Self::ConversionMonitor)}
+    /// Works without a channel: the acceptor, panels and toggle buses.
+    pub(crate) fn passive(self)->bool{self==Self::Acceptor||self.panel()||self.toggle()}
+    /// Has no grid node at all (`CableAnchorPart`).
+    pub(crate) fn nodeless(self)->bool{self==Self::Anchor}
     /// One of a kind on a cable: the terminals and the pattern provider.
     pub(crate) fn single(self)->bool{(4..10).contains(&self.index())}
     pub(crate) fn from_id(id:&str)->Option<Self>{Self::ALL.into_iter().find(|k|k.id()==id)}
-    fn title(self)->&'static str{match self{Self::Import=>"block.ae2.import_bus",Self::Export=>"block.ae2.export_bus",Self::Storage=>"block.ae2.storage_bus",_=>"block.ae2.interface"}}
+    fn title(self)->&'static str{match self{Self::Import=>"block.ae2.import_bus",Self::Export=>"block.ae2.export_bus",Self::Storage=>"block.ae2.storage_bus",Self::Formation=>"item.ae2.formation_plane",_=>"block.ae2.interface"}}
     pub(crate) fn index(self)->usize{self as usize}
     fn slots(self) -> usize { if self == Self::Storage { SLOTS + 3 } else { SLOTS } }
 }
@@ -193,6 +209,8 @@ struct Session {
 
 impl Buses {
     pub(crate) fn register(self: &Arc<Self>, registrar: &mut dyn Registrar) -> [ItemKey; Kind::COUNT] {
+        // FormationPlanePart's menu: filter and cards, like the storage bus without its own buttons.
+        registrar.menu_part(crate::parts::FORMATION, BusScreen { kind: Kind::Formation });
         for kind in [Kind::Import, Kind::Export, Kind::Storage] {
             let id = kind.id();
             let block = registrar.block_key(id);
@@ -608,6 +626,7 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
         Some(IMPORT) => (Kind::Import.title(), "ME Import Bus"),
         Some(EXPORT) => (Kind::Export.title(), "ME Export Bus"),
         Some(STORAGE) => (Kind::Storage.title(), "ME Storage Bus"),
+        Some(crate::parts::FORMATION) => (Kind::Formation.title(), "Formation Plane"),
         _ => return,
     };
     let [x, y, _, _] = screen.rect;
@@ -638,7 +657,7 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
 }
 
 pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
-    if !matches!(screen.menu, Some(IMPORT | EXPORT | STORAGE)) { return; }
+    if !matches!(screen.menu, Some(IMPORT | EXPORT | STORAGE | crate::parts::FORMATION)) { return; }
     let Some(menu) = host.screen_menu() else { return; };
     let [x, y, _, _] = screen.rect;
     if screen.menu==Some(STORAGE) {
@@ -707,7 +726,7 @@ pub(crate) fn move_settings(data: &Compound, from: Option<Direction>, target: &m
 }
 
 pub(crate) fn clear_settings(data: &mut Compound, mount: Option<Direction>) {
-    if let Some(face) = mount { crate::p2p::clear(data, face); }
+    if let Some(face) = mount { crate::p2p::clear(data, face); crate::parts::clear(data, face); }
     data.remove(&filter_key(mount).into());
     data.remove(&settings_key(mount).into());
     data.remove(&signal_key(mount).as_str().into());

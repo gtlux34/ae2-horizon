@@ -1,0 +1,28 @@
+{
+  "textures": {
+    "m0_lights": "ae2:block/part/monitor_light",
+    "particle": "ae2:block/part/monitor_light"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        2,
+        0.01
+      ],
+      "to": [
+        14,
+        14,
+        2
+      ],
+      "faces": {
+        "north": {
+          "texture": "#m0_lights",
+          "neoforge_data": {
+            "color": "#FFE2A3E3"
+          }
+        }
+      }
+    }
+  ]
+}
