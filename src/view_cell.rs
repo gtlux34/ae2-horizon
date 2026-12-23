@@ -23,7 +23,8 @@ impl ItemPart for ViewCell {
     fn use_item(&self, side: HostSide<'_>, e: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
         if e.hand != Hand::Main { return None; }
         if let HostSide::Server(host) = side {
-            toggle(host, e.player, &ItemPlace::PlayerHand {player:e.player,hand:e.hand});
+            let place = crate::selected_place(host, e.player)?;
+            toggle(host, e.player, &place);
         }
         Some(InteractionResult::Consume)
     }

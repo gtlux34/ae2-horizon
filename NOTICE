@@ -17,6 +17,10 @@ COPYING.CC-BY-NC-SA-3.0 contains the complete license text.
 
 Visual assets are based on the official Applied Energistics 2 26.3.3-alpha NeoForge release.
 https://modrinth.com/mod/ae2/version/xByGLM4z
+The View Cell icon, additional recipes and behavior in preview 7 follow
+Applied Energistics 2 NeoForge 26.4.1-alpha.
+https://modrinth.com/mod/ae2/version/4pgZQmq7
+https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/v26.4.1-alpha
 Compass pointer frames, menus and block models are adapted to Horizon's renderer.
 Upstream text and translations are distributed under CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/

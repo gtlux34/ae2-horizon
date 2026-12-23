@@ -4,6 +4,13 @@ mod capabilities;
 mod devices;
 mod wireless;
 
+// PlayerHand is an infinite source in creative. Settings and disassembly
+// must replace the exact selected stack in both game modes.
+fn selected_place(host: &dyn ServerHost, player: u128) -> Option<ItemPlace> {
+    let slot = host.player(player)?.selected_slot(host)? as i32;
+    Some(ItemPlace::PlayerSlot { player, slot })
+}
+
 /// Horizon c666da0 stores position and an optional empty-slot icon together.
 fn screen_slot(position: [f32;2]) -> Option<ScreenSlot> {
     Some(ScreenSlot { position, no_item_icon: None })
@@ -359,9 +366,9 @@ impl Hooks for Mod {
     fn use_item_on_block(&self, host: HostSide<'_>, event: &mut UseItemOnBlockEvent<'_>) -> Flow {
         let phase = if event.click.stack.is_some() { UsePhase::ItemBeforeBlock } else { UsePhase::Block };
         if event.phase == UsePhase::ItemBeforeBlock && let HostSide::Client(client) = &host
-            && network_status::predict_interact(*client, event.click) {
+            && (memory::predict_interact(*client, event.click) || network_status::predict_interact(*client, event.click)) {
             // The block-use packet is still sent. Consuming prediction prevents
-            // the same right click from also opening the tool's air-use menu.
+            // the same right click from also opening the tool's air-use menu or clearing a just-written memory card.
             *event.cancellation_result = InteractionResult::Consume;
             return Flow::Cancel;
         }

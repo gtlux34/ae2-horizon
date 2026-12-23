@@ -48,7 +48,11 @@ pub(crate) fn disassemble(host: &mut dyn ServerHost, e: &UseItemEvent<'_>) -> Op
     let stack = e.stack;
     let id = stack.item().id(host);
     let inv = storage::read_inventory(host, stack)?;
-    if stack.count()!=1 || inv.stored_item_types()!=0 { return None; }
+    if stack.count()!=1 { return None; }
+    if inv.stored_item_types()!=0 {
+        let _ = host.player(e.player)?.action_bar(host, Text::translate("gui.ae2.horizon.empty_required", vec![]));
+        return Some(InteractionResult::Consume);
+    }
     let mut parts = Vec::new();
     let housing = if id.contains("fluid") {"ae2:fluid_cell_housing"} else {"ae2:item_cell_housing"};
     parts.push(storage::item_stack(host, housing, 1)?);
@@ -58,12 +62,14 @@ pub(crate) fn disassemble(host: &mut dyn ServerHost, e: &UseItemEvent<'_>) -> Op
     }
     if crate::portable::is_cell(&id) {
         parts.push(storage::item_stack(host, "ae2:me_chest", 1)?);
-        parts.push(storage::item_stack(host, "ae2:energy_cell", 1)?);
+        let mut energy = storage::item_stack(host, "ae2:energy_cell", 1)?;
+        crate::power::return_portable_charge(&mut energy, wireless::energy(crate::portable::BATTERY, stack).0)?;
+        parts.push(energy);
         for i in 0..2 {
             if let Some(card) = wireless::card(host, &wireless::data(stack), i) { parts.push(card); }
         }
     }
-    let hand = ItemPlace::PlayerHand {player:e.player, hand:e.hand};
+    let hand = crate::selected_place(host, e.player)?;
     let done = host.transaction(|host,tx| {
         if hand.extract(host,tx,&ItemResource::of(stack),1)!=1 {return Err(());}
         for part in parts {

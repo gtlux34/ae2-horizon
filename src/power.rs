@@ -1084,15 +1084,27 @@ pub(crate) fn retain_charge(level: &dyn LevelHost, event: &mut BlockDropsEvent<'
     if energy <= 0 {
         return;
     }
-    let data: Compound = [("id".into(), Tag::String(block.into())), ("energy".into(), Tag::Int(energy))].into();
-    let ratio = energy as f32 / kind.capacity() as f32;
-    let display: Compound = [("floats".into(), Tag::List(vec![Tag::Float(ratio.min(1.0).to_bits())]))].into();
     for drop in &mut *event.drops {
-        let mut components = drop.stack.components().map(Compound::from).unwrap_or_default();
-        components.insert("minecraft:block_entity_data".into(), Tag::Compound(data.clone()));
-        components.insert("minecraft:custom_model_data".into(), Tag::Compound(display.clone()));
-        let _ = drop.stack.set_components(components);
+        let _ = write_cell_energy(&mut drop.stack, kind, energy);
     }
+}
+
+fn write_cell_energy(stack: &mut ItemStack, kind: Kind, energy: i32) -> Option<()> {
+    let energy = energy.clamp(0, kind.capacity() as i32);
+    if energy == 0 { return Some(()); }
+    let data: Compound = [("id".into(), Tag::String(kind.id().into())), ("energy".into(), Tag::Int(energy))].into();
+    let ratio = energy as f32 / kind.capacity() as f32;
+    let display: Compound = [("floats".into(), Tag::List(vec![Tag::Float(ratio.to_bits())]))].into();
+    let mut components = stack.components().map(Compound::from).unwrap_or_default();
+    components.insert("minecraft:block_entity_data".into(), Tag::Compound(data));
+    components.insert("minecraft:custom_model_data".into(), Tag::Compound(display));
+    stack.set_components(components).ok()?;
+    Some(())
+}
+
+/// NeoForge pours portable power back into the energy cell up to its capacity.
+pub(crate) fn return_portable_charge(stack: &mut ItemStack, ae: i32) -> Option<()> {
+    write_cell_energy(stack, Kind::Cell, ae.saturating_mul(MILLI_AE as i32))
 }
 
 struct ResonancePlacement;

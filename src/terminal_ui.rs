@@ -565,6 +565,12 @@ impl TerminalUi {
         }
         let bottom = if crafting || pattern { 180.0 } else { 99.0 };
         tile(draw, texture, [0.0, 71.0, 195.0, bottom], [x, y + 17.0 + row_height(screen)]);
+        // The generic chest menu draws its own fixed dark labels after us.
+        // Keep the two strips beneath those labels bright enough to read.
+        if dark() && !pattern && !crafting && !handheld {
+            draw.sprite(texture,[0.,0.,195.,17.],[x,y,195.,17.],Some(0xffced4e5));
+            draw.sprite(texture,[0.,72.,176.,13.],[x,y+18.+row_height(screen),176.,13.],Some(0xffced4e5));
+        }
         if pattern {
             draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], ink(), false);
             pattern_terminal::background(host, draw, screen, &view);

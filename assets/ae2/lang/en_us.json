@@ -1,4 +1,5 @@
 {
+  "gui.ae2.horizon.empty_required": "Empty the cell before disassembling it.",
   "gui.ae2.horizon.view_filters": "Active filters · Shift-click a cell to toggle",
   "gui.ae2.horizon.dark_mode": "Dark mode",
   "item.ae2.facade": "Cable Facade",

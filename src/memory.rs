@@ -48,12 +48,28 @@ pub(crate) fn store(host:&mut dyn ServerHost, player:u128, stack:&ItemStack, dat
                     update:Option<(BlockEntityRef,Compound)>) -> bool {
     let mut saved=stack.clone();
     if !wireless::save(&mut saved,data) {return false;}
-    let hand=ItemPlace::PlayerHand{player,hand:Hand::Main};
+    let Some(hand) = crate::selected_place(host, player) else {return false;};
     host.transaction(|host,tx| {
         if hand.exchange(host,tx,&ItemResource::of(&saved),1)!=1 {return Err(());}
         if let Some((be,data))=update && be.replace_data(host,data)!=Ok(true) {return Err(());}
         Ok(())
     }).is_ok()
+}
+
+fn supported(id: &str) -> bool {
+    fields(id).is_some() || matches!(id,buses::IMPORT|buses::EXPORT|buses::STORAGE|crate::parts::FORMATION|interface::BLOCK)
+}
+
+// A client-side Pass queues a second use in air. While sneaking that packet
+// clears the card immediately after the server saves the block's settings.
+pub(crate) fn predict_interact(host: &dyn ClientHost, click: &BlockClick<'_>) -> bool {
+    if click.hand != Hand::Main || !click.stack.is_some_and(|s| s.item().id(host) == p2p::MEMORY_CARD) {
+        return false;
+    }
+    host.level(host.dimension()).and_then(|level| level.block(host, click.pos)).is_some_and(|block| {
+        let id = block.id(host);
+        matches!(id.as_str(), cables::MOUNTED | cables::MOUNTED_SMART) || supported(canonical(&id))
+    })
 }
 
 pub(crate) fn interact(host:&mut dyn ServerHost, click:&BlockClick<'_>) -> Option<InteractionResult> {
@@ -69,7 +85,7 @@ pub(crate) fn interact(host:&mut dyn ServerHost, click:&BlockClick<'_>) -> Optio
         if kind.tunnel(){return None;}
         (canonical(kind.id()),Some(face))
     } else {(canonical(&block),None)};
-    if fields(id).is_none() && !matches!(id,buses::IMPORT|buses::EXPORT|buses::STORAGE|crate::parts::FORMATION|interface::BLOCK) {return None;}
+    if !supported(id) {return None;}
     if player.may_build(host)!=Some(true) {return Some(InteractionResult::Fail);}
     let saving=player.is_secondary_use_active(host)==Some(true);
     let ok=if saving {

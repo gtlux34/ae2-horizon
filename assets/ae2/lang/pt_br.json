@@ -1,4 +1,5 @@
 {
+  "gui.ae2.horizon.empty_required": "Esvazie a célula antes de desmontá-la.",
   "gui.ae2.horizon.view_filters": "Filtros ativos · Shift + clique na célula para alternar",
   "gui.ae2.horizon.dark_mode": "Modo escuro",
   "item.ae2.facade": "Fachada de Cabo",

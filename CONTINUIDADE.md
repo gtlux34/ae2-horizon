@@ -5,7 +5,7 @@
 Base de comportamento e receitas em [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O jogo continua no Minecraft 26.3, SDK `c666da0`. A prévia 6.1 continua instalada até a validação final.
 
 - Etapa 1 concluída em código. Os 72 testes Rust passaram. As portáteis entram no Gabinete, no Baú e na Porta de E/S. A grade ME reconhece 40 melhorias de células. Shift + usar desmonta uma célula vazia se houver espaço. A Célula de Visualização usa a Bancada de Células e fica no inventário, com até cinco filtros ativos por jogador. Use a célula na mão ou Shift + clique no inventário de um terminal ME para alternar.
-- Etapa 2 implementada. Cartão de Memória para configurações de máquinas, correções de P2P, fachadas e modo escuro nos terminais. Os 75 testes Rust passaram, assim como a verificação do pacote. Validação no jogo em andamento. O armazenamento espacial fica para outra atualização.
+- Etapa 2 implementada. Cartão de Memória para configurações de máquinas, correções de P2P, fachadas e modo escuro nos terminais. Os 75 testes Rust passaram, assim como a verificação do pacote. Já testados em mundo isolado o P2P de itens, a melhoria de uma portátil preservando os 15.321 AE, a fabricação e montagem de fachadas de carvalho, o modo escuro entre reinicializações e a cópia de prioridade 37 entre dois Gabinetes. Corrigidos o segundo clique que limpava o cartão e a troca de itens no criativo. Aguardando a verificação do pacote final. O armazenamento espacial fica para outra atualização.
 
 ## Prévia 6 instalada em 23 de dezembro de 2026
 
