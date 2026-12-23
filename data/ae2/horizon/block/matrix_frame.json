@@ -1,0 +1,11 @@
+{
+  "template": "minecraft:barrier",
+  "properties": {
+    "hardness": -1,
+    "light": 0,
+    "sounds": "minecraft:glass",
+    "explosion_resistance": 3600000
+  },
+  "state_properties": {},
+  "default_state": {}
+}

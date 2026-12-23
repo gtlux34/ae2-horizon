@@ -49,6 +49,8 @@ enum Kind {
     Assembler,
     /// A quantum ring or link chamber (`QuantumBridgeBlockEntity`).
     Quantum,
+    /// `SpatialPylonBlockEntity`, `SpatialIOPortBlockEntity`, `SpatialAnchorBlockEntity`.
+    Pylon, SpatialPort, Anchor,
 }
 
 impl Kind {
@@ -86,6 +88,7 @@ impl Kind {
             Self::Cpu => autocrafting::CPU_BLOCKS[0],
             Self::Assembler => autocrafting::ASSEMBLER,
             Self::Quantum => crate::quantum::LINK,
+            Self::Pylon => crate::spatial::PYLON, Self::SpatialPort => crate::spatial::PORT, Self::Anchor => crate::spatial::ANCHOR,
         }
     }
 
@@ -112,7 +115,8 @@ impl Kind {
         match self {
             Self::Controller => grid::NodeKind::CONTROLLER,
             Self::DenseCovered | Self::DenseSmart | Self::Quantum => grid::NodeKind::DENSE_CABLE,
-            Self::Drive | Self::Chest | Self::Io | Self::Access | Self::Terminal | Self::Bus | Self::Provider | Self::Interface | Self::FlatInterface => grid::NodeKind::device(0.0),
+            Self::Drive | Self::Chest | Self::Io | Self::Access | Self::Terminal | Self::Bus | Self::Provider | Self::Interface | Self::FlatInterface
+                | Self::Pylon | Self::SpatialPort | Self::Anchor => grid::NodeKind::device(0.0),
             Self::Cable | Self::Covered | Self::Smart | Self::MountedCable | Self::MountedSmart => grid::NodeKind::CABLE,
             _ => grid::NodeKind::passive(0.0),
         }
@@ -124,6 +128,7 @@ impl Kind {
         self.idle()+match self{
             Self::Drive|Self::Chest=>crate::devices::drain(host,level,pos,if self==Self::Drive{10}else{1}),
             Self::Access=>crate::wireless::cost(crate::wireless::boosters(host,level,pos)),
+            Self::Anchor=>crate::spatial::anchor_idle(host,level,pos),
             _=>0
         }
     }
@@ -135,6 +140,8 @@ impl Kind {
             Self::Provider | Self::Interface | Self::FlatInterface => MILLI_AE,
             Self::Controller => 6 * MILLI_AE,
             Self::Quantum => crate::quantum::IDLE,
+            Self::Pylon => MILLI_AE / 2,
+            Self::SpatialPort => MILLI_AE,
             _ => 0,
         }
     }
@@ -252,8 +259,11 @@ impl Power {
             }
         }
         for pos in previous.powered_drives.difference(&next.powered_drives) {
-            if level.block(host, *pos).and_then(|key| keys.get(&key)) .is_some_and(|k|matches!(k,Kind::Drive|Kind::Chest|Kind::Io|Kind::Access|Kind::Emitter)) {
-                host.set_block_property_with(*pos, "powered", "false", BlockUpdateFlags::CLIENTS.bits() as i32);
+            match level.block(host, *pos).and_then(|key| keys.get(&key)) {
+                Some(Kind::Drive|Kind::Chest|Kind::Io|Kind::Access|Kind::Emitter|Kind::SpatialPort|Kind::Anchor) =>
+                    { host.set_block_property_with(*pos, "powered", "false", BlockUpdateFlags::CLIENTS.bits() as i32); }
+                Some(Kind::Pylon) => { host.set_block_property_with(*pos, "powered_on", "false", BlockUpdateFlags::CLIENTS.bits() as i32); }
+                _ => {}
             }
         }
         for pos in previous.powered_buses.difference(&next.powered_buses) {
@@ -394,6 +404,31 @@ pub(crate) fn wireless_access(host:&mut dyn ServerHost,level:LevelRef,link:Pos,l
     Some((powered_storage(host,level,&nodes,&channels)?,signal))
 }
 
+/// `SpatialPylonService`: the region of the grid's pylons that have a channel.
+fn spatial_region(host: &dyn Host, level: LevelRef, nodes: &BTreeMap<Pos, Kind>, channels: &Channels) -> Option<crate::spatial::Region> {
+    let _ = (host, level);
+    let pylons: Vec<_> = nodes.iter().filter_map(|(&pos, &kind)| (kind == Kind::Pylon && channels.active(pos)).then_some(pos)).collect();
+    crate::spatial::region(&crate::spatial::clusters(&pylons))
+}
+
+/// What a Spatial IO Port or Spatial Anchor sees of its grid.
+pub(crate) struct SpatialGrid {
+    pub(crate) storage: PoweredStorage,
+    pub(crate) region: Option<crate::spatial::Region>,
+    /// Every grid node of this level, for the anchor's chunks.
+    pub(crate) nodes: Vec<Pos>,
+}
+
+/// The grid of the spatial block at `pos`, when it is online.
+pub(crate) fn spatial_network(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Option<SpatialGrid> {
+    let nodes = component(host, level, &network_keys(host), pos, &mut HashSet::new());
+    let channels = Channels::read(host, level, &nodes)?;
+    if !channels.active(pos) { return None; }
+    let region = spatial_region(host, level, &nodes, &channels);
+    let storage = powered_storage(host, level, &nodes, &channels)?;
+    Some(SpatialGrid { storage, region, nodes: nodes.keys().copied().collect() })
+}
+
 fn powered_storage(host: &mut dyn ServerHost, level: LevelRef, nodes: &BTreeMap<Pos, Kind>, channels: &Channels) -> Option<PoweredStorage> {
     let grid = GridPower::read(host, level, nodes);
     (grid.creative || grid.available(host) > 0).then(|| PoweredStorage {
@@ -428,6 +463,7 @@ fn network_keys(host: &dyn Host) -> HashMap<BlockKey, Kind> {
         .chain(autocrafting::CPU_BLOCKS.into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Cpu))))
         .chain([buses::IMPORT, buses::EXPORT, buses::STORAGE].into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Bus))))
         .chain([crate::quantum::RING, crate::quantum::LINK].into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Quantum))))
+        .chain([Kind::Pylon, Kind::SpatialPort, Kind::Anchor].into_iter().filter_map(|kind| Some((host.block_key(kind.id())?, kind))))
         .chain(smart_cables::variants().filter_map(|(id,family)| Some((host.block_key(&id)?, [Kind::Cable,Kind::Covered,Kind::Smart,Kind::DenseCovered,Kind::DenseSmart][family]))))
         .collect()
 }
@@ -527,6 +563,8 @@ fn quantum_jump(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind) -> Optio
 
 fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Direction) -> bool {
     if kind == Kind::Quantum { return crate::quantum::connects(host, level, pos, side); }
+    // SpatialPylonBlockEntity.getGridConnectableSides: a pylon joins the grid only in a line.
+    if kind == Kind::Pylon { return crate::spatial::in_line(host, level, pos); }
     if kind==Kind::Provider {return crate::devices::provider_face(host,level,pos)!=Some(side);}
     if kind==Kind::Emitter {return level.block_state(host,pos).is_some_and(|s|s.property(&host.block_states(),"facing").ok().flatten()==Some(placement::face_name(side.opposite())));}
     if matches!(kind, Kind::Bus | Kind::FlatInterface) {
@@ -558,7 +596,12 @@ impl Channels {
         let mut network = grid::Network::new();
         let ids: BTreeMap<_, _> = nodes.keys().enumerate().map(|(i, &pos)| (pos, i as grid::NodeId)).collect();
         let cpus = autocrafting::clusters(host, level, nodes.iter().filter_map(|(&pos, &kind)| (kind == Kind::Cpu).then_some(pos)));
-        let cpu_members: HashMap<_, _> = cpus.iter().enumerate().flat_map(|(index, cluster)| cluster.members.iter().map(move |&pos| (pos, index as u64))).collect();
+        let mut cpu_members: HashMap<_, _> = cpus.iter().enumerate().flat_map(|(index, cluster)| cluster.members.iter().map(move |&pos| (pos, index as u64))).collect();
+        // GridFlags.MULTIBLOCK: a line of pylons shares one channel.
+        let pylons: Vec<_> = nodes.iter().filter_map(|(&pos, &kind)| (kind == Kind::Pylon).then_some(pos)).collect();
+        for (index, line) in crate::spatial::clusters(&pylons).into_iter().enumerate() {
+            for pos in line.members() { cpu_members.insert(pos, (1 << 32) + index as u64); }
+        }
         for (&pos, &kind) in nodes {
             let id = ids[&pos];
             if let Some(&group) = cpu_members.get(&pos) {
@@ -746,6 +789,7 @@ fn distribute(
     grid.update_cells(host);
     let room = grid.room(host) > 0;
     let mut tunnels = Vec::new();
+    let mut spatial_valid: Option<bool> = None;
     for (&pos, &kind) in nodes {
         next.meters.insert(pos, meter);
         if kind == Kind::Chamber && (room || (!grid.creative && !powered)) {
@@ -774,9 +818,16 @@ fn distribute(
                 if powered { next.energized_terminals.insert(pos); }
                 if online { next.powered_terminals.insert(pos); }
             }
-            Kind::Drive|Kind::Chest|Kind::Io|Kind::Access|Kind::Emitter => {
+            Kind::Drive|Kind::Chest|Kind::Io|Kind::Access|Kind::Emitter|Kind::SpatialPort|Kind::Anchor => {
                 set_flag(host, pos, "powered", online);
                 if online { next.powered_drives.insert(pos); }
+            }
+            Kind::Pylon => {
+                // SpatialPylonBlockEntity.recalculateDisplay: lit while its grid's region is valid.
+                let valid = *spatial_valid.get_or_insert_with(|| spatial_region(host, level, nodes, &channels).is_some_and(|r| r.valid));
+                let lit = online && valid;
+                set_flag(host, pos, "powered_on", lit);
+                if lit { next.powered_drives.insert(pos); }
             }
             Kind::Bus | Kind::Interface | Kind::FlatInterface => {
                 set_flag(host, pos, "powered", online);
@@ -934,10 +985,25 @@ impl PoweredStorage {
         Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), drives: Vec::new(),
             providers: Vec::new(), emitters: Vec::new(), interfaces: Vec::new(), cpus: Vec::new(), buses: HashMap::new(), portable: Some(player) }
     }
+    pub(crate) fn capacity_ae(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.capacity(host)/1000}}
     pub(crate) fn energy(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.stored(host)/1000}}
     pub(crate) fn chest_only(&mut self,pos:Pos){self.drives.retain(|&p|p==pos);self.buses.clear();self.providers.clear();self.emitters.clear();self.cpus.clear();}
     pub(crate) fn item_limit(&self, host: &mut dyn ServerHost, requested: u32) -> u32 {
         if self.grid.creative { requested } else { requested.min(self.grid.available(host) / MILLI_AE) }
+    }
+
+    /// Take `ae` whole AE, or nothing (the transaction aborts on a short draw).
+    pub(crate) fn pay_ae(&self, host: &mut dyn ServerHost, tx: &Transaction, ae: i64) -> bool {
+        if self.grid.creative { return true; }
+        if self.grid.stored(host) / i64::from(MILLI_AE) < ae { return false; }
+        let mut left = ae.max(0) * i64::from(MILLI_AE);
+        while left > 0 {
+            let chunk = left.min(i64::from(u32::MAX / 2)) as u32;
+            let taken = self.grid.take(host, tx, chunk);
+            if taken == 0 { return false; }
+            left -= i64::from(taken);
+        }
+        true
     }
 
     pub(crate) fn pay(&self, host: &mut dyn ServerHost, tx: &Transaction, items: u32) -> bool {
