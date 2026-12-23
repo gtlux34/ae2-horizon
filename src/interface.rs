@@ -15,7 +15,7 @@ const HEIGHT: f32 = 207.0;
 const CONFIG: &str = "ae2_interface_config";
 const CAPACITY:u32=16000;
 const MOUNT_SLOTS:usize=SIZE+2;
-fn config_key(mount:Option<Direction>)->String {mount.map_or_else(||CONFIG.to_owned(),|face|format!("{CONFIG}_{}",crate::placement::face_name(face)))}
+pub(crate) fn config_key(mount:Option<Direction>)->String {mount.map_or_else(||CONFIG.to_owned(),|face|format!("{CONFIG}_{}",crate::placement::face_name(face)))}
 fn offset(mount:Option<Direction>)->usize{mount.map_or(0,|face|face as usize*MOUNT_SLOTS)}
 
 #[derive(Clone)]

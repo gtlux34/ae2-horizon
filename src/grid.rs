@@ -130,6 +130,8 @@ pub struct Network {
     /// A tunnel's main node to its outer one, which only this file knows of: no `Grid` lists it.
     outers: HashMap<NodeId, NodeId>,
     outer_nodes: HashSet<NodeId>,
+    // Runtime tunnels are paired by p2p::Links outside this graph.
+    compressed: HashSet<NodeId>,
     /// Nodes of one multiblock (a CPU, a spatial structure), by a number for it.
     multiblocks: HashMap<NodeId, u64>,
 }
@@ -138,6 +140,10 @@ pub struct Network {
 impl Network {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn mark_me_port(&mut self, id: NodeId, outer: bool) {
+        if outer { self.outer_nodes.insert(id); } else { self.compressed.insert(id); }
     }
 
     pub fn add_node(&mut self, id: NodeId, kind: NodeKind, pos: [i32; 3]) {
@@ -332,7 +338,7 @@ impl Network {
             ControllerState::ControllerConflict => {}
             ControllerState::NoController => {
                 // PathingService.calculateAdHocChannels: a compressed channel where one can't be carried is 0 channels.
-                grid.nested_p2p = grid.nodes.iter().any(|n| self.outers.contains_key(n)) && grid.nodes.iter().any(|n| self.outer_nodes.contains(n));
+                grid.nested_p2p = grid.nodes.iter().any(|n| self.outers.contains_key(n) || self.compressed.contains(n)) && grid.nodes.iter().any(|n| self.outer_nodes.contains(n));
                 // AdHocChannelUpdater: up to 8 devices work without a controller, more and none do.
                 let wanting: Vec<NodeId> = grid.nodes.iter().copied().filter(|n| self.kinds[n].requires_channel).collect();
                 if !grid.nested_p2p && self.channels_wanted(&grid.nodes) <= ad_hoc_channels() {
@@ -491,7 +497,7 @@ impl Network {
         let route_up: Vec<NodeId> = std::iter::successors(Some(start), |n| route.get(n).copied().flatten()).collect();
         let path: Vec<NodeId> = route_up.iter().copied().filter(|n| !self.kinds[n].controller).collect();
         // PathingCalculation.tryUseChannel: a COMPRESSED_CHANNEL through a CANNOT_CARRY_COMPRESSED node gets none.
-        if self.outers.contains_key(&start) && path.iter().any(|n| self.outer_nodes.contains(n)) {
+        if (self.outers.contains_key(&start) || self.compressed.contains(&start)) && path.iter().any(|n| self.outer_nodes.contains(n)) {
             return;
         }
         if path.iter().any(|n| grid.used_channels.get(n).copied().unwrap_or(0) >= capacity(self.kinds[n].max_channels)) {
@@ -889,6 +895,21 @@ mod tests {
         let first = st.unmount(0).unwrap();
         st.mount(0, 0, first);
         assert_eq!(st.extract(&keys[0], 5, Actionable::Simulate), 5);
+    }
+
+    #[test]
+    fn me_ports_cannot_route_another_compressed_channel() {
+        for controller in [false,true] {
+            let mut net=Network::new();
+            let source=if controller {NodeKind::CONTROLLER} else {NodeKind::CABLE};
+            line(&mut net,&[source,NodeKind::DENSE_CABLE,NodeKind::device(0.5)]);
+            net.mark_me_port(1,true);
+            assert!(net.grid_of(0).unwrap().with_channel.contains(&2));
+            net.mark_me_port(2,false);
+            let g=net.grid_of(0).unwrap();
+            assert!(!g.with_channel.contains(&2));
+            assert_eq!(g.nested_p2p,!controller);
+        }
     }
 
     #[test]

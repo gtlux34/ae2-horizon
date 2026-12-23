@@ -7,6 +7,7 @@
     "ae2:crafting_terminal",
     "ae2:import_bus",
     "ae2:export_bus",
+    "ae2:facade",
     "ae2:view_cell",
     "ae2:item_storage_cell_1k",
     "ae2:item_storage_cell_4k",

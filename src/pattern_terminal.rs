@@ -607,7 +607,7 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
         Mode::Smithing => [128.0, 70.0, 124.0, 66.0],
         Mode::Stonecutting => [0.0, 140.0, 124.0, 66.0],
     };
-    draw.sprite(PANELS, source, [x + 8.0, y + height - 165.0, 124.0, 66.0], None);
+    draw.sprite(PANELS, source, [x + 8.0, y + height - 165.0, 124.0, 66.0], crate::terminal_ui::tint());
     if let Some(rect) = clear_rect(mode, height) { icon(draw, screen, [224.0, 200.0], rect); }
     match mode {
         Mode::Crafting => {

@@ -1,4 +1,7 @@
 {
+  "gui.ae2.horizon.view_filters": "Active filters · Shift-click a cell to toggle",
+  "gui.ae2.horizon.dark_mode": "Dark mode",
+  "item.ae2.facade": "Cable Facade",
   "gui.ae2.horizon.view_hint": "Configure at a Cell Workbench. Use in hand to toggle.",
   "gui.ae2.horizon.view_limit": "Up to five active view cells.",
   "gui.ae2.horizon.view_off": "View filter disabled",

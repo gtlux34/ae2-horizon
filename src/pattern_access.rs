@@ -165,16 +165,16 @@ impl Access {
             let id=widgets.add_text_field(input);
             Field { widgets,id }
         });
-        draw.sprite("ae2:gui/pattern_access",[0.0,0.0,195.0,222.0],[x,y,195.0,222.0],None);
+        draw.sprite("ae2:gui/pattern_access",[0.0,0.0,195.0,222.0],[x,y,195.0,222.0],crate::terminal_ui::tint());
         for row in 0..ROWS {
             if let Some(name)=names.get(row) {
                 let label: String=name.chars().take(28).collect();
-                draw.text(&label,[x+9.0,y+22.0+row as f32*36.0],0xff404040,false);
+                draw.text(&label,[x+9.0,y+22.0+row as f32*36.0],crate::terminal_ui::ink(),false);
             }
         }
-        draw.text(&host.translate("container.inventory").unwrap_or_else(||"Inventory".into()),[x+8.0,y+HEIGHT-95.0],0xff404040,false);
+        draw.text(&host.translate("container.inventory").unwrap_or_else(||"Inventory".into()),[x+8.0,y+HEIGHT-95.0],crate::terminal_ui::ink(),false);
         draw.sprite("ae2:gui/ae2_text_field",[0.0,24.0,65.0,12.0],[x+104.0,y+4.0,65.0,12.0],None);
-        draw.text(&host.translate("gui.ae2.PatternAccessTerminalShort").unwrap_or_else(||"Pattern Access".into()),[x+8.0,y+6.0],0xff404040,false);
+        draw.text(&host.translate("gui.ae2.PatternAccessTerminalShort").unwrap_or_else(||"Pattern Access".into()),[x+8.0,y+6.0],crate::terminal_ui::ink(),false);
         let fraction=client.view.as_ref().map_or(0.0,|view|f32::from(view.row)/f32::from(view.last.max(1)));
         draw.fill([x+176.0,y+18.0+fraction*93.0,8.0,13.0],0xff71758f);
         let focused=field.widgets.focused()==Some(field.id);

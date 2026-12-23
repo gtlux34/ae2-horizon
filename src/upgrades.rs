@@ -80,7 +80,7 @@ pub(crate) fn draw_slots(host: &dyn ClientHost, draw: &mut dyn DrawContext, [x, 
         let source_y = if first { 0.0 } else { 5.0 };
         let height = 18.0 + if first { 5.0 } else { 0.0 } + if last { 7.0 } else { 0.0 };
         let dest_y = if first { y } else { y + 5.0 + slot as f32 * 18.0 };
-        draw.sprite(EXTRA, [0.0, source_y, 28.0, height], [x + 178.0, dest_y, 28.0, height], None);
+        draw.sprite(EXTRA, [0.0, source_y, 28.0, height], [x + 178.0, dest_y, 28.0, height], if slots==2 && start>=27 {crate::terminal_ui::tint()} else {None});
         empty_slot_icon(host, draw, start + slot, pos, [240.0, 208.0]);
     }
     if slots > 0 {

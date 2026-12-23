@@ -9,7 +9,7 @@ pub(crate) const MOUNTED: &str = "ae2:mounted_fluix_glass_cable";
 pub(crate) const MOUNTED_SMART: &str = "ae2:mounted_fluix_smart_cable";
 pub(crate) const WRENCHES: [&str; 3] = ["ae2:certus_quartz_wrench", "ae2:nether_quartz_wrench", crate::network_status::TOOL];
 const CONNECTOR: &str = "ae2:block/hz_part/bus_cable_mount";
-const SOURCE: &str = "ae2_cable_type";
+pub(crate) const SOURCE: &str = "ae2_cable_type";
 pub(crate) const NEIGHBORS: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 
 type CableTick = (LevelRef, [i32;3], Compound);
@@ -146,6 +146,11 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
     let part = held.as_deref().and_then(Kind::from_id);
 
     if accepts_bus(&block) {
+        let remove=held.as_deref().is_some_and(|id|WRENCHES.contains(&id)) && player.is_secondary_use_active(host)==Some(true);
+        if (held.as_deref()==Some(crate::facade::ID) || remove)
+            && let Some(result)=crate::facade::interact(host,click,level,state,face,remove) {
+            return Some(result);
+        }
         // P2PTunnelPart.onUseItemOn: attunement items and the Memory Card act on
         // a tunnel before anything else the held item could do.
         if matches!(block.as_str(), MOUNTED | MOUNTED_SMART)
@@ -223,7 +228,7 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
     None
 }
 
-fn hit_bus(click: &BlockClick<'_>, data: &Compound, smart: bool) -> Option<(Direction, Kind)> {
+pub(crate) fn hit_bus(click: &BlockClick<'_>, data: &Compound, smart: bool) -> Option<(Direction, Kind)> {
     let local = std::array::from_fn::<_, 3, _>(|i| click.hit.point[i] - f64::from(click.pos[i]));
     Direction::ALL.into_iter().find_map(|side| {
         let kind = installed(data, side)?;
@@ -238,7 +243,7 @@ fn hit_bus(click: &BlockClick<'_>, data: &Compound, smart: bool) -> Option<(Dire
 }
 
 /// Half the width of a part's face plate (`getBoxes`), for hit tests.
-fn face_radius(kind: Kind) -> f64 {
+pub(crate) fn face_radius(kind: Kind) -> f64 {
     match kind {
         Kind::Annihilation | Kind::Formation => 0.5,
         Kind::Anchor | Kind::Toggle | Kind::InvertedToggle | Kind::Import | Kind::Export => 0.252,
@@ -246,9 +251,9 @@ fn face_radius(kind: Kind) -> f64 {
     }
 }
 
-fn cable_state(host: &dyn Host, level: LevelRef, pos: [i32; 3], mask: u8, powered: bool, original:&str) -> Option<BlockState> {
+pub(crate) fn cable_state(host: &dyn Host, level: LevelRef, pos: [i32; 3], mask: u8, powered: bool, original:&str, covered:bool) -> Option<BlockState> {
     let glass=smart_cables::family(original)==Some(0);
-    let mut definition = match (mask == 0, glass) {
+    let mut definition = match (mask == 0 && !covered, glass) {
         (true, false) => format!("{original}["),
         (true, true) => format!("{original}[x_core=false,"),
         (false, false) => format!("{MOUNTED_SMART}[mounts={mask},powered={powered},"),
@@ -281,7 +286,8 @@ fn detach(
         if returned.is_err(){return Some(InteractionResult::Fail);}
     }
     let original=source_id(&data,&state.block().id(host));
-    let replacement = cable_state(host, level, pos, mask, powered, &original)?;
+    let covered=crate::facade::any(&data);
+    let replacement = cable_state(host, level, pos, mask, powered, &original, covered)?;
     let item = host.item_key(&Identifier::parse(kind.id()).ok()?)?;
     let mut stack = ItemStack::new(item, 1)?;
     if matches!(kind,Kind::Interface|Kind::Provider) { crate::interface::retain_mount_config(&mut stack,&data,face); } else {buses::retain_settings(&mut stack, &data, Some(face));}
@@ -295,7 +301,7 @@ fn detach(
     }
     let flags = BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS;
     if level.set_block(host, pos, replacement, flags) != Ok(true) { return Some(InteractionResult::Fail) }
-    if mask != 0 && entity.replace_data(host, data) != Ok(true) {
+    if (mask != 0 || covered) && entity.replace_data(host, data) != Ok(true) {
         let _ = level.set_block(host, pos, state, flags);
         return Some(InteractionResult::Fail);
     }
@@ -322,7 +328,7 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     let original=if smart_cables::family(&block).is_some() { block }
         else if matches!(block.as_str(),MOUNTED|MOUNTED_SMART) { source_id(&host.block_entity(level,click.pos)?.data(host)?,&block) }
         else { held_stack.item().id(host) };
-    let mounted = cable_state(host, level, click.pos, mask, powered, &original)?;
+    let mounted = cable_state(host, level, click.pos, mask, powered, &original, false)?;
     let mut data = Compound::new();
     data.insert(mount_key(face).into(), Tag::Byte(kind.index() as i8 + 1));
     data.insert(SOURCE.into(),Tag::String(original.as_str().into()));
@@ -339,7 +345,7 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     Some(if changed { crate::swing_and_consume(host, click.player, click.hand) } else { InteractionResult::Fail })
 }
 
-pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, items: [ItemKey; Kind::COUNT], cable_items:&std::collections::HashMap<String,ItemKey>) {
+pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, items: [ItemKey; Kind::COUNT], cable_items:&std::collections::HashMap<String,ItemKey>,facade:Option<ItemKey>) {
     let block = level.state_block(event.state);
     if !matches!(block, Some(MOUNTED | MOUNTED_SMART | buses::IMPORT | buses::EXPORT | buses::STORAGE)) { return }
     let Some(data) = event.block_entity.and_then(|entity| level.block_entity_data(entity)) else { return };
@@ -351,6 +357,11 @@ pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, 
         return;
     }
     let Some(example) = event.drops.first().cloned() else { return };
+    if let Some(item)=facade {
+        for stack in crate::facade::drops(&data,item) {
+            let mut drop=example.clone();drop.stack=stack;event.drops.push(drop);
+        }
+    }
     if let Some(&item)=cable_items.get(&source_id(&data,block.unwrap_or(MOUNTED)))
         && let Some(first)=event.drops.first_mut() && let Some(stack)=ItemStack::new(item,1) {
         first.stack=stack;
@@ -384,7 +395,7 @@ impl BlockEntityPart for MountedCable {
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
         Some(Direction::ALL.into_iter().map(|face| mount_key(face).to_owned())
-            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE].map(str::to_owned)).chain(crate::p2p::sync_keys()).chain(crate::parts::sync_keys()).filter_map(|name| {
+            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE].map(str::to_owned)).chain(Direction::ALL.into_iter().map(crate::facade::key)).chain(crate::p2p::sync_keys()).chain(crate::parts::sync_keys()).filter_map(|name| {
             let key = name.as_str().into();
             let value = event.entity.nbt.get(&key)?.clone();
             Some((key, value))
@@ -466,9 +477,11 @@ impl BlockEntityPart for MountedCable {
                     let _ = event.draw.terrain_model(model, TerrainModelOptions::default());
                 }
             }
+            if kind.tunnel() {crate::p2p::draw_frequency(event.draw,crate::p2p::read(&event.entity.nbt,side).freq);}
             if kind.monitor() { crate::parts::draw_monitor(host, event.draw, &event.entity.nbt, side); }
             event.draw.pop();
         }
+        crate::facade::draw(host,event);
         event.draw.keep();
     }
 }

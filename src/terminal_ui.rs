@@ -11,9 +11,29 @@ const TEXT_FIELD: &str = "ae2:gui/ae2_text_field";
 const STATES: &str = "ae2:gui/ae2_states";
 const SCROLLER: &str = "ae2:gui/ae2_big_scroller";
 const SCROLLER_DISABLED: &str = "ae2:gui/ae2_big_scroller_disabled";
-const INK: u32 = 0xff404040;
+// Client preference shared by the ME terminal family, like AEConfig.darkMode.
+use std::sync::atomic::{AtomicU8,Ordering};
+static THEME:AtomicU8=AtomicU8::new(0);
+const THEME_FILE:&str="ae2_horizon/terminal-theme.txt";
+fn load_theme(host:&dyn ClientHost){
+    if THEME.load(Ordering::Relaxed)==0 {
+        let dark=ConfigPath::new(THEME_FILE).ok().and_then(|p|host.config_files().read(&p).ok()).is_some_and(|b|b==b"dark");
+        THEME.store(if dark{2}else{1},Ordering::Relaxed);
+    }
+}
+fn dark()->bool {THEME.load(Ordering::Relaxed)==2}
+fn toggle_theme(host:&dyn ClientHost){
+    let next=!dark();
+    THEME.store(if next {2}else{1},Ordering::Relaxed);
+    if let Ok(path)=ConfigPath::new(THEME_FILE) {
+        let _=host.config_files().write(&path,if next{b"dark"}else{b"light"});
+    }
+}
+pub(crate) fn tint()->Option<u32>{dark().then_some(0xff545c72)}
+pub(crate) fn ink()->u32{if dark(){0xfff2f4ff}else{0xff404040}}
+fn warning()->u32{if dark(){0xffffacac}else{0xffa11e26}}
 const WHITE: u32 = 0xffeeeeee;
-const NO_POWER_INK: u32 = 0xffa11e26;
+
 const SEARCH_DELAY: u64 = 80;
 
 #[derive(Default)]
@@ -67,10 +87,10 @@ fn page_text(host:&dyn ClientHost,id:&str)->String {
 
 fn fit(draw:&mut dyn DrawContext, text:&str, left:f32, top:f32, width:f32) {
     let scale=(width/draw.text_width(text).max(1.)).min(1.);
-    scaled_text(draw,text,[left,top+4.*(1.-scale)],scale,INK,false);
+    scaled_text(draw,text,[left,top+4.*(1.-scale)],scale,ink(),false);
 }
 
-const SETTING_ROWS: [(f32,&str);4] = [(25.,"show_results"),(41.,"pin_craftable"),(176.,"remember_search"),(192.,"auto_focus")];
+const SETTING_ROWS: [(f32,&str);5] = [(25.,"show_results"),(41.,"pin_craftable"),(176.,"remember_search"),(192.,"auto_focus"),(208.,"dark_mode")];
 
 impl Pane {
     fn draw_page(&self, page:Page, host:&dyn ClientHost, draw:&mut dyn DrawContext, screen:&ScreenView<'_>, view:&View) {
@@ -78,7 +98,7 @@ impl Pane {
         let [x,y]=page_origin(screen);
         draw.fill([0.,0.,w,h],0x90000000);
         // The same raised frame and 200 x 232 canvas as terminal_settings.json.
-        for (inset,color) in [(0.,0xff36364b),(1.,0xfff2f2f2),(2.,0xffcbcbd4)] {
+        for (inset,color) in if dark(){[(0.,0xff111521),(1.,0xff868ca6),(2.,0xff383e50)]}else{[(0.,0xff36364b),(1.,0xfff2f2f2),(2.,0xffcbcbd4)]} {
             draw.fill([x+inset,y+inset,200.-2.*inset,232.-2.*inset],color);
         }
         draw.fill([x+1.,y+229.,198.,2.],0xff828497);
@@ -89,7 +109,7 @@ impl Pane {
         match page {
             Page::Settings=>{
                 let p=&self.preferences;
-                for ((dy,id),on) in SETTING_ROWS.into_iter().zip([p.results,p.pin,p.remember,p.focus]) {
+                for ((dy,id),on) in SETTING_ROWS.into_iter().zip([p.results,p.pin,p.remember,p.focus,dark()]) {
                     let top=y+dy;
                     let hover=contains([x+10.,top,180.,14.],screen.mouse);
                     draw.fill([x+10.,top,12.,12.],if hover {0xffffffff}else{0xff4c4d65});
@@ -151,7 +171,7 @@ impl Pane {
                 }
                 for (i,job) in view.jobs.iter().skip(row).take(6).enumerate() {
                     let top=y+38.+i as f32*30.;
-                    draw.fill([x+8.,top,166.,29.],0xffaeb1c5);
+                    draw.fill([x+8.,top,166.,29.],if dark(){0xff262d40}else{0xffaeb1c5});
                     let name=terminal_view::default_name(&job.output,|key|host.translate(key));
                     if let Ok(id)=Identifier::parse(&job.output) && let Some(item)=host.item_key(&id) {
                         draw.item(item,[x+12.,top+6.],16.);
@@ -183,6 +203,7 @@ impl Pane {
                 "pin_craftable"=>{p.pin=!p.pin;self.change(host,true);}
                 "show_results"=>p.results=!p.results,
                 "remember_search"=>p.remember=!p.remember,
+                "dark_mode"=>toggle_theme(host),
                 _=>p.focus=!p.focus,
             }
             return;
@@ -295,8 +316,8 @@ impl AmountDialog {
             self.draw_plan(host, draw, screen);
             return;
         }
-        draw.sprite("ae2:gui/craft_amt", [0.0, 0.0, 176.0, 107.0], [x, y, 176.0, 107.0], None);
-        draw.text(&if self.fluid.is_some(){translated(host,"gui.ae2.horizon.fluid_amount","Select Amount (mB)")}else{translated(host, "gui.ae2.horizon.craft_amount", "Select Amount")}, [x + 8.0, y + 6.0], INK, false);
+        draw.sprite("ae2:gui/craft_amt", [0.0, 0.0, 176.0, 107.0], [x, y, 176.0, 107.0], tint());
+        draw.text(&if self.fluid.is_some(){translated(host,"gui.ae2.horizon.fluid_amount","Select Amount (mB)")}else{translated(host, "gui.ae2.horizon.craft_amount", "Select Amount")}, [x + 8.0, y + 6.0], ink(), false);
         modal_icon(draw,[x-18.0,y+2.0],[176.0,0.0]);
         if let Some(fluid)=&self.fluid{draw.fluid(fluid,[x+23.0,y+53.0],16.0);}else{draw.item(self.item, [x + 23.0, y + 53.0], 16.0);}
         for (button, text, _) in amount_buttons(screen) { dialog_button(draw, button, text, screen.mouse); }
@@ -306,30 +327,30 @@ impl AmountDialog {
         if let Some(field) = self.widgets.text_field_mut(self.field) { field.rect = [x + 50.0, y + 57.0, 62.0, 10.0]; }
         let _ = self.widgets.draw(draw, host, screen.mouse);
         if self.invalid {
-            draw.text(&translated(host, "gui.ae2.horizon.invalid_amount", "Invalid amount"), [x + 20.0, y + 92.0], NO_POWER_INK, false);
+            draw.text(&translated(host, "gui.ae2.horizon.invalid_amount", "Invalid amount"), [x + 20.0, y + 92.0], warning(), false);
         }
     }
 
     fn draw_plan(&self, host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
         let [x,y] = plan_origin(screen);
-        draw.sprite("ae2:gui/craftingreport",[0.0,0.0,238.0,206.0],[x,y,238.0,206.0],None);
+        draw.sprite("ae2:gui/craftingreport",[0.0,0.0,238.0,206.0],[x,y,238.0,206.0],tint());
         modal_icon(draw,[x-18.0,y+2.0],[176.0,0.0]);
         let Some(plan) = &self.plan else {
-            draw.text(&translated(host,"gui.ae2.horizon.plan_calculating","Calculating crafting plan..."),[x+8.0,y+7.0],INK,false);
+            draw.text(&translated(host,"gui.ae2.horizon.plan_calculating","Calculating crafting plan..."),[x+8.0,y+7.0],ink(),false);
             dialog_button(draw,[x+6.0,y+181.0,50.0,20.0],&translated(host,"gui.ae2.horizon.cancel","Cancel"),screen.mouse);
             return;
         };
         let title = translated(host,"gui.ae2.horizon.plan_title","Crafting Plan - %s Bytes Used").replace("%s",&plan.bytes.to_string());
-        draw.text(&title,[x+8.0,y+7.0],INK,false);
+        draw.text(&title,[x+8.0,y+7.0],ink(),false);
         for (index,entry) in plan.entries.iter().skip(self.plan_row*3).take(15).enumerate() {
             let left=x+8.0+(index%3) as f32*68.0;
             let top=y+19.0+(index/3) as f32*23.0;
             if entry.fluid {draw.fluid(&entry.item,[left+49.0,top+3.0],16.0);}else if let Ok(id) = Identifier::parse(&entry.item) && let Some(item) = host.item_key(&id) {
                 draw.item(item,[left+49.0,top+3.0],16.0);
             }
-            let lines: Vec<_> = [("gui.ae2.horizon.plan_available", "Available", entry.available, INK),
-                ("gui.ae2.horizon.plan_craft", "To Craft", entry.craft,INK),
-                ("gui.ae2.horizon.plan_missing", "Missing",entry.missing,NO_POWER_INK)].into_iter().filter(|(_,_,n,_)| *n>0).collect();
+            let lines: Vec<_> = [("gui.ae2.horizon.plan_available", "Available", entry.available, ink()),
+                ("gui.ae2.horizon.plan_craft", "To Craft", entry.craft,ink()),
+                ("gui.ae2.horizon.plan_missing", "Missing",entry.missing,warning())].into_iter().filter(|(_,_,n,_)| *n>0).collect();
             for (line,(key, fallback, count, ink)) in lines.iter().enumerate() {
                 let text=format!("{}: {}",translated(host,key,fallback),if entry.fluid{crate::core::KeyType::Fluids.format_amount(*count,crate::core::AmountFormat::Full)}else{count.to_string()});
                 let scale=0.55;
@@ -352,7 +373,7 @@ impl AmountDialog {
         } else { status };
         let scale=(206.0/draw.text_width(&status).max(1.0)).min(1.0);
         let px=x+109.0-draw.text_width(&status)*scale/2.0;
-        scaled_text(draw,&status,[px,y+165.0],scale,if plan.possible{INK}else{NO_POWER_INK},false);
+        scaled_text(draw,&status,[px,y+165.0],scale,if plan.possible{ink()}else{warning()},false);
         dialog_button(draw,[x+6.0,y+181.0,50.0,20.0],&translated(host,"gui.ae2.horizon.cancel","Cancel"),screen.mouse);
         if plan.possible {
             dialog_button(draw,[x+162.0,y+181.0,50.0,20.0],&translated(host,"gui.ae2.horizon.start_craft","Start"),screen.mouse);
@@ -522,6 +543,7 @@ impl TerminalUi {
         if !is_terminal(screen) { return }
         let mut state = self.0.lock().unwrap();
         let [x, y] = origin(screen);
+        load_theme(host);
         let view = state.view.clone().unwrap_or_default();
         let last_row = view.last_row;
         let ClientState {pane,preferences,..}=&mut *state;
@@ -544,7 +566,7 @@ impl TerminalUi {
         let bottom = if crafting || pattern { 180.0 } else { 99.0 };
         tile(draw, texture, [0.0, 71.0, 195.0, bottom], [x, y + 17.0 + row_height(screen)]);
         if pattern {
-            draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], INK, false);
+            draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], ink(), false);
             pattern_terminal::background(host, draw, screen, &view);
         } else if is_portable(screen) {
             let title = page_text(host, "portable_title");
@@ -563,12 +585,12 @@ impl TerminalUi {
             crate::upgrades::draw_slots(host,draw,[x+19.,y],start,2);
             crate::upgrades::wireless_tool_slots(host,screen,start+2);
             if !crafting {
-                draw.text(&translated(host,"container.inventory","Inventory"),[x+8.,y+screen.rect[3]-95.],INK,false);
+                draw.text(&translated(host,"container.inventory","Inventory"),[x+8.,y+screen.rect[3]-95.],ink(),false);
             }
         }
         if crafting {
-            draw.text(&translated(host, "gui.ae2.horizon.crafting_terminal_title", "Crafting Terminal"), [x + 8.0, y + screen.rect[3] - 177.0], INK, false);
-            draw.text(&translated(host, "container.inventory", "Inventory"), [x + 8.0, y + screen.rect[3] - 95.0], INK, false);
+            draw.text(&translated(host, "gui.ae2.horizon.crafting_terminal_title", "Crafting Terminal"), [x + 8.0, y + screen.rect[3] - 177.0], ink(), false);
+            draw.text(&translated(host, "container.inventory", "Inventory"), [x + 8.0, y + screen.rect[3] - 95.0], ink(), false);
         }
 
         let fraction = if last_row == 0 { 0.0 } else { pane.row.min(last_row) as f32 / last_row as f32 };
@@ -595,7 +617,7 @@ impl TerminalUi {
             let count=view.results.to_string();
             let left=x+167.-draw.text_width(&count)*0.6;
             if pane.widgets.text_field(pane.search).is_some_and(|s|draw.text_width(s.value())<left-x-86.) {
-                scaled_text(draw,&count,[left,y+8.],0.6,INK,false);
+                scaled_text(draw,&count,[left,y+8.],0.6,ink(),false);
             }
         }
         if view.active_filters > 0 {
@@ -623,6 +645,7 @@ impl TerminalUi {
             if crafting && !handheld {tab(draw,resource_box(screen),resource_icon(pane.resource_filter));}
             return;
         }
+        tab(draw, [x-18.,y+113.,18.,18.],[32.,64.]);
         tab(draw, sort_box(screen), sort_icon);
         tab(draw, direction_box(screen), if pane.descending { [16.0, 48.0] } else { [0.0, 48.0] });
         tab(draw, size_box(screen), if pane.compact { [0.0, 208.0] } else { [16.0, 208.0] });
@@ -639,7 +662,7 @@ impl TerminalUi {
         if view.results > 0 && !full_toolbar(screen) && !is_crafting(screen) {
             let count = view.results.to_string();
             let width = draw.text_width(&count);
-            draw.text(&count, [x + 190.0 - width, y + 6.0], INK, false);
+            draw.text(&count, [x + 190.0 - width, y + 6.0], ink(), false);
         }
         let notice = match view.status {
             Status::Unlinked => Some(("chat.ae2.DeviceNotLinked","Device is not linked")),
@@ -658,9 +681,9 @@ impl TerminalUi {
             let width = draw.text_width(&message);
             let label_x = x + (176.0 - width) / 2.0;
             let (ink, background) = if matches!(view.status, Status::NoPower | Status::NoChannel | Status::Battery | Status::OutOfRange) {
-                (NO_POWER_INK, 0xfff2d6d6)
+                (warning(), if dark(){0xff48292f}else{0xfff2d6d6})
             } else {
-                (INK, 0xffe1e2e7)
+                (ink(), if dark(){0xff242a3b}else{0xffe1e2e7})
             };
             let top = y + 17.0 + row_height(screen) / 2.0 - 7.0;
             draw.fill([label_x - 5.0, top, width + 10.0, 15.0], background);
@@ -671,7 +694,7 @@ impl TerminalUi {
             if slot >= rows(screen)*COLUMNS { continue; }
             let left = x+8.0+(slot%COLUMNS) as f32*18.0;
             let top = y+18.0+(slot/COLUMNS) as f32*18.0;
-            if count.fluid && let Some(menu)=host.screen_menu() && let Some(stack)=menu.slot(host,slot).flatten() && let Some((key,_))=crate::storage::displayed_fluid(&stack){draw.fill([left,top,16.0,16.0],0xffaaadbf);draw.fluid(key.id(),[left,top],16.0);}
+            if count.fluid && let Some(menu)=host.screen_menu() && let Some(stack)=menu.slot(host,slot).flatten() && let Some((key,_))=crate::storage::displayed_fluid(&stack){draw.fill([left,top,16.0,16.0],if dark(){0xff303443}else{0xffaaadbf});draw.fluid(key.id(),[left,top],16.0);}
             let craftable = view.craftable.iter().any(|entry| usize::from(entry.slot)==slot);
             if craftable && (view.filter == StockFilter::Craftable || count.amount == 0) {
                 stock_label(draw,"+",[left,top]);
@@ -709,7 +732,11 @@ impl TerminalUi {
                 }
             }
         }
-        let tooltip = if (is_wireless(screen)||is_crafting(screen)) && contains([x+171.,y-5.,20.,20.],screen.mouse) {
+        let tooltip = if view.active_filters>0 && contains([x+197.,y+if screen.menu.is_some_and(crate::wireless::has_energy_panel){50.}else{4.},19.,19.],screen.mouse) {
+            Some(page_text(host,"view_filters"))
+        } else if !full_toolbar(screen) && !is_crafting(screen) && contains([x-18.,y+113.,18.,18.],screen.mouse) {
+            Some(page_text(host,"terminal_settings"))
+        } else if (is_wireless(screen)||is_crafting(screen)) && contains([x+171.,y-5.,20.,20.],screen.mouse) {
             Some(page_text(host,"pattern_jobs").replace("%s",&view.pattern_jobs.to_string()))
         } else if is_portable(screen) && contains(toolbar_box(screen,0),screen.mouse) {
             Some(page_text(host, "portable_help"))
@@ -788,6 +815,10 @@ impl TerminalUi {
                     amount.adjust(delta);
                 } else { amount.widgets.mouse_pressed(host, screen.mouse, event.button, event.modifiers); }
             }
+            return Flow::Cancel;
+        }
+        if !full_toolbar(screen) && !is_crafting(screen) && contains([position[0]-18.,position[1]+113.,18.,18.],screen.mouse) {
+            if event.button==0 {pane.page=Some(Page::Settings);pane.widgets.set_focus(host,None);}
             return Flow::Cancel;
         }
         if full_toolbar(screen)||is_crafting(screen) {
@@ -1227,7 +1258,7 @@ fn tab(draw: &mut dyn DrawContext, [x, y, _, _]: [f32; 4], [u, v]: [f32; 2]) {
 }
 
 fn tile(draw: &mut dyn DrawContext, texture: &str, src: [f32; 4], [x, y]: [f32; 2]) {
-    draw.sprite(texture, src, [x, y, src[2], src[3]], None);
+    draw.sprite(texture, src, [x, y, src[2], src[3]], if matches!(texture, TERMINAL | "ae2:gui/ae2_crafting" | "ae2:gui/pattern") {tint()} else {None});
 }
 
 fn contains([x, y, w, h]: [f32; 4], [mx, my]: [f32; 2]) -> bool {

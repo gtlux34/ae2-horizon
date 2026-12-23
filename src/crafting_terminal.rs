@@ -92,6 +92,7 @@ pub fn write_grid(host:&mut dyn ServerHost,tx:&Transaction,entity:BlockEntityRef
 }
 
 pub(crate) fn recipe(host: &dyn Host, level: LevelRef, slots: &[Option<ItemStack>]) -> Option<RecipeMatch> {
+    if let Some(recipe) = crate::facade::craft(host, slots) {return Some(recipe);}
     if let Some(recipe) = crate::cell_recipes::upgrade(host, slots) { return Some(recipe); }
     let kind = Identifier::parse("minecraft:crafting").ok()?;
     level.recipe_for(host, &kind, &RecipeInput::Crafting { width: 3, height: 3, slots: slots.to_vec() })

@@ -536,11 +536,11 @@ pub(crate) fn interact(host: &mut dyn ServerHost, click: &BlockClick<'_>, level:
     if id != MEMORY_CARD {
         let new = attunement(host, stack).filter(|&k| k != kind)?;
         if player.may_build(host) != Some(true) { return Some(InteractionResult::Fail); }
-        retype(host, level, entity, &mut data, end, kind, new, tunnel);
+        if !retype(host, level, entity, &mut data, end, kind, new, tunnel) {return Some(InteractionResult::Fail);}
         return Some(crate::swing_and_consume(host, click.player, click.hand));
     }
     if click.hand != Hand::Main { return None; }
-    let hand = ItemPlace::PlayerHand { player: click.player, hand: click.hand };
+    if player.may_build(host)!=Some(true) {return Some(InteractionResult::Fail);}
     let mut card = crate::wireless::data(stack);
     if player.is_secondary_use_active(host) == Some(true) {
         // Save: this tunnel becomes the input, with a new frequency if it had none or was an output.
@@ -551,13 +551,11 @@ pub(crate) fn interact(host: &mut dyn ServerHost, click: &BlockClick<'_>, level:
         }
         tunnel.output = false;
         write(&mut data, face, tunnel);
-        let _ = entity.replace_data(host, data);
         card.clear();
         card.insert(CARD_FREQ.into(), Tag::Short(tunnel.freq as i16));
         card.insert(CARD_TYPE.into(), Tag::String(kind.id().into()));
-        let mut held = stack.clone();
-        let _ = crate::wireless::save(&mut held, card);
-        let _ = host.transaction(|host, tx| if hand.edit(host, tx, |s| *s = held.clone()) { Ok(()) } else { Err(()) });
+        if !crate::memory::store(host,click.player,stack,card,Some((entity,data))) {return Some(InteractionResult::Fail);}
+        host.block_entity_sync(click.pos);
         notify(host, click.player, if reset { "chat.ae2.ResetSettings" } else { "chat.ae2.SavedSettings" });
         return Some(crate::swing_and_consume(host, click.player, click.hand));
     }
@@ -576,23 +574,25 @@ pub(crate) fn interact(host: &mut dyn ServerHost, click: &BlockClick<'_>, level:
         tunnel.output = true;
         tunnel.freq = freq;
     }
-    retype(host, level, entity, &mut data, end, kind, new, tunnel);
+    if !retype(host, level, entity, &mut data, end, kind, new, tunnel) {return Some(InteractionResult::Fail);}
     notify(host, click.player, "chat.ae2.LoadedSettings");
     Some(crate::swing_and_consume(host, click.player, click.hand))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn retype(host: &mut dyn ServerHost, level: LevelRef, entity: BlockEntityRef, data: &mut Compound, end: End, old: Kind, new: Kind, tunnel: Tunnel) {
+fn retype(host: &mut dyn ServerHost, level: LevelRef, entity: BlockEntityRef, data: &mut Compound, end: End, old: Kind, new: Kind, tunnel: Tunnel) -> bool {
     if old != new {
-        removed(host, level, end, old);
         crate::cables::set_installed(data, end.face(), new);
     }
     let mut tunnel = tunnel;
     tunnel.power = 0;
     tunnel.light = 0;
     write(data, end.face(), tunnel);
-    let _ = entity.replace_data(host, data.clone());
+    if entity.replace_data(host, data.clone())!=Ok(true) {return false;}
+    if old!=new {removed(host,level,end,old);}
+    host.block_entity_sync(end.pos);
     let _ = level.send_block_updated(host, end.pos);
+    true
 }
 
 pub(crate) fn register(r: &mut dyn Registrar) {
@@ -609,16 +609,18 @@ impl ItemPart for MemoryCard {
         let HostSide::Server(host) = side else { return None };
         let player = host.player(e.player)?;
         if player.is_secondary_use_active(host) != Some(true) { return None; }
-        let hand = ItemPlace::PlayerHand { player: e.player, hand: e.hand };
-        let mut held = e.stack.clone();
-        let _ = crate::wireless::save(&mut held, Compound::new());
-        let _ = host.transaction(|host, tx| if hand.edit(host, tx, |s| *s = held.clone()) { Ok(()) } else { Err(()) });
+        if e.hand!=Hand::Main || !crate::memory::store(host,e.player,e.stack,Compound::new(),None) {return Some(InteractionResult::Fail);}
         notify(host, e.player, "chat.ae2.SettingCleared");
         Some(InteractionResult::Consume)
     }
 
     fn tooltip(&self, host: &dyn ClientHost, e: &mut TooltipEvent<'_>) {
         let card = crate::wireless::data(e.stack);
+        if let Some(Tag::String(device)) = card.get(&crate::memory::MACHINE.into()) {
+            let id=device.to_string().unwrap_or_default().replace(':',".");
+            let name=host.translate(&format!("block.{id}")).or_else(||host.translate(&format!("item.{id}"))).unwrap_or(id);
+            e.lines.push((Text::literal(name),0xff88daff));
+        }
         let Some(Tag::String(kind)) = card.get(&CARD_TYPE.into()) else { return };
         let kind = kind.to_string().unwrap_or_default();
         let name = host.translate(&format!("item.{}", kind.replace(':', "."))).unwrap_or(kind);
@@ -628,7 +630,25 @@ impl ItemPart for MemoryCard {
         if freq != 0 {
             let label = host.translate("exported_setting.ae2.exported_p2p_frequency").unwrap_or_else(|| "P2P Frequency".into());
             e.lines.push((Text::literal(format!("{label}: {}", format_frequency(freq))), 0xffaaaaaa));
+            for (i,color) in colors(freq).into_iter().enumerate() {
+                e.lines.push((Text::literal(format!("■ {:X}",(freq >> (12-4*i))&15)),0xff000000|color));
+            }
         }
+    }
+}
+
+// AEColor.mediumVariant, most significant nibble first (P2PHelper).
+fn colors(freq:u16) -> [u32;4] {
+    const COLORS:[u32;16]=[0xe0e0e0,0xa09fa0,0x6c6b6c,0x272727,0x70e259,0xffe359,0xeca23c,0x7e5c16,0xd73e42,0xff99bb,0xd5719c,0x915dcd,0x3894ff,0x70d2ff,0x2fccb7,0x17b86d];
+    std::array::from_fn(|i|COLORS[usize::from((freq >> (12-i*4)) & 15)])
+}
+pub(crate) fn draw_frequency(draw:&mut dyn BlockEntityDrawContext, freq:u16) {
+    if freq==0 {return;}
+    for (i,rgb) in colors(freq).into_iter().enumerate() {
+        let x=6.+(i%2) as f32*2.;
+        let y=8.-(i/2) as f32*2.;
+        let face=CubeFace::new("minecraft:block/white_concrete");
+        draw.cube([x,y,-0.04],[x+1.9,y+1.9,0.01],[None,None,Some(face),None,None,None],rgb);
     }
 }
 

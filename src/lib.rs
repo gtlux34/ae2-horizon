@@ -9,6 +9,7 @@ fn screen_slot(position: [f32;2]) -> Option<ScreenSlot> {
     Some(ScreenSlot { position, no_item_icon: None })
 }
 mod cables;
+mod facade;
 mod autocrafting;
 mod buses;
 mod compass;
@@ -25,6 +26,7 @@ mod network_status;
 mod placement;
 mod portable;
 mod p2p;
+mod memory;
 mod parts;
 mod pattern_terminal;
 mod pattern_access;
@@ -76,6 +78,7 @@ struct Mod {
     terminals: std::sync::Arc<terminal::Terminals>,
     buses: std::sync::Arc<buses::Buses>,
     bus_items: std::sync::OnceLock<[ItemKey; buses::Kind::COUNT]>,
+    facade_item: std::sync::OnceLock<ItemKey>,
     cable_items: std::sync::OnceLock<std::collections::HashMap<String, ItemKey>>,
     terminal_ui: std::sync::Arc<terminal_ui::TerminalUi>,
     network_status: std::sync::Arc<network_status::NetworkStatus>,
@@ -123,6 +126,7 @@ impl Hooks for Mod {
         self.glass.register(registrar);
         self.power.register(registrar);
         let _ = self.bus_items.set(self.buses.register(registrar));
+        let _=self.facade_item.set(facade::register(registrar));
         let _ = self.cable_items.set(cables::register(registrar,self.interfaces.clone(),self.power.clone()));
         smart_cables::register(registrar, self.power.clone());
         crystal_processing::register(registrar);
@@ -338,7 +342,7 @@ impl Hooks for Mod {
         interface::retain_drop(level,event);
         autocrafting::drop_job(level, event);
         if let (Some(&items),Some(cable_items)) = (self.bus_items.get(),self.cable_items.get()) {
-            cables::add_drops(level, event, items,cable_items);
+            cables::add_drops(level, event, items,cable_items,self.facade_item.get().copied());
         }
         Flow::Continue
     }
@@ -362,7 +366,8 @@ impl Hooks for Mod {
             return Flow::Cancel;
         }
         if event.phase == phase && let HostSide::Server(host) = host
-            && let Some(result) = self.network_status.interact(&self.power, host, event.click)
+            && let Some(result) = memory::interact(host,event.click)
+                .or_else(|| self.network_status.interact(&self.power, host, event.click))
                 .or_else(|| devices::interact(self,host,event.click))
                 .or_else(|| cables::interact(self,host,event.click))
         {

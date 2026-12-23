@@ -593,6 +593,7 @@ impl Channels {
                     next_id += 1;
                     let passive=part_kind.is_some_and(buses::Kind::passive);
                     network.add_node(part, if passive{grid::NodeKind::passive(0.)}else{grid::NodeKind::device(0.5)}, pos);
+                    if part_kind == Some(buses::Kind::MeTunnel) {network.mark_me_port(part,false);}
                     network.connect(id, part);
                     Some(part)
                 });
@@ -610,6 +611,7 @@ impl Channels {
                     let id = next_id;
                     next_id += 1;
                     network.add_node(id, grid::NodeKind::DENSE_CABLE, end.pos);
+                    network.mark_me_port(id,true);
                     id
                 });
                 let (near_outer, far_outer) = (outer(jump.near), outer(jump.far));

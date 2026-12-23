@@ -380,6 +380,13 @@ impl Buses {
     }
 }
 
+// A memory card copies configuration only. Upgrades remain in the destination.
+pub(crate) fn copy_settings(host:&dyn Host, from:&Compound, src:Option<Direction>, to:&mut Compound, dst:Option<Direction>) -> bool {
+    let mut settings=Settings::read(host,from,src);
+    settings.cards=Settings::read(host,to,dst).cards;
+    settings.write(host,to,dst).is_some()
+}
+
 fn save(host: &mut dyn ServerHost, entity: BlockEntityRef, data: &mut Compound, mount: Option<Direction>, settings: &Settings) {
     if settings.write(host, data, mount).is_some() { let _ = entity.replace_data(host, data.clone()); }
 }
