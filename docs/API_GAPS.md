@@ -21,3 +21,13 @@ gaps already fixed there are marked "fixed upstream, waiting for a Nightly" and 
   block item as a player would, and `LevelRef::place_fluid` empties a bucket's worth in a transaction.
 - **Storage and conversion monitors** (`MonitorRenderer`): `BlockEntityDrawContext::item` and `text` draw the item
   and its amount on the part; `Hooks::left_click_block` gives the conversion monitor's left click.
+- **Matter Condenser** (`CondenserBlockEntity`): `block_container` and `block_fluids` take items and fluids from
+  pipes and buses, and the block entity tick turns them into power.
+- **Entangled singularities** (`TransformLogic`, explosion recipes): `Hooks::explosion_detonate` lists the item
+  entities an explosion is about to hit, so the singularity and the ender pearl or dust can be swapped for the
+  result and kept out of the blast. AE2's own `ae2:transform` recipe type is not loaded; the two recipes are in code.
+- **Quantum Network Bridge** (`QuantumBridgeBlockEntity`): a link chamber's block entity tick finds its ring, and
+  `set_block_property_with` shows the `formed` state. Bridges in two different dimensions don't link yet, because
+  this port computes a grid one dimension at a time; that is this port's limit, not the API's.
+- **Light Detecting Fixture** (`LightDetectorBlock`): `LevelRef::brightness` and `get_sky_darken` give
+  `getMaxLocalRawBrightness`; `block_signal` and `update_neighbors` give the signal.

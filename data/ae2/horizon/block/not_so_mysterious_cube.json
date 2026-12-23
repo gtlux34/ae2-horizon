@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:stone",
+  "properties": {
+    "hardness": 10.0,
+    "explosion_resistance": 1000.0,
+    "sounds": "minecraft:iron_block",
+    "requires_tool": true
+  }
+}

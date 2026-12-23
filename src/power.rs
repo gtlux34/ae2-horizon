@@ -47,6 +47,8 @@ enum Kind {
     Provider,
     Cpu,
     Assembler,
+    /// A quantum ring or link chamber (`QuantumBridgeBlockEntity`).
+    Quantum,
 }
 
 impl Kind {
@@ -83,6 +85,7 @@ impl Kind {
             Self::Provider => autocrafting::PROVIDER,
             Self::Cpu => autocrafting::CPU_BLOCKS[0],
             Self::Assembler => autocrafting::ASSEMBLER,
+            Self::Quantum => crate::quantum::LINK,
         }
     }
 
@@ -108,7 +111,7 @@ impl Kind {
     fn channel_node(self) -> grid::NodeKind {
         match self {
             Self::Controller => grid::NodeKind::CONTROLLER,
-            Self::DenseCovered | Self::DenseSmart => grid::NodeKind::DENSE_CABLE,
+            Self::DenseCovered | Self::DenseSmart | Self::Quantum => grid::NodeKind::DENSE_CABLE,
             Self::Drive | Self::Chest | Self::Io | Self::Access | Self::Terminal | Self::Bus | Self::Provider | Self::Interface | Self::FlatInterface => grid::NodeKind::device(0.0),
             Self::Cable | Self::Covered | Self::Smart | Self::MountedCable | Self::MountedSmart => grid::NodeKind::CABLE,
             _ => grid::NodeKind::passive(0.0),
@@ -131,6 +134,7 @@ impl Kind {
             Self::Terminal | Self::Bus => MILLI_AE / 2,
             Self::Provider | Self::Interface | Self::FlatInterface => MILLI_AE,
             Self::Controller => 6 * MILLI_AE,
+            Self::Quantum => crate::quantum::IDLE,
             _ => 0,
         }
     }
@@ -423,6 +427,7 @@ fn network_keys(host: &dyn Host) -> HashMap<BlockKey, Kind> {
         .chain(host.block_key(crate::pattern_access::BLOCK).map(|key| (key, Kind::Terminal)))
         .chain(autocrafting::CPU_BLOCKS.into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Cpu))))
         .chain([buses::IMPORT, buses::EXPORT, buses::STORAGE].into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Bus))))
+        .chain([crate::quantum::RING, crate::quantum::LINK].into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Quantum))))
         .chain(smart_cables::variants().filter_map(|(id,family)| Some((host.block_key(&id)?, [Kind::Cable,Kind::Covered,Kind::Smart,Kind::DenseCovered,Kind::DenseSmart][family]))))
         .collect()
 }
@@ -495,6 +500,7 @@ fn component(
         for far in tunnel_jumps(host, level, keys, pos, *kind) {
             if !visited.contains(&far.far.front()) { frontier.push_back(far.far.front()); }
         }
+        if let Some(far) = quantum_jump(host, level, pos, *kind) && !visited.contains(&far) { frontier.push_back(far); }
     }
     nodes
 }
@@ -511,7 +517,16 @@ fn tunnel_jumps(host: &dyn Host, level: LevelRef, keys: &HashMap<BlockKey, Kind>
     jumps
 }
 
+/// `QuantumCluster.updateStatus`: a formed bridge's link chamber is connected
+/// to the chamber holding its singularity's twin.
+fn quantum_jump(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind) -> Option<Pos> {
+    if kind != Kind::Quantum { return None; }
+    let far = crate::quantum::partner(host.dimension(), pos)?;
+    level.block(host, far).is_some_and(|block| block.id(host) == crate::quantum::LINK).then_some(far)
+}
+
 fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Direction) -> bool {
+    if kind == Kind::Quantum { return crate::quantum::connects(host, level, pos, side); }
     if kind==Kind::Provider {return crate::devices::provider_face(host,level,pos)!=Some(side);}
     if kind==Kind::Emitter {return level.block_state(host,pos).is_some_and(|s|s.property(&host.block_states(),"facing").ok().flatten()==Some(placement::face_name(side.opposite())));}
     if matches!(kind, Kind::Bus | Kind::FlatInterface) {
@@ -601,6 +616,11 @@ impl Channels {
                 network.connect(ids[&pos], near_outer);
                 network.connect(near_outer, far_outer);
                 network.connect(far_outer, far);
+            }
+        }
+        for (&pos, &kind) in nodes {
+            if let Some(far) = quantum_jump(host, level, pos, kind) && let Some(&far) = ids.get(&far) && ids[&pos] < far {
+                network.connect(ids[&pos], far);
             }
         }
         let grid = network.grid_of(0)?;

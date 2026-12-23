@@ -40,6 +40,9 @@ mod terminal_ui;
 mod terminal_view;
 mod upgrades;
 mod workbench;
+mod condenser;
+mod quantum;
+mod fixtures;
 
 mod crafting;
 #[cfg(test)]
@@ -164,6 +167,9 @@ impl Hooks for Mod {
         self.pattern_access.register(registrar);
         p2p::register(registrar);
         parts::register(registrar);
+        condenser::register(registrar);
+        quantum::register(registrar);
+        fixtures::register(registrar);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
@@ -218,6 +224,7 @@ impl Hooks for Mod {
         self.terminal_ui.foreground(host, event.draw, event.screen);
         buses::foreground(host, event.draw, event.screen);
         workbench::foreground(host, event.draw, event.screen);
+        condenser::foreground(host, event.draw, event.screen);
         interface::foreground(host, event.draw, event.screen);
         self.toolbox.foreground(host, event.draw, event.screen);
         self.network_status.foreground(host, event.draw, event.screen);
@@ -327,6 +334,10 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
+    fn explosion_detonate(&self, host: &mut dyn ServerHost, event: &mut ExplosionDetonateEvent<'_>) {
+        quantum::explosion(host, event.entities);
+    }
+
     fn left_click_block(&self, host: &mut dyn ServerHost, event: &mut LeftClickBlockEvent) -> Flow {
         // ConversionMonitorPart.onClicked: a left click takes items instead of digging.
         if parts::left_click(host, event.pos, event.face) { Flow::Cancel } else { Flow::Continue }
@@ -357,6 +368,7 @@ impl Hooks for Mod {
             self.glass.tick(host, event.level);
             self.compass.update_index(host, event.level);
             self.power.tick(host, event.level);
+            quantum::sweep(host, event.level);
             devices::tick(host,event.level);
             autocrafting::level_tick(host, event.level);
             self.numbers.tick(host,&self.buses,&self.interfaces,&self.pattern_terminals);
@@ -392,6 +404,8 @@ impl Hooks for Mod {
         self.power.reset();
         p2p::clear_all();
         parts::reset();
+        quantum::reset();
+        fixtures::reset();
         self.network_status.reset();
         self.water.reset();
         self.glass.reset();

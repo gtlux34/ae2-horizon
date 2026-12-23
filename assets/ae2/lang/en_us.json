@@ -528,5 +528,20 @@
   "item.ae2.storage_monitor": "ME Storage Monitor",
   "item.ae2.conversion_monitor": "ME Conversion Monitor",
   "chat.ae2.isNowLocked": "Monitor is now Locked.",
-  "chat.ae2.isNowUnlocked": "Monitor is now Unlocked."
+  "chat.ae2.isNowUnlocked": "Monitor is now Unlocked.",
+  "block.ae2.condenser": "Matter Condenser",
+  "item.ae2.matter_ball": "Matter Ball",
+  "item.ae2.singularity": "Singularity",
+  "item.ae2.quantum_entangled_singularity": "Quantum Entangled Singularity",
+  "block.ae2.quantum_ring": "ME Quantum Ring",
+  "block.ae2.quantum_link": "ME Quantum Link Chamber",
+  "block.ae2.quartz_fixture": "Charged Quartz Fixture",
+  "block.ae2.light_detector": "Light Detecting Fixture",
+  "block.ae2.not_so_mysterious_cube": "Not So Mysterious Cube",
+  "gui.ae2.Condenser": "Matter Condenser",
+  "gui.tooltips.ae2.Trash": "Destroy Items",
+  "gui.tooltips.ae2.MatterBalls": "Condense Into Matter Balls\n%s per item",
+  "gui.tooltips.ae2.Singularity": "Condense Into Singularities\n%s per item",
+  "gui.ae2.StoredEnergy": "Stored Energy",
+  "gui.ae2.QuantumLinkChamber": "Quantum Link Chamber"
 }
