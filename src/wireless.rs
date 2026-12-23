@@ -22,11 +22,11 @@ pub fn boosters(host: &dyn Host, level: LevelRef, pos: Pos) -> u32 {
     host.block_entity(level, pos).and_then(|be| be.item_slot(host, 0).ok().flatten())
         .filter(|s| s.item().id(host) == BOOSTER).map_or(0, |s| s.count().min(64))
 }
-fn data(s: &ItemStack) -> Compound {
+pub(crate) fn data(s: &ItemStack) -> Compound {
     let patch = s.components().map(Compound::from).unwrap_or_default();
     match patch.get(&KEY.into()) { Some(Tag::Compound(d)) => d.clone(), _ => Compound::new() }
 }
-fn save(s: &mut ItemStack, d: Compound) -> bool {
+pub(crate) fn save(s: &mut ItemStack, d: Compound) -> bool {
     let mut patch = s.components().map(Compound::from).unwrap_or_default();
     patch.insert(KEY.into(), Tag::Compound(d));
     s.set_components(patch.into()).is_ok()

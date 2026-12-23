@@ -132,11 +132,19 @@ fn byte(data: &Compound, name: &str) -> u8 {
     match data.get(&name.into()) { Some(Tag::Byte(value)) => (*value).max(0) as u8, _ => 0 }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind { Import, Export, Storage, Interface, Terminal, Craft, Pattern, Access, Provider, Acceptor }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind { Import, Export, Storage, Interface, Terminal, Craft, Pattern, Access, Provider, Acceptor,
+    MeTunnel, ItemTunnel, FluidTunnel, FeTunnel, RedstoneTunnel, LightTunnel }
 impl Kind {
-    pub const ALL:[Self;10]=[Self::Import,Self::Export,Self::Storage,Self::Interface,Self::Terminal,Self::Craft,Self::Pattern,Self::Access,Self::Provider,Self::Acceptor];
-    pub(crate) fn id(self)->&'static str{[IMPORT,EXPORT,STORAGE,crate::interface::FLAT,crate::terminal::BLOCK,crate::crafting_terminal::BLOCK,crate::pattern_terminal::BLOCK,crate::pattern_access::BLOCK,crate::devices::FLAT,"ae2:cable_energy_acceptor"][self.index()]}
+    pub const COUNT:usize=16;
+    pub const ALL:[Self;Self::COUNT]=[Self::Import,Self::Export,Self::Storage,Self::Interface,Self::Terminal,Self::Craft,Self::Pattern,Self::Access,Self::Provider,Self::Acceptor,
+        Self::MeTunnel,Self::ItemTunnel,Self::FluidTunnel,Self::FeTunnel,Self::RedstoneTunnel,Self::LightTunnel];
+    pub(crate) fn id(self)->&'static str{[IMPORT,EXPORT,STORAGE,crate::interface::FLAT,crate::terminal::BLOCK,crate::crafting_terminal::BLOCK,crate::pattern_terminal::BLOCK,crate::pattern_access::BLOCK,crate::devices::FLAT,"ae2:cable_energy_acceptor",
+        crate::p2p::ME,crate::p2p::ITEM,crate::p2p::FLUID,crate::p2p::FE,crate::p2p::REDSTONE,crate::p2p::LIGHT][self.index()]}
+    /// A P2P tunnel (`P2PTunnelPart`).
+    pub(crate) fn tunnel(self)->bool{self.index()>=Self::MeTunnel.index()}
+    /// One of a kind on a cable: the terminals and the pattern provider.
+    pub(crate) fn single(self)->bool{(4..10).contains(&self.index())}
     pub(crate) fn from_id(id:&str)->Option<Self>{Self::ALL.into_iter().find(|k|k.id()==id)}
     fn title(self)->&'static str{match self{Self::Import=>"block.ae2.import_bus",Self::Export=>"block.ae2.export_bus",Self::Storage=>"block.ae2.storage_bus",_=>"block.ae2.interface"}}
     pub(crate) fn index(self)->usize{self as usize}
@@ -184,7 +192,7 @@ struct Session {
 }
 
 impl Buses {
-    pub(crate) fn register(self: &Arc<Self>, registrar: &mut dyn Registrar) -> [ItemKey; 10] {
+    pub(crate) fn register(self: &Arc<Self>, registrar: &mut dyn Registrar) -> [ItemKey; Kind::COUNT] {
         for kind in [Kind::Import, Kind::Export, Kind::Storage] {
             let id = kind.id();
             let block = registrar.block_key(id);
@@ -699,6 +707,7 @@ pub(crate) fn move_settings(data: &Compound, from: Option<Direction>, target: &m
 }
 
 pub(crate) fn clear_settings(data: &mut Compound, mount: Option<Direction>) {
+    if let Some(face) = mount { crate::p2p::clear(data, face); }
     data.remove(&filter_key(mount).into());
     data.remove(&settings_key(mount).into());
     data.remove(&signal_key(mount).as_str().into());

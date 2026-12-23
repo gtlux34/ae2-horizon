@@ -41,6 +41,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar, interfaces:std::sync::Arc<
         crate::interface::register_mount_storage(registrar, id);
         let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{ facing: None, capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
         crate::capabilities::register(registrar,&ENERGY,BlockProviderOf::EnergyHandler,&key,move|host,at,_,entity|{
+            if let Some(tunnel)=crate::p2p::energy(host,at,entity) {return Some(tunnel);}
             // The grid drains the internal buffer without a side. External
             // machines can only insert through an installed acceptor.
             let allowed=entity.and_then(|be|be.data(host)).is_some_and(|data| match at.side {
@@ -116,6 +117,10 @@ fn mount_key(face: Direction) -> &'static str {
 pub(crate) fn installed(data: &Compound, face: Direction) -> Option<Kind> {
     if let Some(Tag::Byte(n))=data.get(&mount_key(face).into()){Kind::ALL.get((*n as usize).wrapping_sub(1)).copied()}else{None}
 }
+/// Swap the part on a face for another kind (a P2P tunnel's attunement).
+pub(crate) fn set_installed(data: &mut Compound, face: Direction, kind: Kind) {
+    data.insert(mount_key(face).into(), Tag::Byte(kind.index() as i8 + 1));
+}
 pub fn part_face(host:&dyn Host,level:LevelRef,pos:[i32;3],kind:Kind)->Option<Direction>{
     let data=data_at(host,level,pos)?;
     Direction::ALL.into_iter().find(|&face|installed(&data,face)==Some(kind))
@@ -141,6 +146,17 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
     let part = held.as_deref().and_then(Kind::from_id);
 
     if accepts_bus(&block) {
+        // P2PTunnelPart.onUseItemOn: attunement items and the Memory Card act on
+        // a tunnel before anything else the held item could do.
+        if matches!(block.as_str(), MOUNTED | MOUNTED_SMART)
+            && !(held.as_deref().is_some_and(|id| WRENCHES.contains(&id)) && player.is_secondary_use_active(host) == Some(true))
+            && let Some(entity) = host.block_entity(level, click.pos)
+            && let Some(data) = entity.data(host)
+            && let Some((side, kind)) = hit_bus(click, &data, block == MOUNTED_SMART).filter(|(_, kind)| kind.tunnel())
+            && let Some(result) = crate::p2p::interact(host, click, level, entity, side, kind)
+        {
+            return Some(result);
+        }
         if let Some(kind) = part {
             if mounted_on(host, state, face) || power::network_link(host, level, click.pos, face) {
                 return Some(InteractionResult::Fail);
@@ -159,6 +175,7 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
                 if player.may_build(host) != Some(true) { return Some(InteractionResult::Fail) }
                 let result = detach(host, level, click.pos, state, entity, side, kind, player)?;
                 if result == InteractionResult::Consume {
+                    if kind.tunnel() { crate::p2p::removed(host, level, crate::p2p::End::new(click.pos, side), kind); }
                     buses.close_removed(host, level, click.pos, side);
                     interfaces.close_removed(host,level,click.pos,side);
                     crate::swing_hand(host, click.player, click.hand, false);
@@ -173,6 +190,7 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
                     Kind::Access=>m.pattern_access.open(host,click),
                     Kind::Provider=>crate::devices::open_flat(host,click),
                     Kind::Acceptor=>None,
+                    _ if kind.tunnel()=>None,
                     _=>buses.open(host,click,kind,Some(side))
                 };
             }
@@ -283,7 +301,7 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     let creative = player.is_creative(host) == Some(true);
     let held_stack = click.stack?;
     let held = ItemResource::of(held_stack);
-    if kind.index()>=4&&has(host,level,click.pos,kind.id()){return Some(InteractionResult::Fail);}
+    if kind.single()&&has(host,level,click.pos,kind.id()){return Some(InteractionResult::Fail);}
     let mask = mount_mask(host, state) | bit(face);
     let powered = state.property(&host.block_states(), "powered").ok().flatten() == Some("true");
     let block=state.block().id(host);
@@ -307,7 +325,7 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     Some(if changed { crate::swing_and_consume(host, click.player, click.hand) } else { InteractionResult::Fail })
 }
 
-pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, items: [ItemKey; 10], cable_items:&std::collections::HashMap<String,ItemKey>) {
+pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, items: [ItemKey; Kind::COUNT], cable_items:&std::collections::HashMap<String,ItemKey>) {
     let block = level.state_block(event.state);
     if !matches!(block, Some(MOUNTED | MOUNTED_SMART | buses::IMPORT | buses::EXPORT | buses::STORAGE)) { return }
     let Some(data) = event.block_entity.and_then(|entity| level.block_entity_data(entity)) else { return };
@@ -351,9 +369,9 @@ impl BlockEntityPart for MountedCable {
     }
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
-        Some(Direction::ALL.into_iter().map(mount_key)
-            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE]).filter_map(|name| {
-            let key = name.into();
+        Some(Direction::ALL.into_iter().map(|face| mount_key(face).to_owned())
+            .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE].map(str::to_owned)).chain(crate::p2p::sync_keys()).filter_map(|name| {
+            let key = name.as_str().into();
             let value = event.entity.nbt.get(&key)?.clone();
             Some((key, value))
         }).collect())
@@ -363,6 +381,7 @@ impl BlockEntityPart for MountedCable {
         *event.reply = BlockEntityTickReply::Unchanged;
         let Some(level) = host.level(host.dimension()) else { return };
         if Direction::ALL.into_iter().any(|f|installed(&event.entity.nbt,f)==Some(Kind::Acceptor)){self.power.sample(host.dimension(),event.pos,0);}
+        crate::p2p::tick(host, level, event.pos, &event.entity.nbt);
         let _source = CableTickGuard::enter(level,event.pos,&event.entity.nbt);
         let Some(tick) = level.game_time(host) else { return };
         if tick.rem_euclid(4)==0 {for face in Direction::ALL {if installed(&event.entity.nbt,face)==Some(Kind::Interface) {self.interfaces.queue_mount(level,event.pos,face);}}}

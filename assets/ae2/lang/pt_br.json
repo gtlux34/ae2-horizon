@@ -503,5 +503,19 @@
   "item.ae2.portable_fluid_cell_4k": "Célula Portátil de Fluidos 4k",
   "item.ae2.portable_fluid_cell_16k": "Célula Portátil de Fluidos 16k",
   "item.ae2.portable_fluid_cell_64k": "Célula Portátil de Fluidos 64k",
-  "item.ae2.portable_fluid_cell_256k": "Célula Portátil de Fluidos 256k"
+  "item.ae2.portable_fluid_cell_256k": "Célula Portátil de Fluidos 256k",
+  "item.ae2.me_p2p_tunnel": "Túnel P2P ME",
+  "item.ae2.item_p2p_tunnel": "Túnel P2P de Itens",
+  "item.ae2.fluid_p2p_tunnel": "Túnel P2P de Fluidos",
+  "item.ae2.fe_p2p_tunnel": "Túnel P2P de Energia",
+  "item.ae2.redstone_p2p_tunnel": "Túnel P2P de Redstone",
+  "item.ae2.light_p2p_tunnel": "Túnel P2P de Luz",
+  "item.ae2.memory_card": "Cartão de Memória",
+  "chat.ae2.InvalidMachine": "Não foi possível carregar a configuração de um dispositivo incompatível.",
+  "chat.ae2.LoadedSettings": "Configuração do dispositivo carregada do cartão de memória.",
+  "chat.ae2.ResetSettings": "Nova configuração de dispositivo criada e copiada para o cartão de memória.",
+  "chat.ae2.SavedSettings": "Configuração atual do dispositivo copiada para o cartão de memória.",
+  "chat.ae2.SettingCleared": "Cartão de memória limpo.",
+  "exported_setting.ae2.exported_p2p_frequency": "Frequência P2P",
+  "exported_setting.ae2.exported_p2p_type": "Tipo de P2P"
 }

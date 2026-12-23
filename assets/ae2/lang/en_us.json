@@ -503,5 +503,19 @@
   "item.ae2.portable_fluid_cell_4k": "4k Portable Fluid Cell",
   "item.ae2.portable_fluid_cell_16k": "16k Portable Fluid Cell",
   "item.ae2.portable_fluid_cell_64k": "64k Portable Fluid Cell",
-  "item.ae2.portable_fluid_cell_256k": "256k Portable Fluid Cell"
+  "item.ae2.portable_fluid_cell_256k": "256k Portable Fluid Cell",
+  "item.ae2.me_p2p_tunnel": "ME P2P Tunnel",
+  "item.ae2.item_p2p_tunnel": "Item P2P Tunnel",
+  "item.ae2.fluid_p2p_tunnel": "Fluid P2P Tunnel",
+  "item.ae2.fe_p2p_tunnel": "Energy P2P Tunnel",
+  "item.ae2.redstone_p2p_tunnel": "Redstone P2P Tunnel",
+  "item.ae2.light_p2p_tunnel": "Light P2P Tunnel",
+  "item.ae2.memory_card": "Memory Card",
+  "chat.ae2.InvalidMachine": "Could not load configuration from an incompatible device.",
+  "chat.ae2.LoadedSettings": "Loaded device configuration from memory card.",
+  "chat.ae2.ResetSettings": "New device configuration created and copied to memory card.",
+  "chat.ae2.SavedSettings": "Copied current device configuration to memory card.",
+  "chat.ae2.SettingCleared": "Memory card cleared.",
+  "exported_setting.ae2.exported_p2p_frequency": "P2P Frequency",
+  "exported_setting.ae2.exported_p2p_type": "P2P Type"
 }

@@ -24,6 +24,7 @@ mod meteorite;
 mod network_status;
 mod placement;
 mod portable;
+mod p2p;
 mod pattern_terminal;
 mod pattern_access;
 mod patterns;
@@ -67,7 +68,7 @@ pub(crate) fn swing_and_consume(host: &mut dyn ServerHost, player: u128, hand: H
 struct Mod {
     terminals: std::sync::Arc<terminal::Terminals>,
     buses: std::sync::Arc<buses::Buses>,
-    bus_items: std::sync::OnceLock<[ItemKey; 10]>,
+    bus_items: std::sync::OnceLock<[ItemKey; buses::Kind::COUNT]>,
     cable_items: std::sync::OnceLock<std::collections::HashMap<String, ItemKey>>,
     terminal_ui: std::sync::Arc<terminal_ui::TerminalUi>,
     network_status: std::sync::Arc<network_status::NetworkStatus>,
@@ -160,6 +161,7 @@ impl Hooks for Mod {
         autocrafting::register(registrar);
         self.pattern_terminals.register(registrar);
         self.pattern_access.register(registrar);
+        p2p::register(registrar);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
@@ -381,6 +383,7 @@ impl Hooks for Mod {
         self.compass.reset();
         autocrafting::reset_cpu_server();
         self.power.reset();
+        p2p::clear_all();
         self.network_status.reset();
         self.water.reset();
         self.glass.reset();

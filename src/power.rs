@@ -139,6 +139,7 @@ impl Kind {
 fn mounted_idle(part: buses::Kind) -> u32 {
     match part {
         buses::Kind::Acceptor => 0,
+        kind if kind.tunnel() => crate::p2p::idle(kind),
         buses::Kind::Provider | buses::Kind::Interface => Kind::Provider.idle(),
         _ => Kind::Bus.idle(),
     }
@@ -226,7 +227,8 @@ impl Power {
             return;
         }
         let dimension = host.dimension();
-        let Some(previous) = self.0.lock().unwrap().remove(dimension) else { return };
+        crate::p2p::begin(dimension);
+        let Some(previous) = self.0.lock().unwrap().remove(dimension) else { crate::p2p::commit(dimension); return };
         let mut next = DimensionPower::default();
         let keys = network_keys(host);
         let mut visited = HashSet::new();
@@ -237,6 +239,7 @@ impl Power {
             let nodes = component(host, level, &keys, seed, &mut visited);
             distribute(host, level, &nodes, &previous, &mut next);
         }
+        crate::p2p::commit(dimension);
         for pos in previous.energized_terminals.difference(&next.energized_terminals) {
             if level.block(host, *pos).and_then(|key| keys.get(&key)) == Some(&Kind::Terminal) && !visited.contains(pos) {
                 set_flag(host, *pos, "powered", false);
@@ -488,8 +491,23 @@ fn component(
                 frontier.push_back(neighbor);
             }
         }
+        for far in tunnel_jumps(host, level, keys, pos, *kind) {
+            if !visited.contains(&far.far.front()) { frontier.push_back(far.far.front()); }
+        }
     }
     nodes
+}
+
+/// MEP2PTunnelPart's outer nodes: a block in front of a linked ME tunnel is on
+/// one grid with what is in front of the other end, when both face the tunnel.
+fn tunnel_jumps(host: &dyn Host, level: LevelRef, keys: &HashMap<BlockKey, Kind>, pos: Pos, kind: Kind) -> Vec<crate::p2p::Jump> {
+    let mut jumps = crate::p2p::jumps(host.dimension(), pos);
+    jumps.retain(|jump| {
+        let far = jump.far.front();
+        connection(host, level, pos, kind, jump.near.face().opposite())
+            && level.block(host, far).and_then(|key| keys.get(&key)).is_some_and(|&other| connection(host, level, far, other, jump.far.face().opposite()))
+    });
+    jumps
 }
 
 fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Direction) -> bool {
@@ -558,6 +576,25 @@ impl Channels {
                     Some(part)
                 });
                 mounted.insert(pos, parts);
+            }
+        }
+        // The two dense outer nodes of each linked ME tunnel pair (MEP2PTunnelPart:
+        // DENSE_CAPACITY), between the blocks in front of its ends.
+        let keys = network_keys(host);
+        let mut outers: HashMap<crate::p2p::End, grid::NodeId> = HashMap::new();
+        for (&pos, &kind) in nodes {
+            for jump in tunnel_jumps(host, level, &keys, pos, kind) {
+                let Some(&far) = ids.get(&jump.far.front()) else { continue };
+                let mut outer = |end: crate::p2p::End| *outers.entry(end).or_insert_with(|| {
+                    let id = next_id;
+                    next_id += 1;
+                    network.add_node(id, grid::NodeKind::DENSE_CABLE, end.pos);
+                    id
+                });
+                let (near_outer, far_outer) = (outer(jump.near), outer(jump.far));
+                network.connect(ids[&pos], near_outer);
+                network.connect(near_outer, far_outer);
+                network.connect(far_outer, far);
             }
         }
         let grid = network.grid_of(0)?;
@@ -645,6 +682,8 @@ fn distribute(
                         .filter_map(|face| cables::installed(&data, face))
                         .map(mounted_idle).sum::<u32>();
                 }
+                // P2PTunnelPart.deductTransportCost: what the tunnels here moved since the last step.
+                demand += crate::p2p::take_tax(pos);
             }
             _ => {}
         }
@@ -677,6 +716,7 @@ fn distribute(
 
     grid.update_cells(host);
     let room = grid.room(host) > 0;
+    let mut tunnels = Vec::new();
     for (&pos, &kind) in nodes {
         next.meters.insert(pos, meter);
         if kind == Kind::Chamber && (room || (!grid.creative && !powered)) {
@@ -718,6 +758,12 @@ fn distribute(
         }
         if kind.mounted() || kind.smart() {
             let mounts = if powered && kind.mounted() { channels.mounts(pos) } else { 0 };
+            if mounts != 0 && let Some(data) = cables::data_at(host, level, pos) {
+                tunnels.extend(Direction::ALL.into_iter().filter(|&face| mounts & (1 << face as u8) != 0).filter_map(|face| {
+                    let kind = cables::installed(&data, face).filter(|kind| kind.tunnel())?;
+                    Some(crate::p2p::Member { end: crate::p2p::End::new(pos, face), kind, tunnel: crate::p2p::read(&data, face) })
+                }));
+            }
             if kind.mounted() {
                 set_flag(host, pos, "powered", mounts != 0);
                 if mounts != 0 { next.powered_buses.insert(pos); }
@@ -727,6 +773,8 @@ fn distribute(
             sync_cable_data(host, level, pos, mounts, counts);
         }
     }
+    // P2PService: the tunnels online on this grid pair by frequency.
+    crate::p2p::collect(host.dimension(), &tunnels);
 }
 
 struct AeBuffer {

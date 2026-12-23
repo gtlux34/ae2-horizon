@@ -128,7 +128,10 @@ fn closed_face(host:&dyn Host,at:BlockSide,entity:Option<BlockEntityRef>,mounted
     }
 }
 fn register_face_guard(registrar:&mut dyn Registrar,key:&BlockKey,mounted:bool){
-    crate::capabilities::register(registrar,&ITEMS,BlockProviderOf::ResourceHandlerItemResource,key,move |host,at,_,entity|closed_face(host,at,entity,mounted).then(||Box::new(ClosedFace) as Box<dyn ResourceHandler<ItemResource>>));
+    crate::capabilities::register(registrar,&ITEMS,BlockProviderOf::ResourceHandlerItemResource,key,move |host,at,_,entity|{
+        if mounted && let Some(tunnel)=crate::p2p::items(host,at,entity) {return Some(tunnel);}
+        closed_face(host,at,entity,mounted).then(||Box::new(ClosedFace) as Box<dyn ResourceHandler<ItemResource>>)
+    });
 }
 
 
@@ -207,6 +210,7 @@ fn register_fluid_storage(registrar:&mut dyn Registrar,key:&BlockKey,mounted:boo
     // mounted interfaces can have 54, and must preserve fluid components too.
     crate::capabilities::register(registrar,&FLUIDS,BlockProviderOf::ResourceHandlerFluidResource,key,move |host,at,_,entity|{
         entity?;
+        if mounted && let Some(tunnel)=crate::p2p::fluids(host,at,entity) {return Some(tunnel);}
         if (mounted&&at.side.is_none())||((mounted||flat)&&closed_face(host,at,entity,mounted)){
             return Some(Box::new(ClosedFace));
         }
