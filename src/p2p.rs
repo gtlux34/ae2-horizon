@@ -647,8 +647,10 @@ pub(crate) fn draw_frequency(draw:&mut dyn BlockEntityDrawContext, freq:u16) {
     for (i,rgb) in colors(freq).into_iter().enumerate() {
         let x=6.+(i%2) as f32*2.;
         let y=8.-(i/2) as f32*2.;
-        let face=CubeFace::new("minecraft:block/white_concrete");
-        draw.cube([x,y,-0.04],[x+1.9,y+1.9,0.01],[None,None,Some(face),None,None,None],rgb);
+        // Use an atlas sprite bundled with the mod. The client can omit
+        // vanilla material names from the mod's sprite lookup.
+        let face=CubeFace::new("ae2:block/drive/led_white");
+        draw.cube([x,y,-0.125],[x+1.9,y+1.9,0.0],[None,None,Some(face),None,None,None],rgb);
     }
 }
 
@@ -701,6 +703,11 @@ mod tests {
         assert_eq!(total, 10);
         assert_eq!(spread(2, 3, |_, send| send), 2);
         assert_eq!(spread(5, 0, |_, send| send), 0);
+    }
+
+    #[test]
+    fn frequency_colors_follow_hex_order() {
+        assert_eq!(colors(0x0a1f), [0xe0e0e0, 0xd5719c, 0xa09fa0, 0x17b86d]);
     }
 
     #[test]
