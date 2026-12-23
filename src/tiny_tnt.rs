@@ -4,8 +4,8 @@ const ID:&str="ae2:tiny_tnt";
 const FUSE:&str="ae2_fuse";
 struct Charge;
 pub fn register(r:&mut dyn Registrar){
-    let k=r.block_key(ID);
-    r.block_part(k,Charge);
+    // block_entity_part also attaches Charge's BlockPart side to the block; attaching it
+    // again with block_part is refused at startup.
     let be=r.block_entity_type(ID).blocks(&[ID]).build();
     r.block_entity_part(&be,Charge).expect("tiny tnt");
 }

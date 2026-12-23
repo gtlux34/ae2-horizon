@@ -12,8 +12,9 @@ pub fn register(r:&mut dyn Registrar){
     for id in CHESTS {
         let block=r.block_key(id);
         let entity=r.block_entity_type(id).blocks(&[id]).build();
+        // block_entity_part attaches Chest's BlockPart side to the block too: a second
+        // block_part would attach it twice, which c666da0 refuses at startup.
         r.block_entity_part(&entity,Chest).expect("sky stone chest");
-        r.block_part(block,Chest);
         r.menu_part(id,Chest);
         r.block_container(&block,ModContainer{slots:36,inputs:(0..36).collect(),outputs:(0..36).collect(),
             faces:std::array::from_fn(|_|(0..36).collect()),menu:Some(id.into()),..Default::default()});
