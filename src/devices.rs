@@ -111,7 +111,7 @@ impl MenuPart for Device{
         if self.id==EMITTER{upgrades::slot_rule(host,e,0,1);return;}
         if self.id==AP&&e.slot==0{e.may_place&=e.stack.item()==self.booster;return;}
         e.max_stack=1;
-        e.may_place&=match self.id{CHEST=>e.slot==0&&self.cells.contains(&e.stack.item()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false};
+        e.may_place&=match self.id{CHEST=>e.slot==0&&(self.cells.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false};
     }
 }
 pub fn emitable(host:&dyn Host,level:LevelRef,pos:Pos)->Option<crate::core::AeKey>{
@@ -136,7 +136,7 @@ fn label(host:&dyn ClientHost,key:&str)->String{host.translate(&format!("gui.ae2
 #[mod_api::horizon_part]
 impl BlockEntityPart for Device{
     fn can_place_item(&self,e:&mut CanPlaceItemEvent<'_>)->Option<bool>{
-        Some(match self.id{CHEST=>e.slot==0&&self.cells.contains(&e.stack.item()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false})
+        Some(match self.id{CHEST=>e.slot==0&&(self.cells.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false})
     }
     fn block_entity_ticks(&self,_:&dyn Host,e:&mut BlockEntityTicksEvent<'_>){e.ticks=true;}
     fn block_entity_tick(&self,host:&mut dyn ServerHost,e:&mut BlockEntityTickEvent<'_>){

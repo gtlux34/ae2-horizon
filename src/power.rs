@@ -49,6 +49,8 @@ enum Kind {
     Assembler,
     /// A quantum ring or link chamber (`QuantumBridgeBlockEntity`).
     Quantum,
+    /// An add-on block registered with `api::register_grid_node`, by its index there.
+    Addon(u16),
 }
 
 impl Kind {
@@ -86,6 +88,7 @@ impl Kind {
             Self::Cpu => autocrafting::CPU_BLOCKS[0],
             Self::Assembler => autocrafting::ASSEMBLER,
             Self::Quantum => crate::quantum::LINK,
+            Self::Addon(index) => crate::api::grid_nodes().get(usize::from(index)).map_or("", |(id, _)| *id),
         }
     }
 
@@ -114,6 +117,8 @@ impl Kind {
             Self::DenseCovered | Self::DenseSmart | Self::Quantum => grid::NodeKind::DENSE_CABLE,
             Self::Drive | Self::Chest | Self::Io | Self::Access | Self::Terminal | Self::Bus | Self::Provider | Self::Interface | Self::FlatInterface => grid::NodeKind::device(0.0),
             Self::Cable | Self::Covered | Self::Smart | Self::MountedCable | Self::MountedSmart => grid::NodeKind::CABLE,
+            // Idle power is billed through `idle`, as for the port's own devices.
+            Self::Addon(index) if crate::api::grid_nodes().get(usize::from(index)).is_some_and(|(_, node)| node.requires_channel) => grid::NodeKind::device(0.0),
             _ => grid::NodeKind::passive(0.0),
         }
     }
@@ -135,6 +140,8 @@ impl Kind {
             Self::Provider | Self::Interface | Self::FlatInterface => MILLI_AE,
             Self::Controller => 6 * MILLI_AE,
             Self::Quantum => crate::quantum::IDLE,
+            Self::Addon(index) => crate::api::grid_nodes().get(usize::from(index))
+                .map_or(0, |(_, node)| (node.idle_power.max(0.0) * f64::from(MILLI_AE)) as u32),
             _ => 0,
         }
     }
@@ -348,6 +355,17 @@ pub(crate) fn access_network(host: &mut dyn ServerHost, level: LevelRef, pos: Po
     autocrafting_network(host, level, pos)
 }
 
+/// `api::node_state`: whether the network of the grid node at `pos` has energy, and whether the
+/// node is active on it (holding a channel if it needs one). None when no grid node is there.
+pub(crate) fn node_state(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Option<(bool, bool)> {
+    let keys = network_keys(host);
+    level.block(host, pos).and_then(|key| keys.get(&key))?;
+    let nodes = component(host, level, &keys, pos, &mut HashSet::new());
+    let grid = GridPower::read(host, level, &nodes);
+    let powered = grid.creative || grid.available(host) > 0;
+    Some((powered, Channels::read(host, level, &nodes).is_some_and(|channels| channels.active(pos))))
+}
+
 pub(crate) fn autocrafting_network(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Option<PoweredStorage> {
     let nodes = component(host, level, &network_keys(host), pos, &mut HashSet::new());
     let channels = Channels::read(host, level, &nodes)?;
@@ -429,6 +447,7 @@ fn network_keys(host: &dyn Host) -> HashMap<BlockKey, Kind> {
         .chain([buses::IMPORT, buses::EXPORT, buses::STORAGE].into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Bus))))
         .chain([crate::quantum::RING, crate::quantum::LINK].into_iter().filter_map(|id| Some((host.block_key(id)?, Kind::Quantum))))
         .chain(smart_cables::variants().filter_map(|(id,family)| Some((host.block_key(&id)?, [Kind::Cable,Kind::Covered,Kind::Smart,Kind::DenseCovered,Kind::DenseSmart][family]))))
+        .chain(crate::api::grid_nodes().into_iter().enumerate().filter_map(|(index, (id, _))| Some((host.block_key(id)?, Kind::Addon(u16::try_from(index).ok()?)))))
         .collect()
 }
 

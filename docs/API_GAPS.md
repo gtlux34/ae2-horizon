@@ -6,8 +6,16 @@ gaps already fixed there are marked "fixed upstream, waiting for a Nightly" and 
 
 | Feature (AE2) | What is missing | Workaround in this port | Issue |
 | --- | --- | --- | --- |
+| Add-ons on the other target (`appeng.api` used by Applied Mekanistics, which also needs native Mekanism) | A wasm mod can't depend on a native mod (refused at load: "mixed native and wasm dependencies aren't supported yet"), so an add-on can't use this wasm port and a native library together. | `ae2_horizon::api` serves wasm add-ons, which link this crate in one dependency group. | [horizon#27537](https://github.com/horizon-rust/horizon/issues/27537) |
+| `AECapabilities.ME_STORAGE` as a block capability | c666da0 stops a wasm mod that registers a block or block entity capability provider (`discoverable_*_capability`, Decode(Eof) at Load). | `api::me_storage_at(host, level, pos)` gives the interface's ME storage as a plain call; machines use `capabilities::register` (acquisition only). | Fixed upstream, waiting for a Nightly: [horizon#25828](https://github.com/horizon-rust/horizon/issues/25828) |
 
 ## Checked, not a gap
+
+- **Add-on API for wasm add-ons** (`appeng.api`): a code mod's root crate is its API. A wasm add-on lists
+  `ae2_horizon` under `[dependencies]` and the crate in its Cargo.toml; `cargo horizon-mod build --wasm` links both
+  into one dependency group (one memory, one copy of this crate), so `ae2_horizon::api` calls reach the same
+  networks. Checked on c666da0 with ME Requester Lite (a separate mod): it joins a network as a grid node, reads
+  stock and gets a crafting job run. Both crates must use the same SDK copy (Cargo refuses two `horizon-core`s).
 
 - **Cell LEDs and the portable cell colour** (`ae2:storage_cell_state`, `ae2:portable_cell_color`): c666da0 already
   has `Hooks::register_item_tint_sources` and `Hooks::item_tint_source`. Both sources are registered in

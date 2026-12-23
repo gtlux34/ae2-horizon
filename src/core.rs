@@ -86,7 +86,9 @@ pub enum AmountFormat {
 }
 
 /// `AEKeyType`: items or fluids. AE2's two built-in key spaces (`ae2:i` and `ae2:f`).
+/// Non-exhaustive for add-ons (api.rs): add-on key types (Mekanism chemicals) can come later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum KeyType {
     Items,
     Fluids,

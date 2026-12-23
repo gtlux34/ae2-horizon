@@ -571,7 +571,9 @@ impl Storage {
                         if !keys.contains(&key) { keys.push(key); }
                     }
                     Box::new(CreativeCell(keys))
-                } else if let Some(inv)=read_inventory(host,&stack) { Box::new(inv) } else { continue };
+                } else if let Some(inv)=read_inventory(host,&stack) { Box::new(inv) }
+                else if let Some(cell)=crate::api::cell_handler(&stack).and_then(|handler|handler.open(host,&stack)) { Box::new(crate::api::AddonCell(cell)) }
+                else { continue };
                 storage.network.mount(storage.cells.len() as u64, priority, cell);
                 storage.cells.push(MountedCell { drive: Some(drive), slot, hand: None, stack });
             }
@@ -661,15 +663,24 @@ impl Storage {
     pub(crate) fn write(&mut self, host: &mut dyn ServerHost, tx: &Transaction) -> Result<Vec<BlockEntityRef>, ()> {
         let mut changed = Vec::new();
         for (id, cell) in self.cells.iter_mut().enumerate() {
-            let Some(contents) = self.network.get_mut(id as u64).and_then(|storage| storage.as_any().downcast_mut::<BasicCellInventory>()).and_then(BasicCellInventory::persist) else { continue };
             let previous = cell.stack.clone();
-            write_inventory(&mut cell.stack, &contents)?;
+            let Some(storage) = self.network.get_mut(id as u64) else { continue };
+            let mut contents = None;
+            if let Some(addon) = storage.as_any().downcast_mut::<crate::api::AddonCell>() {
+                // An add-on's cell (api::CellHandler) saves itself into its stack.
+                if !addon.0.persist(&*host, &mut cell.stack) { return Err(()); }
+            } else {
+                let Some(saved) = storage.as_any().downcast_mut::<BasicCellInventory>().and_then(BasicCellInventory::persist) else { continue };
+                write_inventory(&mut cell.stack, &saved)?;
+                contents = Some(saved);
+            }
             if cell.stack.same_components(&previous) {
                 continue;
             }
             if let Some(player) = cell.hand {
                 // Rewrite only the cell payload: the same transaction may already
                 // have drawn power from this item's battery.
+                let Some(contents) = contents else { return Err(()) };
                 let mut written = false;
                 let place = ItemPlace::PlayerHand { player, hand: Hand::Main };
                 if !place.edit(host, tx, |s| written = write_inventory(s, &contents).is_ok()) || !written {

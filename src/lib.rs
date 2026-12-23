@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod api;
 mod capabilities;
 mod devices;
 mod wireless;
@@ -477,7 +478,7 @@ impl BlockPart for Drive {
 #[mod_api::horizon_part]
 impl BlockEntityPart for Drive {
     fn can_place_item(&self, event: &mut CanPlaceItemEvent<'_>) -> Option<bool> {
-        Some(self.cells.contains(&event.stack.item()))
+        Some(self.cells.contains(&event.stack.item()) || api::cell_handler(event.stack).is_some())
     }
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
@@ -533,7 +534,7 @@ impl BlockEntityPart for Drive {
 impl MenuPart for Drive {
     fn menu_slot_rules(&self, _: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
         if event.container == MenuContainer::Main {
-            event.may_place &= self.cells.contains(&event.stack.item());
+            event.may_place &= self.cells.contains(&event.stack.item()) || api::cell_handler(event.stack).is_some();
             event.max_stack = event.max_stack.min(1);
         }
     }
