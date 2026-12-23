@@ -1,0 +1,484 @@
+{
+  "variants": {
+    "facing=up,pigment=0": {
+      "model": "ae2:block/paint/white",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=0": {
+      "model": "ae2:block/paint/white",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=0": {
+      "model": "ae2:block/paint/white",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=0": {
+      "model": "ae2:block/paint/white",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=0": {
+      "model": "ae2:block/paint/white",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=0": {
+      "model": "ae2:block/paint/white",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=1": {
+      "model": "ae2:block/paint/light_gray",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=1": {
+      "model": "ae2:block/paint/light_gray",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=1": {
+      "model": "ae2:block/paint/light_gray",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=1": {
+      "model": "ae2:block/paint/light_gray",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=1": {
+      "model": "ae2:block/paint/light_gray",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=1": {
+      "model": "ae2:block/paint/light_gray",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=2": {
+      "model": "ae2:block/paint/gray",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=2": {
+      "model": "ae2:block/paint/gray",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=2": {
+      "model": "ae2:block/paint/gray",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=2": {
+      "model": "ae2:block/paint/gray",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=2": {
+      "model": "ae2:block/paint/gray",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=2": {
+      "model": "ae2:block/paint/gray",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=3": {
+      "model": "ae2:block/paint/black",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=3": {
+      "model": "ae2:block/paint/black",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=3": {
+      "model": "ae2:block/paint/black",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=3": {
+      "model": "ae2:block/paint/black",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=3": {
+      "model": "ae2:block/paint/black",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=3": {
+      "model": "ae2:block/paint/black",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=4": {
+      "model": "ae2:block/paint/lime",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=4": {
+      "model": "ae2:block/paint/lime",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=4": {
+      "model": "ae2:block/paint/lime",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=4": {
+      "model": "ae2:block/paint/lime",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=4": {
+      "model": "ae2:block/paint/lime",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=4": {
+      "model": "ae2:block/paint/lime",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=5": {
+      "model": "ae2:block/paint/yellow",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=5": {
+      "model": "ae2:block/paint/yellow",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=5": {
+      "model": "ae2:block/paint/yellow",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=5": {
+      "model": "ae2:block/paint/yellow",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=5": {
+      "model": "ae2:block/paint/yellow",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=5": {
+      "model": "ae2:block/paint/yellow",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=6": {
+      "model": "ae2:block/paint/orange",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=6": {
+      "model": "ae2:block/paint/orange",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=6": {
+      "model": "ae2:block/paint/orange",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=6": {
+      "model": "ae2:block/paint/orange",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=6": {
+      "model": "ae2:block/paint/orange",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=6": {
+      "model": "ae2:block/paint/orange",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=7": {
+      "model": "ae2:block/paint/brown",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=7": {
+      "model": "ae2:block/paint/brown",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=7": {
+      "model": "ae2:block/paint/brown",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=7": {
+      "model": "ae2:block/paint/brown",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=7": {
+      "model": "ae2:block/paint/brown",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=7": {
+      "model": "ae2:block/paint/brown",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=8": {
+      "model": "ae2:block/paint/red",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=8": {
+      "model": "ae2:block/paint/red",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=8": {
+      "model": "ae2:block/paint/red",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=8": {
+      "model": "ae2:block/paint/red",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=8": {
+      "model": "ae2:block/paint/red",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=8": {
+      "model": "ae2:block/paint/red",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=9": {
+      "model": "ae2:block/paint/pink",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=9": {
+      "model": "ae2:block/paint/pink",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=9": {
+      "model": "ae2:block/paint/pink",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=9": {
+      "model": "ae2:block/paint/pink",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=9": {
+      "model": "ae2:block/paint/pink",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=9": {
+      "model": "ae2:block/paint/pink",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=10": {
+      "model": "ae2:block/paint/magenta",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=10": {
+      "model": "ae2:block/paint/magenta",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=10": {
+      "model": "ae2:block/paint/magenta",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=10": {
+      "model": "ae2:block/paint/magenta",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=10": {
+      "model": "ae2:block/paint/magenta",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=10": {
+      "model": "ae2:block/paint/magenta",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=11": {
+      "model": "ae2:block/paint/purple",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=11": {
+      "model": "ae2:block/paint/purple",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=11": {
+      "model": "ae2:block/paint/purple",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=11": {
+      "model": "ae2:block/paint/purple",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=11": {
+      "model": "ae2:block/paint/purple",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=11": {
+      "model": "ae2:block/paint/purple",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=12": {
+      "model": "ae2:block/paint/blue",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=12": {
+      "model": "ae2:block/paint/blue",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=12": {
+      "model": "ae2:block/paint/blue",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=12": {
+      "model": "ae2:block/paint/blue",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=12": {
+      "model": "ae2:block/paint/blue",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=12": {
+      "model": "ae2:block/paint/blue",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=13": {
+      "model": "ae2:block/paint/light_blue",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=13": {
+      "model": "ae2:block/paint/light_blue",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=13": {
+      "model": "ae2:block/paint/light_blue",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=13": {
+      "model": "ae2:block/paint/light_blue",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=13": {
+      "model": "ae2:block/paint/light_blue",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=13": {
+      "model": "ae2:block/paint/light_blue",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=14": {
+      "model": "ae2:block/paint/cyan",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=14": {
+      "model": "ae2:block/paint/cyan",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=14": {
+      "model": "ae2:block/paint/cyan",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=14": {
+      "model": "ae2:block/paint/cyan",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=14": {
+      "model": "ae2:block/paint/cyan",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=14": {
+      "model": "ae2:block/paint/cyan",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,pigment=15": {
+      "model": "ae2:block/paint/green",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,pigment=15": {
+      "model": "ae2:block/paint/green",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,pigment=15": {
+      "model": "ae2:block/paint/green",
+      "x": 90,
+      "y": 0
+    },
+    "facing=south,pigment=15": {
+      "model": "ae2:block/paint/green",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,pigment=15": {
+      "model": "ae2:block/paint/green",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,pigment=15": {
+      "model": "ae2:block/paint/green",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

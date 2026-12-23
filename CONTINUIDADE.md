@@ -1,5 +1,9 @@
 # Onde paramos no AE2 Horizon
 
+## Prévia 8 em validação · 23/12/2026
+
+Base NeoForge 26.4.1-alpha no Horizon Nightly c666da0. Os 80 testes Rust passaram. Esta etapa inclui Célula Criativa, baús, Prensa de Nomes, Guia, TNT pequena, Aplicador de Cores, Canhão de Matéria e 32 tintas. A validação no jogo inclui versões locais do Jade 0.1.3 e JEI 0.4.9 recompiladas para o SDK do perfil. A instalação anterior continua intacta durante os testes.
+
 ## Prévia 7 instalada · 23/12/2026
 
 Versão `0.8.7-preview.7` do port, para Minecraft 26.3, Horizon Nightly `nightly-2026-12-20-c666da0`. Referência de comportamento e receitas em [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O [README](README.md) explica como usar as novidades.

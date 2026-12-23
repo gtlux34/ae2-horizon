@@ -23,6 +23,9 @@ const FE_CAP: i32 = 3_200;
 
 pub(crate) fn register(registrar: &mut dyn Registrar) {
     let fixed = [
+        (registrar.item_key("minecraft:book"), registrar.item_key("ae2:guide")),
+        (registrar.item_key("ae2:color_applicator"), registrar.item_key("ae2:color_applicator")),
+        (registrar.item_key("ae2:matter_cannon"), registrar.item_key("ae2:matter_cannon")),
         (registrar.item_key(CERTUS), registrar.item_key(CHARGED)),
         (registrar.item_key("minecraft:compass"), registrar.item_key(COMPASS)),
         (registrar.item_key(crate::wireless::BASIC),registrar.item_key(crate::wireless::BASIC)),(registrar.item_key(crate::wireless::CRAFT),registrar.item_key(crate::wireless::CRAFT)),
@@ -91,7 +94,7 @@ pub(crate) fn power_side(host: &dyn Host, state: BlockState, charger: bool, side
 }
 
 #[derive(Clone, Copy)]
-struct Recipes([(ItemKey, ItemKey); 4 + crate::portable::COUNT]);
+struct Recipes([(ItemKey, ItemKey); 7 + crate::portable::COUNT]);
 
 impl Recipes {
     fn result(self, item: ItemKey) -> Option<ItemKey> {

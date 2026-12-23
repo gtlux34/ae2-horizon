@@ -55,6 +55,9 @@ mod condenser;
 mod quantum;
 mod fixtures;
 mod tools;
+mod guide;
+mod ammo;
+mod tiny_tnt;
 
 mod crafting;
 #[cfg(test)]
@@ -138,7 +141,8 @@ impl Hooks for Mod {
         smart_cables::register(registrar, self.power.clone());
         crystal_processing::register(registrar);
         inscriber::register(registrar);
-        let cells: [ItemKey; 20] = std::array::from_fn(|index| {
+        let cells: [ItemKey; 21] = std::array::from_fn(|index| {
+            if index == 20 { return registrar.item_key(storage::CREATIVE); }
             if index >= 10 {
                 let id = portable::ids().nth(index - 10).expect("portable storage tier");
                 return registrar.item_key(&id);
@@ -190,6 +194,9 @@ impl Hooks for Mod {
         quantum::register(registrar);
         fixtures::register(registrar);
         tools::register(registrar);
+        guide::register(registrar);
+        ammo::register(registrar);
+        tiny_tnt::register(registrar);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
@@ -233,6 +240,7 @@ impl Hooks for Mod {
         devices::background(host,event.draw,event.screen);
         self.terminal_ui.background(host, event.draw, event.screen);
         buses::background(host, event.draw, event.screen);
+        guide::draw(host,event.draw,event.screen);
         self.network_status.background(event.draw, event.screen);
         self.toolbox.draw(host, event.draw, event.screen);
         workbench::background(host, event.draw, event.screen);
@@ -255,6 +263,7 @@ impl Hooks for Mod {
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        if guide::press(event){return Flow::Cancel;}
         if event.screen.menu == Some(network_status::MENU) { return self.network_status.press(event); }
         if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.press(host,event); }
         if self.numbers.press(host,event)==Flow::Cancel{return Flow::Cancel;}
@@ -366,14 +375,14 @@ impl Hooks for Mod {
     fn use_item_on_block(&self, host: HostSide<'_>, event: &mut UseItemOnBlockEvent<'_>) -> Flow {
         let phase = if event.click.stack.is_some() { UsePhase::ItemBeforeBlock } else { UsePhase::Block };
         if event.phase == UsePhase::ItemBeforeBlock && let HostSide::Client(client) = &host
-            && (memory::predict_interact(*client, event.click) || network_status::predict_interact(*client, event.click)) {
+            && (event.click.stack.is_some_and(|s|matches!(s.item().id(*client).as_str(),ammo::CANNON|ammo::PAINTER)) || memory::predict_interact(*client, event.click) || network_status::predict_interact(*client, event.click)) {
             // The block-use packet is still sent. Consuming prediction prevents
             // the same right click from also opening the tool's air-use menu or clearing a just-written memory card.
             *event.cancellation_result = InteractionResult::Consume;
             return Flow::Cancel;
         }
         if event.phase == phase && let HostSide::Server(host) = host
-            && let Some(result) = memory::interact(host,event.click)
+            && let Some(result) = ammo::interact(host,event.click).or_else(||memory::interact(host,event.click))
                 .or_else(|| self.network_status.interact(&self.power, host, event.click))
                 .or_else(|| devices::interact(self,host,event.click))
                 .or_else(|| cables::interact(self,host,event.click))
@@ -434,7 +443,7 @@ impl Hooks for Mod {
 }
 
 struct Drive {
-    cells: [ItemKey; 20],
+    cells: [ItemKey; 21],
 }
 
 fn drive_slot(slot: usize) -> [f32; 2] {
@@ -482,7 +491,7 @@ impl BlockEntityPart for Drive {
                 2 => CellType::portable_item_cell(size),
                 _ => CellType::portable_fluid_cell(size),
             };
-            let color = storage::cell_status(stack,kind).state_color();
+            let color = if tier == 20 { 0xCC55FF } else { storage::cell_status(stack,kind).state_color() };
             (((tier % 10) as i32 + 1) << 24) | color as i32
         }).collect();
         Some([("ae2:bays".into(), Tag::IntArray(bays))].into())

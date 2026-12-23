@@ -145,7 +145,7 @@ impl Workbenches {
 
 fn is_cell(host: &dyn Host, item: &ItemStack) -> bool {
     let id = item.item().id(host);
-    id == crate::view_cell::ID || storage::cell_type(&id).is_some()
+    id == storage::CREATIVE || id == crate::view_cell::ID || storage::cell_type(&id).is_some()
 }
 
 fn write(host: &mut dyn ServerHost, place: &ItemPlace, stack: ItemStack, settings: &storage::CellSettings) {
@@ -160,7 +160,10 @@ fn set_card(host: &mut dyn ServerHost, cell: &ItemPlace, source: &ItemPlace, sta
     mut settings: storage::CellSettings, index: usize, incoming: Option<Card>,
 ) {
     let id=stack.item().id(host);
-    if id==crate::view_cell::ID {
+    let tool=crate::ammo::slots(&id);
+    if tool>0 {
+        if index>=tool || incoming.is_some_and(|card|settings.cards.iter().filter(|&&c|c==Some(card)).count()>=crate::ammo::limit(&id,card)){return;}
+    }else if id==crate::view_cell::ID {
         if index>=2 || !matches!(incoming,None|Some(Card::Fuzzy|Card::Inverter)) {return;}
     } else {
         let Some(kind)=storage::cell_type(&id) else{return;};
@@ -168,13 +171,18 @@ fn set_card(host: &mut dyn ServerHost, cell: &ItemPlace, source: &ItemPlace, sta
     }
     let old = settings.cards[index];
     if old == incoming { return }
-    if incoming.is_some_and(|card| card.limit(BLOCK) == 0 || settings.cards.contains(&Some(card))) { return }
+    if tool==0 && incoming.is_some_and(|card| card.limit(BLOCK) == 0 || settings.cards.contains(&Some(card))) { return }
     let removed = old.and_then(|card| storage::item_stack(host, card.id(), 1)).map(|stack| ItemResource::of(&stack));
     let offered = incoming.and_then(|card| source.resource(host).filter(|resource| Card::of(host, resource.as_stack()) == Some(card)));
     if old.is_some() != removed.is_some() || incoming.is_some() != offered.is_some()
         || removed.is_some() && offered.is_some() && source.amount(host) != 1 { return; }
     settings.cards[index] = incoming;
-    let Some(stack) = storage::write_cell_settings(stack, &settings) else { return };
+    let Some(mut stack) = storage::write_cell_settings(stack, &settings) else { return };
+    if let Some(b)=crate::ammo::battery(&id){
+        let (stored,_)=crate::wireless::energy(b,&stack);
+        let mut d=crate::wireless::data(&stack);d.insert("ae2_battery".into(),Tag::Int(stored));
+        if !crate::wireless::save(&mut stack,d){return;}
+    }
     let _ = host.transaction(|host, tx| {
         if let Some(offered) = &offered && source.extract(host, tx, offered, 1) != 1 { return Err(()); }
         if let Some(removed) = &removed && source.insert(host, tx, removed, 1) != 1 { return Err(()); }
@@ -219,7 +227,9 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
     let kind=storage::cell_type(&stack.item().id(host));
     if !is_cell(host,&stack) {return;}
     let settings=storage::cell_settings(&stack);
-    upgrades::draw_slots(host, draw, [x, y], CARD_START, kind.map_or(2,|c|c.upgrade_slots()));
+    let id=stack.item().id(host);
+    let slots=if id==storage::CREATIVE||crate::ammo::slots(&id)>0{crate::ammo::slots(&id)}else{kind.map_or(2,|c|c.upgrade_slots())};
+    upgrades::draw_slots(host, draw, [x, y], CARD_START, slots);
     for slot in FILTER_START..FILTER_START+kind.map_or(63,|c|c.total_types as usize) {
         let [left, top] = position(slot);
         upgrades::draw_filter_slot(draw, [x + left, y + top]);

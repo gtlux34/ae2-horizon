@@ -73,13 +73,13 @@ pub fn close(uuid:u128,window:i32){
     for map in [&EDITS,&FLATS]{map.lock().unwrap().retain(|&player,s|player!=uuid||s.0!=window);}
 }
 #[derive(Clone,Copy)]
-struct Device{ id:&'static str,cells:[ItemKey;20],booster:ItemKey,remotes:[ItemKey;2] }
-pub fn register(r:&mut dyn Registrar,cells:[ItemKey;20]){
+struct Device{ id:&'static str,cells:[ItemKey;21],tools:[ItemKey;2],booster:ItemKey,remotes:[ItemKey;2] }
+pub fn register(r:&mut dyn Registrar,cells:[ItemKey;21]){
     let booster=r.item_key(wireless::BOOSTER);
     let remotes=[r.item_key(wireless::BASIC),r.item_key(wireless::CRAFT)];
     for (id,slots,inputs,outputs) in [(CHEST,1,vec![0],vec![0]),(IO,15,(0..6).collect(),(6..12).collect()),(AP,3,vec![1],vec![2]),(EMITTER,1,vec![],vec![]),(ENERGY,1,vec![],vec![])]{
         let key=r.block_key(id);
-        let d=Device{id,cells,booster,remotes};
+        let d=Device{id,cells,booster,remotes,tools:[r.item_key(crate::ammo::PAINTER),r.item_key(crate::ammo::CANNON)]};
         r.block_part(key,DeviceBlock{id});
         let be=r.block_entity_type(id).blocks(&[id]).build();
         r.block_entity_part(&be,d).expect("register AE2 device");
@@ -111,7 +111,7 @@ impl MenuPart for Device{
         if self.id==EMITTER{upgrades::slot_rule(host,e,0,1);return;}
         if self.id==AP&&e.slot==0{e.may_place&=e.stack.item()==self.booster;return;}
         e.max_stack=1;
-        e.may_place&=match self.id{CHEST|IO=>e.slot<6&&self.cells.contains(&e.stack.item()),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false};
+        e.may_place&=match self.id{CHEST=>e.slot==0&&self.cells.contains(&e.stack.item()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false};
     }
 }
 pub fn emitable(host:&dyn Host,level:LevelRef,pos:Pos)->Option<crate::core::AeKey>{
@@ -136,7 +136,7 @@ fn label(host:&dyn ClientHost,key:&str)->String{host.translate(&format!("gui.ae2
 #[mod_api::horizon_part]
 impl BlockEntityPart for Device{
     fn can_place_item(&self,e:&mut CanPlaceItemEvent<'_>)->Option<bool>{
-        Some(match self.id{CHEST|IO=>e.slot<6&&self.cells.contains(&e.stack.item()),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false})
+        Some(match self.id{CHEST=>e.slot==0&&self.cells.contains(&e.stack.item()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false})
     }
     fn block_entity_ticks(&self,_:&dyn Host,e:&mut BlockEntityTicksEvent<'_>){e.ticks=true;}
     fn block_entity_tick(&self,host:&mut dyn ServerHost,e:&mut BlockEntityTickEvent<'_>){
@@ -322,7 +322,7 @@ fn transfer(host:&mut dyn ServerHost,level:LevelRef,be:BlockEntityRef,data:&Comp
     let mut remaining=budget;
     let entries=if fill{storage.entries()}else{let mut stock=KeyCounter::new();cell.available_stacks(&mut stock);stock.iter().map(|(k,n)|(k.clone(),n)).collect()};
     for (key,count) in entries{
-        if key.key_type()!=kind||count<=0{continue;}
+        if key.key_type()!=kind||count<=0|| (fill && !crate::ammo::accepts(&stack.item().id(host),key.id())){continue;}
         let amount=count.min(i64::from(remaining)) as u32;
         let moved=if fill{
             let possible=cell.insert(&key,i64::from(amount),Actionable::Simulate) as u32;

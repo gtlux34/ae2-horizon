@@ -29,9 +29,10 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     let entity = registrar.block_entity_type(BLOCK).blocks(&[BLOCK]).build();
     let rules = Arc::new(RECIPES.map(|recipe| recipe.resolve(registrar)));
     let speed = registrar.item_key(Card::Speed.id());
+    let name_press = registrar.item_key("ae2:name_press");
     registrar.block_part(block, Placement);
-    registrar.block_entity_part(&entity, Machine(rules.clone(), speed)).expect("register Inscriber entity");
-    registrar.menu_part(BLOCK, Machine(rules.clone(), speed));
+    registrar.block_entity_part(&entity, Machine(rules.clone(), speed, name_press)).expect("register Inscriber entity");
+    registrar.menu_part(BLOCK, Machine(rules.clone(), speed, name_press));
     registrar.block_container(&block, ModContainer { facing: None,
         slots: UPGRADE_START + UPGRADES,
         faces: std::array::from_fn(|_| vec![TOP, BOTTOM, MIDDLE, OUTPUT]),
@@ -47,7 +48,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
         extract_faces: [false; 6],
     });
     crate::capabilities::register(registrar, &ITEMS, BlockProviderOf::ResourceHandlerItemResource, &block, move |_, side, _, entity| {
-        Some(Box::new(Automation { machine: Machine(rules.clone(), speed), side, entity: entity? }))
+        Some(Box::new(Automation { machine: Machine(rules.clone(), speed, name_press), side, entity: entity? }))
     });
 }
 
@@ -174,7 +175,38 @@ impl BlockPart for Placement {
     }
 }
 
-struct Machine(Arc<[ResolvedRecipe; RECIPES.len()]>, ItemKey);
+struct Machine(Arc<[ResolvedRecipe; RECIPES.len()]>, ItemKey, ItemKey);
+
+fn pressed_name(top: &str, bottom: &str) -> String {
+    [top.trim(),bottom.trim()].into_iter().filter(|s|!s.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+fn rename(items:&[Option<ItemStack>])->Option<ItemStack> {
+    let name=|i:usize|->Option<String>{
+        let components=Compound::from(items.get(i)?.as_ref()?.components()?);
+        match components.get(&"minecraft:custom_name".into())? {
+            Tag::String(s)=>s.to_string().ok(),
+            Tag::Compound(c)=>match c.get(&"text".into())? {Tag::String(s)=>s.to_string().ok(),_=>None},
+            _=>None
+        }
+    };
+    let text=pressed_name(&name(TOP).unwrap_or_default(),&name(BOTTOM).unwrap_or_default());
+    let mut result=items.get(MIDDLE)?.clone()?;
+    result.set_count(1).ok()?;
+    let mut data=result.components().map(Compound::from).unwrap_or_default();
+    if text.is_empty(){data.remove(&"minecraft:custom_name".into());}
+    else {data.insert("minecraft:custom_name".into(),Tag::String(text.as_str().into()));}
+    result.set_components(data).ok()?;
+    Some(result)
+}
+
+#[test]
+fn combine_name_plates(){
+    assert_eq!(pressed_name(" ME "," Drive "),"ME Drive");
+    assert_eq!(pressed_name(""," Drive "),"Drive");
+    assert_eq!(pressed_name("",""),"");
+}
+
 
 #[mod_api::horizon_part]
 impl BlockPart for Machine {}
@@ -185,6 +217,9 @@ impl Machine {
             return false;
         }
         let incoming = std::array::from_fn(|index| if index == slot { Some(stack.item()) } else { contents(index) });
+        if [incoming[TOP], incoming[BOTTOM]].contains(&Some(self.2)) {
+            return [incoming[TOP], incoming[BOTTOM]].into_iter().flatten().all(|key|key==self.2);
+        }
         self.0.iter().any(|recipe| recipe.matches(host, incoming, true))
     }
 
@@ -196,13 +231,19 @@ impl Machine {
         let items = &event.entity.items;
         let slots = std::array::from_fn(|index| items.get(index).and_then(Option::as_ref).map(ItemStack::item));
         slots[MIDDLE]?;
-        let (index, recipe) = self.0.iter().enumerate().find(|(_, recipe)| recipe.matches(Some(host), slots, false))?;
-        let recipe_id = index as i32 + 1;
+        let plates = [slots[TOP], slots[BOTTOM]];
+        let (recipe_id, mut product, consume_plates)=if plates.contains(&Some(self.2)) {
+            if !plates.into_iter().flatten().all(|key|key==self.2){return None;}
+            (RECIPES.len() as i32+1,rename(items)?,false)
+        }else{
+            let (index, recipe) = self.0.iter().enumerate().find(|(_, recipe)| recipe.matches(Some(host), slots, false))?;
+            (index as i32+1,ItemStack::new(recipe.result,1)?,recipe.consume_plates)
+        };
         let steps = if integer(&event.entity.nbt, "process_recipe") == recipe_id { previous } else { 0 };
-        let mut product = ItemStack::new(recipe.result, 1)?;
+
         if let Some(Some(existing)) = items.get(OUTPUT) {
             if !existing.is_stackable_with(&product)
-                || existing.count() >= host.max_stack_size(recipe.result).unwrap_or(64) {
+                || existing.count() >= host.max_stack_size(product.item()).unwrap_or(64) {
                 return Some((recipe_id, steps));
             }
             product.set_count(existing.count() + 1).ok()?;
@@ -234,7 +275,7 @@ impl Machine {
         if next == PRESS_TICK {
             let mut updated = event.entity.items.clone();
             for slot in [TOP, BOTTOM, MIDDLE] {
-                if slot == MIDDLE || recipe.consume_plates {
+                if slot == MIDDLE || consume_plates {
                     let stack = updated.get_mut(slot)?;
                     if stack.as_ref()?.count() == 1 {
                         *stack = None;

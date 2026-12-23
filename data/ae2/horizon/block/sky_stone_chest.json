@@ -1,0 +1,13 @@
+{
+  "template": "minecraft:barrel",
+  "properties": {
+    "hardness": 5.0,
+    "explosion_resistance": 150.0
+  },
+  "default_state": {
+    "facing": "north"
+  },
+  "components": {
+    "!minecraft:cooking_fuel": {}
+  }
+}

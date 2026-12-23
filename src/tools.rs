@@ -24,7 +24,7 @@ const ENTROPY_COST: u32 = 1_600;
 
 /// The battery of a hand tool, for the Charger and the charge bar.
 pub(crate) fn battery(id: &str) -> Option<Battery> {
-    match id { STAFF => Some(STAFF_BATTERY), ENTROPY => Some(ENTROPY_BATTERY), _ => None }
+    match id { STAFF => Some(STAFF_BATTERY), ENTROPY => Some(ENTROPY_BATTERY), _ => crate::ammo::battery(id) }
 }
 
 /// `QuartzCuttingKnifeItem` as a crafting tool: a craft wears it by one.

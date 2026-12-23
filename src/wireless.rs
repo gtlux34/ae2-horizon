@@ -132,6 +132,10 @@ pub fn battery(id: &str) -> Option<Battery> {
 }
 
 fn cards(d: &Compound) -> i32 {
+    if let Some(Tag::List(values))=d.get(&"ae2:cell_config".into()).and_then(|v|v.get("cards")){
+        let count=values.iter().filter(|v|matches!(v,Tag::String(s) if s.to_string().ok().as_deref()==Some("ae2:energy_card"))).count();
+        if count>0{return count.min(2) as i32;}
+    }
     CARDS.iter().filter(|&&k| matches!(d.get(&k.into()), Some(Tag::Compound(_)))).count() as i32
 }
 

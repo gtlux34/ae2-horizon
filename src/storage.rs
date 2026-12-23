@@ -15,6 +15,7 @@ pub(crate) fn block_is(host: &dyn Host, level: LevelRef, pos: [i32; 3], id: &str
 }
 
 pub(crate) fn cell_type(id: &str) -> Option<CellType> {
+    if let Some(kind) = crate::ammo::kind(id) {return Some(kind);}
     if let Some(kind) = crate::portable::cell_type(id) { return Some(kind); }
     let (size, fluid) = id.strip_prefix("ae2:item_storage_cell_").map(|size| (size,false))
         .or_else(|| id.strip_prefix("ae2:fluid_storage_cell_").map(|size|(size,true)))?;
@@ -319,6 +320,30 @@ pub(crate) fn write_inventory(stack: &mut ItemStack, contents: &CellContents) ->
     stack.set_components(patch).map_err(|_| ())
 }
 
+pub(crate) const CREATIVE: &str = "ae2:creative_storage_cell";
+
+// A creative cell exposes precisely the resources partitioned in the workbench.
+// Nothing is persisted on extraction, and unlisted resources go to other cells.
+struct CreativeCell(Vec<AeKey>);
+impl MeStorage for CreativeCell {
+    fn insert(&mut self,key:&AeKey,amount:i64,_:Actionable)->i64 {
+        if self.0.contains(key) { amount.max(0) } else { 0 }
+    }
+    fn extract(&mut self,key:&AeKey,amount:i64,action:Actionable)->i64 { self.insert(key,amount,action) }
+    fn available_stacks(&self,out:&mut KeyCounter) {
+        for key in &self.0 { out.add(key, i64::from(i32::MAX)); }
+    }
+    fn is_preferred_for(&self,key:&AeKey)->bool { self.0.contains(key) }
+    fn as_any(&mut self)->&mut dyn std::any::Any {self}
+}
+#[test]
+fn creative_supplies_only_configured_resources() {
+    let key=AeKey::item("minecraft:stone","",0,0);
+    let mut cell=CreativeCell(vec![key.clone()]);
+    for _ in 0..2 { assert_eq!(cell.extract(&key, 64, Actionable::Modulate),64); }
+    assert_eq!(cell.insert(&AeKey::fluid("minecraft:water",""),1000,Actionable::Modulate),0);
+}
+
 struct MountedCell {
     /// The drive or chest holding the cell; `None` for the portable cell in
     /// `hand`.
@@ -540,8 +565,14 @@ impl Storage {
             let priority=crate::devices::priority(host,drive);
             for slot in 0..if block_is(host,level,pos,crate::devices::CHEST){1}else{DRIVE_SLOTS as u32} {
                 let Ok(Some(stack)) = drive.item_slot(host, slot) else { continue };
-                let Some(cell) = read_inventory(host, &stack) else { continue };
-                storage.network.mount(storage.cells.len() as u64, priority, Box::new(cell));
+                let cell:Box<dyn MeStorage> = if stack.item().id(host)==CREATIVE {
+                    let mut keys=Vec::new();
+                    for key in cell_settings(&stack).filters.into_iter().flatten() {
+                        if !keys.contains(&key) { keys.push(key); }
+                    }
+                    Box::new(CreativeCell(keys))
+                } else if let Some(inv)=read_inventory(host,&stack) { Box::new(inv) } else { continue };
+                storage.network.mount(storage.cells.len() as u64, priority, cell);
                 storage.cells.push(MountedCell { drive: Some(drive), slot, hand: None, stack });
             }
         }

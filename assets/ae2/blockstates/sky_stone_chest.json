@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "ae2:block/sky_stone_chest",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "ae2:block/sky_stone_chest",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "ae2:block/sky_stone_chest",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "ae2:block/sky_stone_chest",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "ae2:block/sky_stone_chest",
+      "y": 0
+    },
+    "facing=down": {
+      "model": "ae2:block/sky_stone_chest",
+      "y": 0
+    }
+  }
+}

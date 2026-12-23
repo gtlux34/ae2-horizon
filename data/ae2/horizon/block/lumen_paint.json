@@ -1,0 +1,36 @@
+{
+  "template": "minecraft:amethyst_cluster",
+  "item": false,
+  "properties": {
+    "light": 15,
+    "occludes": false,
+    "hardness": 0.0,
+    "explosion_resistance": 0.0
+  },
+  "state_properties": {
+    "pigment": {
+      "type": "enum",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15"
+      ]
+    }
+  },
+  "default_state": {
+    "pigment": "0"
+  }
+}
