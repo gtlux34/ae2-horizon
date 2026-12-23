@@ -2,8 +2,8 @@
   "type": "minecraft:crafting_shaped",
   "key": {
     "a": "#c:ingots/iron",
-    "b": "#c:glass_blocks/cheap",
-    "c": "#c:dusts/fluix"
+    "b": "minecraft:glass",
+    "c": "ae2:fluix_dust"
   },
   "pattern": [
     "aba",

@@ -2,7 +2,7 @@
 
 ## Prévia 6 instalada em 23 de dezembro de 2026
 
-A [0.8.7-preview.6](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-preview.6) foi instalada no Horizon Nightly de 20/12, com Minecraft 26.3 e SDK `c666da0`. Foram integrados, em ordem, os cinco PRs de [@thomasxd24](https://github.com/thomasxd24) para a [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1).
+A [0.8.7-preview.6.1](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-preview.6.1) foi instalada no Horizon Nightly de 20/12, com Minecraft 26.3 e SDK `c666da0`. Foram integrados, em ordem, os cinco PRs de [@thomasxd24](https://github.com/thomasxd24) para a [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1).
 
 | PR | Recursos |
 | --- | --- |
@@ -14,7 +14,9 @@ A [0.8.7-preview.6](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-p
 
 As células portáteis têm título e ajuda próprios em português e inglês, sem instruções de pareamento ou botão de pedidos de fabricação. Em `src/p2p.rs`, a taxa de transporte acompanha a transação. O teste `only_committed_transfers_are_billed_once` passou e cobre consultas simuladas, cancelamento e cobrança única. Os demais testes do colaborador não foram repetidos nesta integração.
 
-O pacote da prévia 6 compilou e passou na verificação do Horizon. Em um mundo isolado, conferimos em português o título e a ajuda das células de itens e fluidos e a troca para a grade compacta. A consulta pelo túnel P2P manteve os oito diamantes no barril. Após a retirada, os oito estavam no inventário e o barril ficou vazio. Ainda falta validar os demais recursos dos PRs em sobrevivência e depois de reabrir o mundo.
+A revisão 6.1 corrige a receita do Condensador. O Horizon não reconhecia as referências a vidro comum e pó de Fluix. Com os identificadores dos itens, a fabricação em sobrevivência funcionou. O [pedido de atualização do catálogo](https://github.com/horizon-rust/horizon-mods/pull/3755) reúne as novidades da prévia 6.
+
+O pacote da prévia 6.1 compilou e passou na verificação do Horizon. Em um mundo isolado, conferimos em português o título e a ajuda das células de itens e fluidos e a troca para a grade compacta. A consulta pelo túnel P2P manteve os oito diamantes no barril. Após a retirada, os oito estavam no inventário e o barril ficou vazio. Ainda falta validar os demais recursos dos PRs em sobrevivência e depois de reabrir o mundo.
 
 ## Prévia instalada em 22 de dezembro
 
@@ -35,4 +37,4 @@ A versão anterior era a **0.8.7-preview.5**, no commit [444322d](https://github
 
 ## Arquivos de teste neste PC
 
-Dentro de `%USERPROFILE%\Documents\Codex\2026-12-22\c`, a prévia atual está em `outputs\ae2_horizon-0.8.7-preview.6.hmod` e os registros em `work\preview6-check.log` e `work\preview6-game.log`. A cópia de segurança está em `outputs\ae2_horizon-0.8.7-preview.5.hmod`. Os resultados da prévia 5 estão em `work\wireless-checked.log`, `work\final-crafting.log` e `work\final-fluids.log`. Esses registros são locais. Para repetir os testes dos atalhos, configure **Pegar bloco** na tecla **R** no perfil de teste.
+Dentro de `%USERPROFILE%\Documents\Codex\2026-12-22\c`, a prévia atual está em `outputs\ae2_horizon-0.8.7-preview.6.1.hmod` e os registros em `work\preview61-check.log` e `work\preview61-game.log`. A cópia de segurança está em `outputs\ae2_horizon-0.8.7-preview.5.hmod`. Os resultados da prévia 5 estão em `work\wireless-checked.log`, `work\final-crafting.log` e `work\final-fluids.log`. Esses registros são locais. Para repetir os testes dos atalhos, configure **Pegar bloco** na tecla **R** no perfil de teste.
