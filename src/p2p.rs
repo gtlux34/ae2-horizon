@@ -178,8 +178,22 @@ impl Links {
 
 static LINKS: LazyLock<Mutex<HashMap<&'static str, Links>>> = LazyLock::new(Default::default);
 static BUILDING: LazyLock<Mutex<HashMap<&'static str, Links>>> = LazyLock::new(Default::default);
-/// Transport tax owed by the tunnels on each cable, paid at the next power step.
-static TAX: LazyLock<Mutex<HashMap<Pos, u64>>> = LazyLock::new(Default::default);
+/// Pending milli-AE on the cable. Horizon journals block entity attachments
+/// together with the inventories and energy buffers in the same transaction.
+static TAX: AttachmentType<u32> = AttachmentType {
+    namespace: "ae2",
+    name: "p2p_transport_tax",
+    default: || 0,
+    codec: Some(AttachmentCodec {
+        encode: |amount| Ok([("milli_ae".into(), Tag::Long(i64::from(*amount)))].into()),
+        decode: |data| match data.get(&"milli_ae".into()) {
+            Some(Tag::Long(amount)) => u32::try_from(*amount).map_err(|_| AttachmentError::Decode),
+            _ => Err(AttachmentError::Decode),
+        },
+    }),
+    copy_on_death: false,
+    sync: false,
+};
 /// The redstone signal each redstone output gives, by its place: read by
 /// `block_signal`, which has no block entity access.
 static SIGNALS: LazyLock<Mutex<HashMap<End, u8>>> = LazyLock::new(Default::default);
@@ -214,18 +228,35 @@ pub(crate) fn commit(dimension: &'static str) {
 pub(crate) fn clear_all() {
     LINKS.lock().unwrap().clear();
     BUILDING.lock().unwrap().clear();
-    TAX.lock().unwrap().clear();
     SIGNALS.lock().unwrap().clear();
 }
 
-fn owe(end: End, kind: Kind, amount: u32) {
-    let tax = transport_tax(kind, amount);
-    if tax > 0 { *TAX.lock().unwrap().entry(end.pos).or_default() += tax; }
+/// Abort the transfer if its fee cannot be recorded. A successful child
+/// transaction still rolls back with its caller, including storage probes.
+fn transfer(
+    host: &mut dyn ServerHost,
+    parent: &Transaction,
+    end: End,
+    kind: Kind,
+    move_resources: impl FnOnce(&mut dyn ServerHost, &Transaction) -> u32,
+) -> u32 {
+    if host.transaction_current().as_ref() != Some(parent) { return 0; }
+    nested(0, || host.transaction(|host, tx| {
+        let moved = move_resources(host, tx);
+        let fee = transport_tax(kind, moved);
+        if fee > 0 {
+            let cable = Holder::BlockEntity(end.pos);
+            let pending = TAX.get_existing(host, cable)?.unwrap_or(0);
+            let total = u64::from(pending) + fee;
+            TAX.set(host, cable, total.min(u64::from(u32::MAX)) as u32)?;
+        }
+        Ok::<_, AttachmentError>(moved)
+    }).unwrap_or(0))
 }
 
 /// The tax owed by the tunnels on the cable at `pos`, in milli-AE, now paid.
-pub(crate) fn take_tax(pos: Pos) -> u32 {
-    TAX.lock().unwrap().remove(&pos).map_or(0, |tax| tax.min(u64::from(u32::MAX)) as u32)
+pub(crate) fn take_tax(host: &mut dyn ServerHost, pos: Pos) -> u32 {
+    TAX.remove(host, Holder::BlockEntity(pos)).ok().flatten().unwrap_or(0)
 }
 
 /// `P2PService.newFrequency`: a free, non-zero frequency.
@@ -318,22 +349,20 @@ impl<R> ResourceHandler<R> for ResourceTunnel<R> {
     }
     fn insert_any(&self, host: &mut dyn ServerHost, tx: &Transaction, resource: &R, amount: u32) -> u32 {
         let outputs = self.outputs(host);
-        let moved = nested(0, || spread(amount, outputs.len(), |i, send| {
+        transfer(host, tx, self.end, self.kind, |host, tx| spread(amount, outputs.len(), |i, send| {
             let out = outputs[i];
             (self.lookup)(host, self.level, out.front(), out.face().opposite()).map_or(0, |h| h.insert_any(host, tx, resource, send))
-        }));
-        owe(self.end, self.kind, moved);
-        moved
+        }))
     }
     fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, index: usize, resource: &R, amount: u32) -> u32 {
-        let moved = nested(0, || self.input_target(host).map_or(0, |h| h.extract(host, tx, index, resource, amount)));
-        owe(self.end, self.kind, moved);
-        moved
+        transfer(host, tx, self.end, self.kind, |host, tx| {
+            self.input_target(host).map_or(0, |h| h.extract(host, tx, index, resource, amount))
+        })
     }
     fn extract_any(&self, host: &mut dyn ServerHost, tx: &Transaction, resource: &R, amount: u32) -> u32 {
-        let moved = nested(0, || self.input_target(host).map_or(0, |h| h.extract_any(host, tx, resource, amount)));
-        owe(self.end, self.kind, moved);
-        moved
+        transfer(host, tx, self.end, self.kind, |host, tx| {
+            self.input_target(host).map_or(0, |h| h.extract_any(host, tx, resource, amount))
+        })
     }
 }
 
@@ -357,17 +386,15 @@ impl EnergyHandler for EnergyTunnel {
     }
     fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, amount: u32) -> u32 {
         let outputs = links(host.dimension(), |l| l.outputs(self.end).to_vec());
-        let moved = nested(0, || spread(amount, outputs.len(), |i, send| {
+        transfer(host, tx, self.end, Kind::FeTunnel, |host, tx| spread(amount, outputs.len(), |i, send| {
             let out = outputs[i];
             self.level.capability(host, &ENERGY, out.front(), Some(out.face().opposite())).map_or(0, |h| h.insert(host, tx, send))
-        }));
-        owe(self.end, Kind::FeTunnel, moved);
-        moved
+        }))
     }
     fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, amount: u32) -> u32 {
-        let moved = nested(0, || self.input_target(host).map_or(0, |h| h.extract(host, tx, amount)));
-        owe(self.end, Kind::FeTunnel, moved);
-        moved
+        transfer(host, tx, self.end, Kind::FeTunnel, |host, tx| {
+            self.input_target(host).map_or(0, |h| h.extract(host, tx, amount))
+        })
     }
 }
 
@@ -661,6 +688,33 @@ mod tests {
         let freq = new_frequency("test:none", 12345);
         assert_ne!(freq, 0);
         assert_eq!(format_frequency(0x0a1f), "0A1F");
+    }
+
+    #[test]
+    fn only_committed_transfers_are_billed_once() {
+        let mut host = mod_api::testing::FakeHost::new();
+        let end = End::new([2, 64, 3], Direction::North);
+        host.level.block_entity(end.pos);
+        let server: &mut dyn ServerHost = &mut host;
+        let probe = server.transaction(|host, tx| {
+            let extracted = transfer(host, tx, end, Kind::ItemTunnel, |_, _| 64);
+            Err::<(), _>(extracted)
+        });
+        assert_eq!(probe, Err(64));
+        assert_eq!(take_tax(server, end.pos), 0);
+
+        server.transaction(|host, tx| {
+            assert_eq!(transfer(host, tx, end, Kind::ItemTunnel, |_, _| 2), 2);
+            let aborted = host.transaction(|host, tx| {
+                let moved = transfer(host, tx, end, Kind::FeTunnel, |_, _| 100);
+                Err::<(), _>(moved)
+            });
+            assert_eq!(aborted, Err(100));
+            assert_eq!(transfer(host, tx, end, Kind::FluidTunnel, |_, _| 125), 125);
+            Ok::<_, ()>(())
+        }).unwrap();
+        assert_eq!(take_tax(server, end.pos), 75);
+        assert_eq!(take_tax(server, end.pos), 0);
     }
 
     #[test]

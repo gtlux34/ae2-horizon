@@ -24,7 +24,7 @@ impl Card {
     pub(crate) fn limit(self, device: &str) -> usize {
         use Card::*;
         match (device, self) {
-            (id, Energy) if crate::wireless::is_menu(id) => 2,
+            (id, Energy) if crate::wireless::has_energy_panel(id) => 2,
             (crate::devices::IO, Speed) => 3,
             (crate::devices::IO, Redstone) | (crate::devices::EMITTER, Fuzzy | Crafting) => 1,
             (crate::autocrafting::ASSEMBLER, Speed) => 5,
@@ -167,7 +167,7 @@ impl Toolbox {
         if device == crate::workbench::BLOCK && menu.slot(host, 0).flatten().is_none() { return; }
         let [x, y, _, _] = screen.rect;
         let [mx, my] = screen.mouse;
-        let Some([left, top]) = (0..upgrade_count(device)).map(upgrade_slot).map(|[x,y]|[if crate::wireless::is_menu(device){x+19.}else{x},y]).find(|[left, top]| {
+        let Some([left, top]) = (0..upgrade_count(device)).map(upgrade_slot).map(|[x,y]|[if crate::wireless::has_energy_panel(device){x+19.}else{x},y]).find(|[left, top]| {
             (x + left..x + left + 16.0).contains(&mx) && (y + top..y + top + 16.0).contains(&my)
         }) else { return; };
         let Some(slot) = menu.slot_boxes(host).and_then(|boxes| boxes.iter().position(|rect| {
@@ -357,10 +357,10 @@ pub(crate) fn card_destination(host: &mut dyn ServerHost, player: u128, card: Ca
 
 const DEVICES: [&str; 12] = [crate::parts::FORMATION, crate::devices::IO,crate::devices::EMITTER,crate::inscriber::BLOCK, "ae2:vibration_chamber", crate::buses::IMPORT, crate::buses::EXPORT, crate::buses::STORAGE, crate::workbench::BLOCK, crate::autocrafting::ASSEMBLER, crate::interface::BLOCK, crate::interface::FLAT];
 
-fn has_panel(menu: &str) -> bool { DEVICES.contains(&menu) || crate::wireless::is_menu(menu) }
+fn has_panel(menu: &str) -> bool { DEVICES.contains(&menu) || crate::wireless::has_energy_panel(menu) }
 
 fn upgrade_count(menu: &str) -> usize {
-    if crate::wireless::is_menu(menu) { return 2; }
+    if crate::wireless::has_energy_panel(menu) { return 2; }
     match menu {
         "ae2:vibration_chamber"|crate::devices::IO => 3,
         crate::devices::EMITTER=>1,

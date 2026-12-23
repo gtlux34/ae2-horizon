@@ -117,8 +117,16 @@ impl Pane {
                 fit(draw,&label("search_mod_hint"),x+10.,y+158.,178.);
             }
             Page::Help=>{
-                let tips=if is_pattern(screen) {["pattern_help","help_encode"]}else if is_wireless(screen){["help_pair","help_roam"]}else{["help_store","help_take"]};
-                for (i,id) in tips.into_iter().chain(["help_shift","help_craft","help_clear","search_mod_hint"]).enumerate(){
+                let tips = if is_portable(screen) {
+                    ["portable_help", "portable_items", "portable_fluids", "portable_energy"]
+                } else if is_pattern(screen) {
+                    ["pattern_help", "help_encode", "help_shift", "help_craft"]
+                } else if is_wireless(screen) {
+                    ["help_pair", "help_roam", "help_shift", "help_craft"]
+                } else {
+                    ["help_store", "help_take", "help_shift", "help_craft"]
+                };
+                for (i,id) in tips.into_iter().chain(["help_clear","search_mod_hint"]).enumerate(){
                     let top=y+23.+i as f32*33.;
                     let line=label(id);
                     let mut part=String::new();
@@ -521,7 +529,7 @@ impl TerminalUi {
         if pane.amount.is_some() { return; }
         let crafting = is_crafting(screen);
         let pattern = is_pattern(screen);
-        let wireless = is_wireless(screen);
+        let handheld = screen.menu.is_some_and(crate::wireless::has_energy_panel);
         let texture = if pattern { "ae2:gui/pattern" } else if crafting { "ae2:gui/ae2_crafting" } else { TERMINAL };
         let rows = rows(screen);
         tile(draw, texture, [0.0, 0.0, 195.0, 17.0], [x, y]);
@@ -538,7 +546,10 @@ impl TerminalUi {
         if pattern {
             draw.text(&translated(host, "gui.ae2.horizon.pattern_terminal_title", "Terminal"), [x + 8.0, y + 6.0], INK, false);
             pattern_terminal::background(host, draw, screen, &view);
-        } else if crafting || wireless {
+        } else if is_portable(screen) {
+            let title = page_text(host, "portable_title");
+            fit(draw, &title, x + 8., y + 6., 70.);
+        } else if crafting || handheld {
             let title=if crafting {translated(host,"gui.ae2.horizon.pattern_terminal_title","Terminal")}
                 else {translated(host,"gui.ae2.WirelessTerminal","Wireless Term")};
             fit(draw,&title,x+8.,y+6.,70.);
@@ -547,7 +558,7 @@ impl TerminalUi {
             let count_x=x+189.0-draw.text_width(&count)*0.75;
             scaled_text(draw,&count,[count_x,y+4.0],0.75,WHITE,true);
         }
-        if wireless {
+        if handheld {
             let start=if crafting {crafting_terminal::ROWS*COLUMNS+crafting_terminal::EXTRA_SLOTS} else {rows*COLUMNS};
             crate::upgrades::draw_slots(host,draw,[x+19.,y],start,2);
             crate::upgrades::wireless_tool_slots(host,screen,start+2);
@@ -573,14 +584,14 @@ impl TerminalUi {
         draw.sprite(TEXT_FIELD, [127.0, skin_row, 1.0, 12.0], [fx + fw - 1.0, fy, 1.0, fh], None);
         if let Some(field) = pane.widgets.text_field_mut(pane.search) {
             field.rect = search_text_box([x, y]);
-            field.suggestion = (!pattern && !crafting && !wireless && field.value().is_empty() && !focused).then(|| field.message.clone());
+            field.suggestion = (!pattern && !crafting && !handheld && field.value().is_empty() && !focused).then(|| field.message.clone());
         }
         let _ = pane.widgets.draw(draw, host, screen.mouse);
-        if (pattern || crafting || wireless) && !focused && pane.widgets.text_field(pane.search).is_some_and(|field| field.value().is_empty()) {
+        if (pattern || crafting || handheld) && !focused && pane.widgets.text_field(pane.search).is_some_and(|field| field.value().is_empty()) {
             draw.text(&translated(host,"gui.ae2.horizon.search","Search..."),[fx+3.0,fy+2.0],WHITE,false);
         }
 
-        if pane.preferences.results && !focused && (pattern || crafting || wireless) {
+        if pane.preferences.results && !focused && (pattern || crafting || handheld) {
             let count=view.results.to_string();
             let left=x+167.-draw.text_width(&count)*0.6;
             if pane.widgets.text_field(pane.search).is_some_and(|s|draw.text_width(s.value())<left-x-86.) {
@@ -592,16 +603,16 @@ impl TerminalUi {
             Order::Amount => [16.0, 64.0],
             Order::Mod => [96.0, 64.0],
         };
-        if pattern || crafting || wireless {
+        if pattern || crafting || handheld {
             pattern_toolbar(draw, screen, 0, [176.0,0.0]);
             pattern_toolbar(draw, screen, 1, sort_icon);
             pattern_toolbar(draw, screen, 2, [match pane.filter { StockFilter::All => 32.0, StockFilter::Stored => 0.0, StockFilter::Craftable => 48.0 }, 16.0]);
-            let direction = if pattern || wireless { 4 } else { 3 };
-            if pattern || wireless { pattern_toolbar(draw,screen,3,resource_icon(pane.resource_filter)); }
+            let direction = if pattern || handheld { 4 } else { 3 };
+            if pattern || handheld { pattern_toolbar(draw,screen,3,resource_icon(pane.resource_filter)); }
             pattern_toolbar(draw, screen, direction, if pane.descending { [16.0,48.0] } else { [0.0,48.0] });
             pattern_toolbar(draw, screen, direction+1, [32.0,64.0]);
-            pattern_toolbar(draw, screen, direction+2, [if wireless && !crafting {if pane.compact{0.}else{16.}}else{(pane.pattern_rows.saturating_sub(2) as f32)*16.0},208.0]);
-            if crafting && !wireless {tab(draw,resource_box(screen),resource_icon(pane.resource_filter));}
+            pattern_toolbar(draw, screen, direction+2, [if handheld && !crafting {if pane.compact{0.}else{16.}}else{(pane.pattern_rows.saturating_sub(2) as f32)*16.0},208.0]);
+            if crafting && !handheld {tab(draw,resource_box(screen),resource_icon(pane.resource_filter));}
             return;
         }
         tab(draw, sort_box(screen), sort_icon);
@@ -692,6 +703,8 @@ impl TerminalUi {
         }
         let tooltip = if (is_wireless(screen)||is_crafting(screen)) && contains([x+171.,y-5.,20.,20.],screen.mouse) {
             Some(page_text(host,"pattern_jobs").replace("%s",&view.pattern_jobs.to_string()))
+        } else if is_portable(screen) && contains(toolbar_box(screen,0),screen.mouse) {
+            Some(page_text(host, "portable_help"))
         } else if is_wireless(screen) && contains(toolbar_box(screen,0),screen.mouse) {
             Some(translated(host,"gui.ae2.horizon.wireless_help","Link at a Wireless Access Point. Use Energy Cards to expand capacity."))
         } else if (is_pattern(screen)||is_crafting(screen)) && contains(toolbar_box(screen, 0), screen.mouse) {
@@ -773,7 +786,7 @@ impl TerminalUi {
             let [x,y]=position;
             let page=if contains(toolbar_box(screen,0),screen.mouse) {Some(Page::Help)}
                 else if contains(toolbar_box(screen,if full_toolbar(screen){5}else{4}),screen.mouse) {Some(Page::Settings)}
-                else if contains([x+171.,y-5.,20.,20.],screen.mouse) {Some(Page::Jobs)}
+                else if !is_portable(screen) && contains([x+171.,y-5.,20.,20.],screen.mouse) {Some(Page::Jobs)}
                 else {None};
             if page.is_some() {
                 if event.button==0 {
@@ -1011,8 +1024,11 @@ fn catalog_entries(host: &dyn ClientHost) -> Vec<CatalogEntry> {
     entries
 }
 
-fn is_wireless(screen:&ScreenView<'_>)->bool {screen.menu.is_some_and(crate::wireless::is_menu)}
-fn full_toolbar(screen:&ScreenView<'_>)->bool { is_pattern(screen) || is_wireless(screen) }
+fn is_portable(screen: &ScreenView<'_>) -> bool { screen.menu.is_some_and(crate::portable::is_menu) }
+fn is_wireless(screen: &ScreenView<'_>) -> bool { screen.menu.is_some_and(crate::wireless::is_menu) }
+fn full_toolbar(screen: &ScreenView<'_>) -> bool {
+    is_pattern(screen) || screen.menu.is_some_and(crate::wireless::has_energy_panel)
+}
 pub(crate) fn is_terminal(screen: &ScreenView<'_>) -> bool {
     is_crafting(screen) || full_toolbar(screen)
         || matches!(screen.menu, Some("minecraft:generic_9x6" | "minecraft:generic_9x3"))

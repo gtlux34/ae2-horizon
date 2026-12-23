@@ -296,9 +296,9 @@ pub fn menu_id(crafting:bool, compact:bool, rows:u8) -> &'static str {
     else if compact {BASIC_SMALL} else {BASIC}
 }
 pub fn is_crafting(id:&str)->bool { matches!(id, CRAFT|CRAFT_SMALL|CRAFT_TALL) }
-/// Terminal menus opened from a held item, with the energy card panel
-/// (portable cells share it).
-pub fn is_menu(id:&str)->bool { matches!(id, BASIC|BASIC_SMALL) || is_crafting(id) || crate::portable::is_menu(id) }
+pub fn is_menu(id: &str) -> bool { matches!(id, BASIC | BASIC_SMALL) || is_crafting(id) }
+/// Both handheld menu families share the energy card slots.
+pub fn has_energy_panel(id: &str) -> bool { is_menu(id) || crate::portable::is_menu(id) }
 
 pub fn register(r:&mut dyn Registrar,t:Arc<Terminals>,power:Arc<Power>){
     for id in [BASIC,CRAFT] {

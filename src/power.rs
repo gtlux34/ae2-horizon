@@ -688,7 +688,7 @@ fn distribute(
     let mut demand = channel_energy;
     let mut resonance = false;
     for (&pos, &kind) in nodes {
-        demand += kind.demand(host,level,pos) * STEP;
+        demand = demand.saturating_add(kind.demand(host,level,pos) * STEP);
         match kind {
             Kind::Chamber => {
                 let output = previous.samples.get(&pos).map_or(0, |sample| sample.generated);
@@ -704,12 +704,13 @@ fn distribute(
             }
             Kind::MountedCable | Kind::MountedSmart => {
                 if let Some(data) = cables::data_at(host, level, pos) {
-                    demand += STEP * Direction::ALL.into_iter()
+                    let idle = Direction::ALL.into_iter()
                         .filter_map(|face| cables::installed(&data, face))
                         .map(mounted_idle).sum::<u32>();
+                    demand = demand.saturating_add(STEP * idle);
                 }
                 // P2PTunnelPart.deductTransportCost: what the tunnels here moved since the last step.
-                demand += crate::p2p::take_tax(pos);
+                demand = demand.saturating_add(crate::p2p::take_tax(host, pos));
             }
             _ => {}
         }
