@@ -1,11 +1,18 @@
 # Onde paramos no AE2 Horizon
 
-## Prévia 7 em desenvolvimento · 23/12/2026
+## Prévia 7 instalada · 23/12/2026
 
-Base de comportamento e receitas em [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O jogo continua no Minecraft 26.3, SDK `c666da0`. A prévia 6.1 continua instalada até a validação final.
+Versão `0.8.7-preview.7` do port, para Minecraft 26.3, Horizon Nightly `nightly-2026-12-20-c666da0`. Referência de comportamento e receitas em [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O [README](README.md) explica como usar as novidades.
 
-- Etapa 1 concluída em código. Os 72 testes Rust passaram. As portáteis entram no Gabinete, no Baú e na Porta de E/S. A grade ME reconhece 40 melhorias de células. Shift + usar desmonta uma célula vazia se houver espaço. A Célula de Visualização usa a Bancada de Células e fica no inventário, com até cinco filtros ativos por jogador. Use a célula na mão ou Shift + clique no inventário de um terminal ME para alternar.
-- Etapa 2 implementada. Cartão de Memória para configurações de máquinas, correções de P2P, fachadas e modo escuro nos terminais. Os 75 testes Rust passaram, assim como a verificação do pacote. Já testados em mundo isolado o P2P de itens, a melhoria de uma portátil preservando os 15.321 AE, a fabricação e montagem de fachadas de carvalho, o modo escuro entre reinicializações e a cópia de prioridade 37 entre dois Gabinetes. Corrigidos o segundo clique que limpava o cartão e a troca de itens no criativo. Aguardando a verificação do pacote final. O armazenamento espacial fica para outra atualização.
+- Código na `main` até [8994e7d](https://github.com/gtlux34/ae2-horizon/commit/8994e7d). O pacote local `ae2_horizon-0.8.7-preview.7.hmod` tem SHA-256 `20f513a34b6e6351e5076ed101b78357acee47bb39ca8d5bda7f779db23bfa45`. O perfil ficou com uma única versão do AE2 habilitada e cópia de segurança da 6.1 fora de `horizon-mods`. O [pedido #3755](https://github.com/horizon-rust/horizon-mods/pull/3755) da 6.1 foi integrado ao catálogo em 23/12 sem falhas nos checks. A 7 ainda não foi publicada como release nem enviada ao catálogo.
+- `cargo test --lib --locked --offline` passou nos 76 testes. As 13 receitas JSON alteradas coincidem com a referência. O pacote passou em `horizon-local-pack verify` e `cargo horizon-mod check`.
+- No mundo isolado com AE2 e interface em português, a Célula de Visualização mostrou só os diamantes. Ao desligar o filtro, reapareceram os cinco lingotes. O P2P transferiu os oito diamantes sem duplicá-los. O modo escuro persistiu entre reinicializações. O Cartão de Memória copiou prioridade 37 entre Gabinetes. A grade ME melhorou uma portátil de 1k para 4k mantendo 15.321 AE e devolveu o componente de 1k. Também foram testados o Gabinete com portátil de fluidos e a fabricação, montagem e retirada da fachada de carvalho. A desmontagem de uma portátil vazia devolveu 15.321 AE na célula de energia. A Unidade de Fabricação com o Monitor de Armazenamento produziu o Monitor de Fabricação. O cartão ligou dois túneis de itens e foi limpo com Shift + usar no ar. As quatro cores da frequência apareceram iguais na entrada e na saída.
+
+### Para a próxima sessão
+
+1. Atualize a `main` e consulte o [README](README.md) antes de continuar. As fachadas e melhorias de células usam receitas dinâmicas na grade ME. As fachadas têm ícone genérico e não alteram a colisão. As cinco Células de Visualização ativas ficam no inventário do jogador. As preferências de tema são locais.
+2. Repita os testes após reabrir um mundo com células cheias, filtros, fachadas e túneis montados. Confira o Baú ME e a Porta de E/S com portáteis de todos os níveis e teste em multiplayer. O ensaio da prévia 7 foi em um mundo descartável com apenas o AE2.
+3. Armazenamento espacial e cartões do Aplicador de Cores e do Canhão de Matéria continuam pendentes. Para a próxima publicação no catálogo, use a versão e o hash do pacote que passar pela validação final.
 
 ## Prévia 6 instalada em 23 de dezembro de 2026
 
