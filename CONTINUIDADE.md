@@ -1,8 +1,8 @@
 # Onde paramos no AE2 Horizon
 
-## Integração de 23 de dezembro de 2026
+## Prévia 6 instalada em 23 de dezembro de 2026
 
-A `main` avançou além da prévia instalada. Foram integrados, em ordem, os cinco PRs de [@thomasxd24](https://github.com/thomasxd24) para a [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1).
+A [0.8.7-preview.6](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-preview.6) foi instalada no Horizon Nightly de 20/12, com Minecraft 26.3 e SDK `c666da0`. Foram integrados, em ordem, os cinco PRs de [@thomasxd24](https://github.com/thomasxd24) para a [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1).
 
 | PR | Recursos |
 | --- | --- |
@@ -14,11 +14,11 @@ A `main` avançou além da prévia instalada. Foram integrados, em ordem, os cin
 
 As células portáteis têm título e ajuda próprios em português e inglês, sem instruções de pareamento ou botão de pedidos de fabricação. Em `src/p2p.rs`, a taxa de transporte acompanha a transação. O teste `only_committed_transfers_are_billed_once` passou e cobre consultas simuladas, cancelamento e cobrança única. Os demais testes do colaborador não foram repetidos nesta integração.
 
-O pacote de desenvolvimento compilou e passou na verificação do Horizon. Em um mundo isolado, conferimos em português o título e a ajuda das células de itens e fluidos e a troca para a grade compacta. A consulta pelo túnel P2P manteve os oito diamantes no barril. Após a retirada, os oito estavam no inventário e o barril ficou vazio. Antes de publicar outra prévia, vale validar os demais recursos dos PRs em sobrevivência e depois de reabrir o mundo.
+O pacote da prévia 6 compilou e passou na verificação do Horizon. Em um mundo isolado, conferimos em português o título e a ajuda das células de itens e fluidos e a troca para a grade compacta. A consulta pelo túnel P2P manteve os oito diamantes no barril. Após a retirada, os oito estavam no inventário e o barril ficou vazio. Ainda falta validar os demais recursos dos PRs em sobrevivência e depois de reabrir o mundo.
 
 ## Prévia instalada em 22 de dezembro
 
-A versão instalada e testada é a **0.8.7-preview.5**, no commit [444322d](https://github.com/gtlux34/ae2-horizon/commit/444322de74f1396e89a94e8cd346c896ee7c1c96). O alvo desta prévia é o Minecraft 26.3 no Horizon Nightly de 20/12, com o SDK `c666da0`.
+A versão anterior era a **0.8.7-preview.5**, no commit [444322d](https://github.com/gtlux34/ae2-horizon/commit/444322de74f1396e89a94e8cd346c896ee7c1c96). O alvo desta prévia é o Minecraft 26.3 no Horizon Nightly de 20/12, com o SDK `c666da0`.
 
 ### O que foi validado na prévia
 
@@ -35,4 +35,4 @@ A versão instalada e testada é a **0.8.7-preview.5**, no commit [444322d](http
 
 ## Arquivos de teste neste PC
 
-Dentro de `%USERPROFILE%\Documents\Codex\2026-12-22\c`, o pacote validado está em `outputs\ae2_horizon-0.8.7-preview.5.hmod`. Os resultados dos testes estão em `work\wireless-checked.log`, `work\final-crafting.log` e `work\final-fluids.log`. Esses registros são locais. Para repetir os testes dos atalhos, configure **Pegar bloco** na tecla **R** no perfil de teste.
+Dentro de `%USERPROFILE%\Documents\Codex\2026-12-22\c`, a prévia atual está em `outputs\ae2_horizon-0.8.7-preview.6.hmod` e os registros em `work\preview6-check.log` e `work\preview6-game.log`. A cópia de segurança está em `outputs\ae2_horizon-0.8.7-preview.5.hmod`. Os resultados da prévia 5 estão em `work\wireless-checked.log`, `work\final-crafting.log` e `work\final-fluids.log`. Esses registros são locais. Para repetir os testes dos atalhos, configure **Pegar bloco** na tecla **R** no perfil de teste.
