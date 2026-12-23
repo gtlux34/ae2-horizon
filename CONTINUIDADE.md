@@ -1,8 +1,26 @@
 # Onde paramos no AE2 Horizon
 
-**22 de dezembro de 2026.** A versão instalada e testada é a **0.8.7-preview.5**. O código está na `main`, no commit [444322d](https://github.com/gtlux34/ae2-horizon/commit/444322de74f1396e89a94e8cd346c896ee7c1c96). O alvo desta prévia é o Minecraft 26.3 no Horizon Nightly de 20/12, com o SDK `c666da0`.
+## Integração de 23 de dezembro de 2026
 
-## O que já funciona
+A `main` avançou além da prévia instalada. Foram integrados, em ordem, os cinco PRs de [@thomasxd24](https://github.com/thomasxd24) para a [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1).
+
+| PR | Recursos |
+| --- | --- |
+| [#2](https://github.com/gtlux34/ae2-horizon/pull/2) | Células portáteis de itens e fluidos |
+| [#3](https://github.com/gtlux34/ae2-horizon/pull/3) | Túneis P2P e Cartão de Memória |
+| [#4](https://github.com/gtlux34/ae2-horizon/pull/4) | Painéis, barramentos de alternância, planos, monitores e âncora de cabo |
+| [#5](https://github.com/gtlux34/ae2-horizon/pull/5) | Condensador, ponte quântica e peças de quartzo |
+| [#6](https://github.com/gtlux34/ae2-horizon/pull/6) | Ferramentas de Fluix, facas de corte, bastão carregado e manipulador de entropia |
+
+As células portáteis têm título e ajuda próprios em português e inglês, sem instruções de pareamento ou botão de pedidos de fabricação. Em `src/p2p.rs`, a taxa de transporte acompanha a transação. O teste `only_committed_transfers_are_billed_once` passou e cobre consultas simuladas, cancelamento e cobrança única. Os demais testes do colaborador não foram repetidos nesta integração.
+
+O pacote de desenvolvimento compilou e passou na verificação do Horizon. Em um mundo isolado, conferimos em português o título e a ajuda das células de itens e fluidos e a troca para a grade compacta. A consulta pelo túnel P2P manteve os oito diamantes no barril. Após a retirada, os oito estavam no inventário e o barril ficou vazio. Antes de publicar outra prévia, vale validar os demais recursos dos PRs em sobrevivência e depois de reabrir o mundo.
+
+## Prévia instalada em 22 de dezembro
+
+A versão instalada e testada é a **0.8.7-preview.5**, no commit [444322d](https://github.com/gtlux34/ae2-horizon/commit/444322de74f1396e89a94e8cd346c896ee7c1c96). O alvo desta prévia é o Minecraft 26.3 no Horizon Nightly de 20/12, com o SDK `c666da0`.
+
+### O que foi validado na prévia
 
 - Os dois terminais sem fio guardam referências a blocos da rede ME. É possível remover a antena original e instalar outra na mesma rede sem refazer o vínculo. Para migrar um terminal antigo, abra-o uma vez com a antena original conectada. Se todos os blocos de referência forem substituídos, será preciso vincular o terminal de novo.
 - Os terminais têm configurações de busca, ordenação e filtros, ajuda e acompanhamento dos pedidos de fabricação. A grade destaca o slot sob o cursor e mantém a quantidade de itens ou fluidos legível.
