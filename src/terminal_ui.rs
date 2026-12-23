@@ -1021,7 +1021,7 @@ pub(crate) fn is_terminal(screen: &ScreenView<'_>) -> bool {
 
 fn is_crafting(screen: &ScreenView<'_>) -> bool { screen.menu.is_some_and(crate::wireless::is_crafting) || matches!(screen.menu, Some(crafting_terminal::BLOCK | crafting_terminal::COMPACT | crafting_terminal::TALL)) }
 fn is_pattern(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some(pattern_terminal::BLOCK | pattern_terminal::COMPACT | pattern_terminal::TALL)) }
-fn compact(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some("minecraft:generic_9x3" | crate::wireless::BASIC_SMALL | crate::wireless::CRAFT_SMALL | crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT)) }
+fn compact(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some("minecraft:generic_9x3" | crate::wireless::BASIC_SMALL | crate::portable::MENU_SMALL | crate::wireless::CRAFT_SMALL | crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT)) }
 
 fn origin(screen: &ScreenView<'_>) -> [f32; 2] {
     [screen.rect[0], screen.rect[1]]
@@ -1034,7 +1034,7 @@ fn search_text_box(origin: [f32; 2]) -> [f32; 4] {
 }
 fn rows(screen: &ScreenView<'_>) -> usize {
     match screen.menu {
-        Some(crafting_terminal::BLOCK | crate::wireless::CRAFT | crate::wireless::BASIC_SMALL) => 3,
+        Some(crafting_terminal::BLOCK | crate::wireless::CRAFT | crate::wireless::BASIC_SMALL | crate::portable::MENU_SMALL) => 3,
         Some(crafting_terminal::TALL | crate::wireless::CRAFT_TALL) => 4,
         Some(pattern_terminal::BLOCK) => pattern_terminal::ROWS,
         Some(pattern_terminal::TALL) => 4,

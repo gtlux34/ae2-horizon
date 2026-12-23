@@ -22,11 +22,14 @@ pub(crate) const CHARGE_CAP: u32 = 10 * CRANK_TURN;
 const FE_CAP: i32 = 3_200;
 
 pub(crate) fn register(registrar: &mut dyn Registrar) {
-    let rules = Recipes([
+    let fixed = [
         (registrar.item_key(CERTUS), registrar.item_key(CHARGED)),
         (registrar.item_key("minecraft:compass"), registrar.item_key(COMPASS)),
         (registrar.item_key(crate::wireless::BASIC),registrar.item_key(crate::wireless::BASIC)),(registrar.item_key(crate::wireless::CRAFT),registrar.item_key(crate::wireless::CRAFT)),
-    ]);
+    ];
+    // Powered items stay themselves in the Charger; only their battery fills.
+    let portable: Vec<_> = crate::portable::ids().map(|id| { let key = registrar.item_key(&id); (key, key) }).collect();
+    let rules = Recipes(std::array::from_fn(|i| if i < fixed.len() { fixed[i] } else { portable[i - fixed.len()] }));
     let key = registrar.block_key(CHARGER);
     let charger = Charger(rules);
     registrar.block_part(key, ChargerClick(rules));
@@ -88,7 +91,7 @@ pub(crate) fn power_side(host: &dyn Host, state: BlockState, charger: bool, side
 }
 
 #[derive(Clone, Copy)]
-struct Recipes([(ItemKey, ItemKey); 4]);
+struct Recipes([(ItemKey, ItemKey); 4 + crate::portable::COUNT]);
 
 impl Recipes {
     fn result(self, item: ItemKey) -> Option<ItemKey> {
@@ -197,8 +200,9 @@ impl BlockEntityPart for Charger {
             let output = input.filter(|stack| stack.count() == 1)
                 .and_then(|stack| self.0.result(stack.item()))
                 .and_then(|item| ItemStack::new(item, 1));
-            if let Some(s)=event.entity.items.first_mut().and_then(Option::as_mut).filter(|s|matches!(s.item().id(host).as_str(),crate::wireless::BASIC|crate::wireless::CRAFT)){
-                let used=crate::wireless::recharge(s,next);
+            let battery=event.entity.items.first().and_then(Option::as_ref).and_then(|s|crate::wireless::battery(&s.item().id(host)));
+            if let Some(b)=battery && let Some(s)=event.entity.items.first_mut().and_then(Option::as_mut){
+                let used=crate::wireless::recharge(b,s,next);
                 if used!=0{next-=used;*event.reply=BlockEntityTickReply::Changed;}
             }else if next >= CHARGE_CAP && let Some(stack) = output {
                 event.entity.items[0] = Some(stack);

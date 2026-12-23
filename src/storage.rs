@@ -15,6 +15,7 @@ pub(crate) fn block_is(host: &dyn Host, level: LevelRef, pos: [i32; 3], id: &str
 }
 
 pub(crate) fn cell_type(id: &str) -> Option<CellType> {
+    if let Some(kind) = crate::portable::cell_type(id) { return Some(kind); }
     let (size, fluid) = id.strip_prefix("ae2:item_storage_cell_").map(|size| (size,false))
         .or_else(|| id.strip_prefix("ae2:fluid_storage_cell_").map(|size|(size,true)))?;
     StorageTier::ALL.into_iter().find(|tier| tier.name_prefix == size)
@@ -319,8 +320,11 @@ pub(crate) fn write_inventory(stack: &mut ItemStack, contents: &CellContents) ->
 }
 
 struct MountedCell {
-    drive: BlockEntityRef,
+    /// The drive or chest holding the cell; `None` for the portable cell in
+    /// `hand`.
+    drive: Option<BlockEntityRef>,
     slot: u32,
+    hand: Option<u128>,
     stack: ItemStack,
 }
 
@@ -521,6 +525,15 @@ impl Storage {
         visited:&mut std::collections::HashSet<[i32;3]>,seen:&mut std::collections::HashSet<[i32;3]>,depth:usize,
     )->Self {
         let mut storage = Self { cells: Vec::new(), external: Vec::new(), network: NetworkStorage::new() };
+        if let Some(player) = access.portable {
+            let hand = ItemPlace::PlayerHand { player, hand: Hand::Main };
+            if let Some(stack) = hand.stack(host) && crate::portable::cell_type(&stack.item().id(host)).is_some()
+                && let Some(cell) = read_inventory(host, &stack) {
+                storage.network.mount(0, 0, Box::new(cell));
+                storage.cells.push(MountedCell { drive: None, slot: 0, hand: Some(player), stack });
+            }
+            return storage;
+        }
         if depth>=16 || !visited.insert(access.anchor) {return storage;}
         for &pos in &access.drives {
             let Some(drive) = host.block_entity(level, pos) else { continue };
@@ -529,7 +542,7 @@ impl Storage {
                 let Ok(Some(stack)) = drive.item_slot(host, slot) else { continue };
                 let Some(cell) = read_inventory(host, &stack) else { continue };
                 storage.network.mount(storage.cells.len() as u64, priority, Box::new(cell));
-                storage.cells.push(MountedCell { drive, slot, stack });
+                storage.cells.push(MountedCell { drive: Some(drive), slot, hand: None, stack });
             }
         }
         let mut buses: Vec<_> = access.buses.iter().collect();
@@ -613,11 +626,22 @@ impl Storage {
             if cell.stack.same_components(&previous) {
                 continue;
             }
-            if !cell.drive.set_item_slot(host, tx, cell.slot, Some(cell.stack.clone())).map_err(|_| ())? {
+            if let Some(player) = cell.hand {
+                // Rewrite only the cell payload: the same transaction may already
+                // have drawn power from this item's battery.
+                let mut written = false;
+                let place = ItemPlace::PlayerHand { player, hand: Hand::Main };
+                if !place.edit(host, tx, |s| written = write_inventory(s, &contents).is_ok()) || !written {
+                    return Err(());
+                }
+                continue;
+            }
+            let Some(drive) = cell.drive else { continue };
+            if !drive.set_item_slot(host, tx, cell.slot, Some(cell.stack.clone())).map_err(|_| ())? {
                 return Err(());
             }
-            if !changed.contains(&cell.drive) {
-                changed.push(cell.drive);
+            if !changed.contains(&drive) {
+                changed.push(drive);
             }
         }
         for &id in &self.external {

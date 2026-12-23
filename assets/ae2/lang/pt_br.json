@@ -493,5 +493,15 @@
   "gui.ae2.horizon.help_encode": "Use as abas à direita para trocar o tipo de padrão.",
   "gui.ae2.horizon.help_shift": "Segure Shift para manter a ordem dos itens enquanto o estoque muda.",
   "gui.ae2.horizon.help_craft": "Use Escolher bloco num item fabricável para pedir uma quantidade.",
-  "gui.ae2.horizon.help_clear": "Clique com o botão direito na busca para limpá-la."
+  "gui.ae2.horizon.help_clear": "Clique com o botão direito na busca para limpá-la.",
+  "item.ae2.portable_item_cell_1k": "Célula Portátil de Itens 1k",
+  "item.ae2.portable_item_cell_4k": "Célula Portátil de Itens 4k",
+  "item.ae2.portable_item_cell_16k": "Célula Portátil de Itens 16k",
+  "item.ae2.portable_item_cell_64k": "Célula Portátil de Itens 64k",
+  "item.ae2.portable_item_cell_256k": "Célula Portátil de Itens 256k",
+  "item.ae2.portable_fluid_cell_1k": "Célula Portátil de Fluidos 1k",
+  "item.ae2.portable_fluid_cell_4k": "Célula Portátil de Fluidos 4k",
+  "item.ae2.portable_fluid_cell_16k": "Célula Portátil de Fluidos 16k",
+  "item.ae2.portable_fluid_cell_64k": "Célula Portátil de Fluidos 64k",
+  "item.ae2.portable_fluid_cell_256k": "Célula Portátil de Fluidos 256k"
 }

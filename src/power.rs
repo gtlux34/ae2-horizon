@@ -400,6 +400,7 @@ fn powered_storage(host: &mut dyn ServerHost, level: LevelRef, nodes: &BTreeMap<
             let mask = if kind.mounted() { channels.mounts(pos) } else if kind == Kind::Bus && channels.active(pos) { 63 } else { 0 };
             (mask != 0).then_some((pos, mask))
         }).collect(),
+        portable: None,
     })
 }
 
@@ -739,6 +740,8 @@ struct GridPower {
     creative: bool,
     reserves: Vec<AeBuffer>,
     inputs: Vec<Capability<dyn EnergyHandler>>,
+    /// A portable cell's own battery, in the main hand of this player.
+    held: Option<u128>,
 }
 
 impl GridPower {
@@ -767,7 +770,8 @@ impl GridPower {
     }
 
     fn available(&self, host: &mut dyn ServerHost) -> u32 {
-        let ae = self.reserves.iter().map(|cell| cell.handler.amount(host).saturating_mul(cell.kind.storage_unit())).fold(0, u32::saturating_add);
+        let held = self.held.map_or(0, |player| crate::wireless::held_charge(host, player).saturating_mul(MILLI_AE));
+        let ae = self.reserves.iter().map(|cell| cell.handler.amount(host).saturating_mul(cell.kind.storage_unit())).fold(held, u32::saturating_add);
         self.inputs.iter().map(|input| input.amount(host).saturating_mul(MILLI_AE_PER_FE))
             .fold(ae, u32::saturating_add)
     }
@@ -783,7 +787,8 @@ impl GridPower {
     }
 
     fn stored(&self, host: &mut dyn ServerHost) -> i64 {
-        self.reserves.iter().map(|cell| i64::from(cell.handler.amount(host)) * i64::from(cell.kind.storage_unit())).sum()
+        let held = self.held.map_or(0, |player| i64::from(crate::wireless::held_charge(host, player)) * i64::from(MILLI_AE));
+        held + self.reserves.iter().map(|cell| i64::from(cell.handler.amount(host)) * i64::from(cell.kind.storage_unit())).sum::<i64>()
     }
 
     fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
@@ -796,6 +801,9 @@ impl GridPower {
             if taken >= amount { break }
             let unit = cell.kind.storage_unit();
             taken += cell.handler.extract(host, tx, (amount - taken).div_ceil(unit)) * unit;
+        }
+        if let Some(player) = self.held && taken < amount {
+            taken += crate::wireless::drain(host, tx, player, (amount - taken).div_ceil(MILLI_AE)) * MILLI_AE;
         }
         let fe = self.take_fe(host, tx, amount.saturating_sub(taken).div_ceil(MILLI_AE_PER_FE)) * MILLI_AE_PER_FE;
         (taken + fe, fe)
@@ -837,9 +845,18 @@ pub(crate) struct PoweredStorage {
     pub(crate) interfaces: Vec<Pos>,
     pub(crate) cpus: Vec<autocrafting::Cluster>,
     pub(crate) buses: HashMap<Pos, u8>,
+    /// The player holding the portable cell this storage is, if it is one.
+    pub(crate) portable: Option<u128>,
 }
 
 impl PoweredStorage {
+    /// `PortableCellMenuHost`: a storage made of the cell held in the player's
+    /// main hand, powered by that item's own battery. `Storage::from_network`
+    /// mounts the held cell instead of any drive.
+    pub(crate) fn portable(player: u128) -> Self {
+        Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), drives: Vec::new(),
+            providers: Vec::new(), emitters: Vec::new(), interfaces: Vec::new(), cpus: Vec::new(), buses: HashMap::new(), portable: Some(player) }
+    }
     pub(crate) fn energy(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.stored(host)/1000}}
     pub(crate) fn chest_only(&mut self,pos:Pos){self.drives.retain(|&p|p==pos);self.buses.clear();self.providers.clear();self.emitters.clear();self.cpus.clear();}
     pub(crate) fn item_limit(&self, host: &mut dyn ServerHost, requested: u32) -> u32 {

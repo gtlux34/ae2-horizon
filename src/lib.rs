@@ -23,6 +23,7 @@ mod machine_visuals;
 mod meteorite;
 mod network_status;
 mod placement;
+mod portable;
 mod pattern_terminal;
 mod pattern_access;
 mod patterns;
@@ -92,6 +93,15 @@ impl Hooks for Mod {
         compass::draw_needle(event);
     }
 
+    fn register_item_tint_sources(&self, _: &RegistrationContext, event: &mut RegisterItemTintSourcesEvent<'_>) {
+        event.sources.push(portable::CELL_STATE_TINT.to_owned());
+        event.sources.push(portable::COLOR_TINT.to_owned());
+    }
+
+    fn item_tint_source(&self, host: &dyn ClientHost, event: &mut ItemTintSourceEvent<'_>) {
+        portable::tint(host, event);
+    }
+
     fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
         event.models.push(crystal_processing::CRANK_HANDLE.to_owned());
         event.models.push(machine_visuals::DRIVE_LED.to_owned());
@@ -117,6 +127,7 @@ impl Hooks for Mod {
         });
         devices::register(registrar,cells);
         wireless::register(registrar,self.terminals.clone(),self.power.clone());
+        portable::register(registrar,self.terminals.clone(),self.power.clone());
         let drive = registrar.block_key(DRIVE);
         registrar.block_part(drive, DrivePlacement);
         let entity = registrar.block_entity_type(DRIVE).blocks(&[DRIVE]).build();

@@ -712,9 +712,19 @@ impl CellType {
     }
 
     /// The portable item cells (`ae2:portable_item_cell_1k`...): `63 - tier.index() * 9` types (AEItems.makePortableItemCell),
-    /// so 54 at 1k down to 18 at 256k.
+    /// so 54 at 1k down to 18 at 256k. `PortableCellItem.getBytes` is half the tier's bytes and
+    /// `getIdleDrain` a flat 0.5 AE/t.
     pub fn portable_item_cell(tier: StorageTier) -> Self {
-        Self::basic(tier, KeyType::Items, 63 - i32::from(tier.index) * 9)
+        Self::portable(tier, KeyType::Items, 63 - i32::from(tier.index) * 9)
+    }
+
+    /// The portable fluid cells (`ae2:portable_fluid_cell_1k`...): 18 types (AEItems.makePortableFluidCell).
+    pub fn portable_fluid_cell(tier: StorageTier) -> Self {
+        Self::portable(tier, KeyType::Fluids, 18)
+    }
+
+    fn portable(tier: StorageTier, key_type: KeyType, total_types: i32) -> Self {
+        Self { total_bytes: tier.bytes / 2, idle_drain: 0.5, ..Self::basic(tier, key_type, total_types) }
     }
 
     /// The fluid cells (`ae2:fluid_storage_cell_1k`...): 18 types.

@@ -8,8 +8,7 @@
         "value": -1
       },
       {
-        "value": 4210752,
-        "type": "minecraft:constant"
+        "type": "ae2:storage_cell_state"
       }
     ]
   }

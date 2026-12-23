@@ -116,16 +116,60 @@ pub fn pair(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, be: BlockEntit
     crate::terminal::mark_changed(host, result);
 }
 
-fn capacity(d: &Compound) -> i32 {
-    BUFFER * (1 + CARDS.iter().filter(|&&k| matches!(d.get(&k.into()), Some(Tag::Compound(_)))).count() as i32)
+/// A powered item's battery (`AEBasePoweredItem`): its base capacity in AE and
+/// how many times that base each installed energy card adds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery { pub base: i32, pub per_card: i32 }
+
+/// `AEConfig.wirelessTerminalBattery`; an energy card adds one more base
+/// (`WirelessTerminalItem.onUpgradesChanged`).
+pub const WIRELESS: Battery = Battery { base: BUFFER, per_card: 1 };
+
+/// The item's battery, for the items that keep their charge and energy cards
+/// in this module's custom data: wireless terminals and portable cells.
+pub fn battery(id: &str) -> Option<Battery> {
+    if matches!(id, BASIC | CRAFT) { Some(WIRELESS) } else { crate::portable::cell_type(id).map(|_| crate::portable::BATTERY) }
 }
 
-fn charge(d: &Compound) -> i32 { crate::devices::int(d, CHARGE).clamp(0, capacity(d)) }
+fn cards(d: &Compound) -> i32 {
+    CARDS.iter().filter(|&&k| matches!(d.get(&k.into()), Some(Tag::Compound(_)))).count() as i32
+}
 
-pub fn recharge(stack: &mut ItemStack, amount: u32) -> u32 {
+fn capacity(b: Battery, d: &Compound) -> i32 { b.base * (1 + b.per_card * cards(d)) }
+
+fn charge(b: Battery, d: &Compound) -> i32 { crate::devices::int(d, CHARGE).clamp(0, capacity(b, d)) }
+
+/// The stored and maximum AE of a powered item stack.
+pub fn energy(b: Battery, stack: &ItemStack) -> (i32, i32) {
+    let d = data(stack);
+    (charge(b, &d), capacity(b, &d))
+}
+
+/// Take up to `ae` AE from the battery held in the player's main hand, as part
+/// of `tx` (`AEBasePoweredItem.extractAEPower`). Returns what was taken.
+pub fn drain(host: &mut dyn ServerHost, tx: &Transaction, player: u128, ae: u32) -> u32 {
+    let hand = ItemPlace::PlayerHand { player, hand: Hand::Main };
+    let Some(stack) = hand.stack(host) else { return 0 };
+    let Some(b) = battery(&stack.item().id(host)) else { return 0 };
+    let mut d = data(&stack);
+    let stored = charge(b, &d);
+    let used = stored.min(i32::try_from(ae).unwrap_or(i32::MAX));
+    if used <= 0 { return 0; }
+    d.insert(CHARGE.into(), Tag::Int(stored - used));
+    let mut ok = false;
+    if hand.edit(host, tx, |s| ok = save(s, d)) && ok { used as u32 } else { 0 }
+}
+
+/// The AE stored in the battery held in the player's main hand.
+pub fn held_charge(host: &mut dyn ServerHost, player: u128) -> u32 {
+    let Some(stack) = ItemPlace::PlayerHand { player, hand: Hand::Main }.stack(host) else { return 0 };
+    battery(&stack.item().id(host)).map_or(0, |b| energy(b, &stack).0 as u32)
+}
+
+pub fn recharge(b: Battery, stack: &mut ItemStack, amount: u32) -> u32 {
     let mut d = data(stack);
-    let stored = charge(&d);
-    let added = (amount / 1000).min((capacity(&d) - stored) as u32);
+    let stored = charge(b, &d);
+    let added = (amount / 1000).min((capacity(b, &d) - stored) as u32);
     d.insert(CHARGE.into(), Tag::Int(stored + added as i32));
     if added != 0 && save(stack, d) { added * 1000 } else { 0 }
 }
@@ -151,7 +195,7 @@ pub fn panel(host: &mut dyn ServerHost, player: u128) -> Vec<Option<ItemStack>> 
 pub fn edit_card(host: &mut dyn ServerHost, player: u128, source: &ItemPlace, index: Option<usize>, shift: bool) -> bool {
     let hand = ItemPlace::PlayerHand { player, hand: Hand::Main };
     let Some(stack) = hand.stack(host) else { return false };
-    if !matches!(stack.item().id(host).as_str(), BASIC | CRAFT) { return false; }
+    let Some(b) = battery(&stack.item().id(host)) else { return false };
     let mut d = data(&stack);
     let Some(i) = index.or_else(|| (0..2).find(|&n| card(host, &d, n).is_none())) else { return false };
     if i >= CARDS.len() { return false; }
@@ -164,7 +208,7 @@ pub fn edit_card(host: &mut dyn ServerHost, player: u128, source: &ItemPlace, in
     let moved = if let Some(item) = installed {
         if !shift && target.stack(host).is_some() { return false; }
         d.remove(&CARDS[i].into());
-        let remaining = charge(&d);
+        let remaining = charge(b, &d);
         d.insert(CHARGE.into(), Tag::Int(remaining));
         item
     } else {
@@ -218,7 +262,7 @@ impl Handheld {
         let anchor = linked_machine(host,level,uuid,&data(&stack),self.link?)?;
         let result = power::wireless_access(host, level, anchor, loc)?;
         if result.1.distance > 0. && p.is_creative(host) != Some(true)
-            && self.paid_until <= level.game_time(host)? && charge(&data(&stack)) == 0 { return None; }
+            && self.paid_until <= level.game_time(host)? && charge(WIRELESS, &data(&stack)) == 0 { return None; }
         Some(result)
     }
 
@@ -229,7 +273,7 @@ impl Handheld {
         let hand = ItemPlace::PlayerHand { player, hand: Hand::Main };
         let Some(s) = hand.stack(host) else { return false };
         let mut d = data(&s);
-        let stored = charge(&d);
+        let stored = charge(WIRELESS, &d);
         let used = stored.min((10. * signal.distance).ceil() as i32);
         if used <= 0 { return false; }
         d.insert(CHARGE.into(), Tag::Int(stored - used));
@@ -252,7 +296,9 @@ pub fn menu_id(crafting:bool, compact:bool, rows:u8) -> &'static str {
     else if compact {BASIC_SMALL} else {BASIC}
 }
 pub fn is_crafting(id:&str)->bool { matches!(id, CRAFT|CRAFT_SMALL|CRAFT_TALL) }
-pub fn is_menu(id:&str)->bool { matches!(id, BASIC|BASIC_SMALL) || is_crafting(id) }
+/// Terminal menus opened from a held item, with the energy card panel
+/// (portable cells share it).
+pub fn is_menu(id:&str)->bool { matches!(id, BASIC|BASIC_SMALL) || is_crafting(id) || crate::portable::is_menu(id) }
 
 pub fn register(r:&mut dyn Registrar,t:Arc<Terminals>,power:Arc<Power>){
     for id in [BASIC,CRAFT] {
@@ -277,7 +323,7 @@ impl MenuPart for WirelessMenu {
     }
 }
 
-pub fn empty(stack:&ItemStack)->bool {charge(&data(stack))==0}
+pub fn empty(stack:&ItemStack)->bool {charge(WIRELESS,&data(stack))==0}
 
 struct Remote(Arc<Terminals>,Arc<Power>,bool);
 #[mod_api::horizon_part]
@@ -292,19 +338,29 @@ impl ItemPart for Remote{
         Some(InteractionResult::Consume)
     }
     fn item_bar(&self,_:&dyn ClientHost,e:&mut ItemBarEvent<'_>){
-        let d=data(e.stack);
-        let max=capacity(&d);
-        *e.bar=Some(((charge(&d)*13+max/2)/max,0x00ff00));
+        *e.bar=Some(charge_bar(WIRELESS,e.stack));
     }
     fn tooltip(&self,host:&dyn ClientHost,e:&mut TooltipEvent<'_>){
         let d=data(e.stack);
-        e.lines.push((Text::literal(format!("{} / {} AE",charge(&d),capacity(&d))),0xff55ffff));
-        let name=host.translate("item.ae2.energy_card").unwrap_or_else(||"Energy Card".to_owned());
-        e.lines.push((Text::literal(format!("{name}  {}/2",capacity(&d)/BUFFER-1)),0xffaaaaaa));
+        battery_tooltip(host,WIRELESS,e.stack,e.lines);
         if let Some(Tag::IntArray(_))=d.get(&LINK.into()){e.lines.push((Text::translate("gui.ae2.Linked",vec![]),0xff55ff55));}
         else{e.lines.push((Text::translate("gui.ae2.horizon.unlinked",vec![]),0xffffaa00));}
     }
 }
+/// The green charge bar of a powered item (`AEBasePoweredItem.getBarWidth`).
+pub fn charge_bar(b:Battery,stack:&ItemStack)->(i32,u32){
+    let (stored,max)=energy(b,stack);
+    ((stored*13+max/2)/max,0x00ff00)
+}
+
+/// The stored energy and installed energy cards of a powered item.
+pub fn battery_tooltip(host:&dyn ClientHost,b:Battery,stack:&ItemStack,lines:&mut Vec<(Text,u32)>){
+    let d=data(stack);
+    lines.push((Text::literal(format!("{} / {} AE",charge(b,&d),capacity(b,&d))),0xff55ffff));
+    let name=host.translate("item.ae2.energy_card").unwrap_or_else(||"Energy Card".to_owned());
+    lines.push((Text::literal(format!("{name}  {}/2",cards(&d))),0xffaaaaaa));
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -325,14 +381,27 @@ mod tests{
     #[test]fn boosters_follow_ae2_curve(){assert_eq!(range(0),16.);assert_eq!(range(4),24.);assert_eq!(range(64),528.);assert_eq!(cost(0),8000);assert_eq!(cost(64),4104000);}
     #[test]fn cards_stack_and_removal_clamps_energy(){
         let mut d=Compound::new();
-        assert_eq!(capacity(&d),1_600_000);
+        assert_eq!(capacity(WIRELESS,&d),1_600_000);
         for (index,key) in CARDS.iter().enumerate(){
             d.insert((*key).into(),Tag::Compound(Compound::new()));
-            assert_eq!(capacity(&d),BUFFER*(index as i32+2));
+            assert_eq!(capacity(WIRELESS,&d),BUFFER*(index as i32+2));
         }
         d.insert(CHARGE.into(),Tag::Int(4_800_000));
         d.remove(&CARDS[0].into());
-        assert_eq!(charge(&d),3_200_000);
+        assert_eq!(charge(WIRELESS,&d),3_200_000);
+    }
+    #[test]fn portable_cell_cards_add_eight_base_batteries(){
+        // AbstractPortableCell.onUpgradesChanged: 1 + 8 * energy cards.
+        let mut d=Compound::new();
+        let b=crate::portable::BATTERY;
+        assert_eq!(capacity(b,&d),20_000);
+        d.insert(CARDS[0].into(),Tag::Compound(Compound::new()));
+        assert_eq!(capacity(b,&d),180_000);
+        d.insert(CARDS[1].into(),Tag::Compound(Compound::new()));
+        assert_eq!(capacity(b,&d),340_000);
+        assert_eq!(battery("ae2:portable_fluid_cell_64k"),Some(b));
+        assert_eq!(battery(BASIC),Some(WIRELESS));
+        assert_eq!(battery("ae2:item_storage_cell_1k"),None);
     }
     #[test]fn closest_in_range_wins_even_with_fewer_boosters(){
         let aps=[([0,0,0],64),([30,0,0],0)];
