@@ -197,7 +197,7 @@ impl Power {
                 .expect("register AE2 energy block entity");
             let capacity = kind.capacity() as i32;
             if capacity > 0 {
-                registrar.block_energy(&key, ModEnergyBuffer { facing: None,
+                registrar.block_energy(&key, ModEnergyBuffer {
                     capacity,
                     max_insert: capacity,
                     max_extract: capacity,
@@ -210,7 +210,7 @@ impl Power {
         let key = registrar.block_key(Kind::Chamber.id());
         registrar.block_part(key, DrivePlacement);
         registrar.menu_part(Kind::Chamber.id(), FuelMenu);
-        registrar.block_container(&key, ModContainer { facing: None,
+        registrar.block_container(&key, ModContainer {
             slots: 1 + CHAMBER_UPGRADES,
             faces: std::array::from_fn(|_| vec![0]),
             inputs: vec![0],

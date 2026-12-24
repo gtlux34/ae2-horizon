@@ -561,7 +561,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
             Machine::Assembler => ((0..GRID).collect(), vec![ASSEMBLER_OUTPUT]),
             Machine::Cpu => (Vec::new(), Vec::new()),
         };
-        registrar.block_container(&key, ModContainer { facing: None,  slots, faces: std::array::from_fn(|_| inputs.iter().chain(&outputs).copied().collect()),
+        registrar.block_container(&key, ModContainer { slots, faces: std::array::from_fn(|_| inputs.iter().chain(&outputs).copied().collect()),
             inputs, outputs, menu: Some(id.to_owned()) });
         if id==PROVIDER{let mut tanks=ModFluidTanks::default();tanks.tanks=vec![16000;9];tanks.faces=std::array::from_fn(|_|(0..9).collect());tanks.inputs=(0..9).collect();registrar.block_fluids(&key,tanks);}
     }

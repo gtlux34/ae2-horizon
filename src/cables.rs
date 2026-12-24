@@ -39,7 +39,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar, interfaces:std::sync::Arc<
         let entity = registrar.block_entity_type(id).blocks(&[id]).build();
         registrar.block_entity_part(&entity, MountedCable { smart, interfaces:interfaces.clone(),power:power.clone() }).expect("register mounted ME cable entity");
         crate::interface::register_mount_storage(registrar, id);
-        let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{ facing: None, capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
+        let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{ capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
         crate::capabilities::register(registrar,&ENERGY,BlockProviderOf::EnergyHandler,&key,move|host,at,_,entity|{
             if let Some(tunnel)=crate::p2p::energy(host,at,entity) {return Some(tunnel);}
             // The grid drains the internal buffer without a side. External

@@ -11,10 +11,8 @@ fn selected_place(host: &dyn ServerHost, player: u128) -> Option<ItemPlace> {
     Some(ItemPlace::PlayerSlot { player, slot })
 }
 
-/// Horizon c666da0 stores position and an optional empty-slot icon together.
-fn screen_slot(position: [f32;2]) -> Option<ScreenSlot> {
-    Some(ScreenSlot { position, no_item_icon: None })
-}
+/// The 26.4.1 SDK separates slot positions from optional menu icons.
+fn screen_slot(position: [f32;2]) -> Option<[f32;2]> { Some(position) }
 mod cables;
 mod facade;
 mod autocrafting;
@@ -167,7 +165,7 @@ impl Hooks for Mod {
         let slots: Vec<_> = (0..DRIVE_SLOTS).collect();
         registrar.block_container(
             &drive,
-            ModContainer { facing: None,
+            ModContainer {
                 slots: DRIVE_SLOTS,
                 faces: std::array::from_fn(|_| slots.clone()),
                 inputs: slots.clone(),
@@ -222,6 +220,38 @@ impl Hooks for Mod {
     fn client_resources_reloaded(&self, _: &mut dyn ClientHost, _: &mut ClientResourcesReloadedEvent) {
         self.terminal_ui.reload();
         autocrafting::reset_cpu_view();
+    }
+
+    fn slot_highlight_draw(&self, host: &dyn ClientHost, event: &mut SlotHighlightDrawEvent<'_>) -> Flow {
+        if event.cancelled || !event.menu.starts_with("ae2:") || event.slot < 0 {
+            return Flow::Continue;
+        }
+        if event.menu == workbench::BLOCK && workbench::inactive_slot(host,event.slot as usize) {
+            return Flow::Cancel;
+        }
+        // A bright frame leaves quantities and the item's charge bar legible.
+        let [left,top,right,bottom] = event.bounds.map(|n|n as f32);
+        let (w,h) = (right-left,bottom-top);
+        if w<=0. || h<=0. {return Flow::Continue;}
+        if event.front {
+            let tint = if terminal_ui::tint().is_some() {0xff8eeaff} else {0xff6951ad};
+            for rect in [[left-1.,top-1.,w+2.,1.],[left-1.,bottom,w+2.,1.],
+                         [left-1.,top,1.,h],[right,top,1.,h]] {
+                event.draw.fill(rect,tint);
+            }
+        } else {
+            event.draw.fill([left,top,w,h],0x6656cbec);
+        }
+        Flow::Cancel
+    }
+
+    fn compute_hand_fov(&self, host:&dyn ClientHost, event:&mut ComputeHandFovEvent) {
+        // Only the first-person model of the two large tools changes. Preserve
+        // other mods' wider hand projections and the world's FOV.
+        if host.local_equipment(EquipmentSlot::MainHand).is_some_and(|s|
+            matches!(s.item().id(host).as_str(),ammo::CANNON | ammo::PAINTER)) {
+            event.degrees=event.degrees.max(78.);
+        }
     }
 
     fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {

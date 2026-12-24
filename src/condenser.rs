@@ -66,7 +66,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     let key = r.block_key(BLOCK);
     let entity = r.block_entity_type(BLOCK).blocks(&[BLOCK]).build();
     r.block_entity_part(&entity, Condenser).expect("register condenser");
-    r.block_container(&key, ModContainer { facing: None, slots: SLOTS,
+    r.block_container(&key, ModContainer { slots: SLOTS,
         faces: std::array::from_fn(|_| vec![INPUT, OUTPUT]), inputs: vec![INPUT], outputs: vec![OUTPUT],
         menu: Some(BLOCK.into()) });
     let mut tanks = ModFluidTanks::default();

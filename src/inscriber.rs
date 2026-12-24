@@ -33,14 +33,14 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     registrar.block_part(block, Placement);
     registrar.block_entity_part(&entity, Machine(rules.clone(), speed, name_press)).expect("register Inscriber entity");
     registrar.menu_part(BLOCK, Machine(rules.clone(), speed, name_press));
-    registrar.block_container(&block, ModContainer { facing: None,
+    registrar.block_container(&block, ModContainer {
         slots: UPGRADE_START + UPGRADES,
         faces: std::array::from_fn(|_| vec![TOP, BOTTOM, MIDDLE, OUTPUT]),
         inputs: vec![TOP, BOTTOM, MIDDLE],
         outputs: vec![OUTPUT],
         menu: Some(BLOCK.to_owned()),
     });
-    registrar.block_energy(&block, ModEnergyBuffer { facing: None,
+    registrar.block_energy(&block, ModEnergyBuffer {
         capacity: CAPACITY_FE,
         max_insert: CAPACITY_FE,
         max_extract: 0,

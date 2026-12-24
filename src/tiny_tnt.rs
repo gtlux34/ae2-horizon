@@ -3,9 +3,10 @@ use mod_api::*;
 const ID:&str="ae2:tiny_tnt";
 const FUSE:&str="ae2_fuse";
 struct Charge;
+struct Placement;
 pub fn register(r:&mut dyn Registrar){
     let k=r.block_key(ID);
-    r.block_part(k,Charge);
+    r.block_part(k,Placement);
     let be=r.block_entity_type(ID).blocks(&[ID]).build();
     r.block_entity_part(&be,Charge).expect("tiny tnt");
 }
@@ -17,7 +18,7 @@ fn prime(host:&mut dyn ServerHost,level:LevelRef,pos:[i32;3],ticks:i32)->bool {
     ok
 }
 #[mod_api::horizon_part]
-impl BlockPart for Charge {
+impl BlockPart for Placement {
     fn use_item_on(&self,h:&mut dyn ServerHost,e:&mut UseItemOnEvent<'_>)->Option<InteractionResult>{
         let click=e.click;
         let s=click.stack?;
@@ -44,6 +45,8 @@ impl BlockPart for Charge {
 fn breaks(d2:i32,resistance:f32)->bool{
     2.3-d2 as f32-(resistance+0.3)*0.11>0.
 }
+#[mod_api::horizon_part]
+impl BlockPart for Charge {}
 #[mod_api::horizon_part]
 impl BlockEntityPart for Charge {
     fn block_entity_ticks(&self,_:&dyn Host,e:&mut BlockEntityTicksEvent<'_>){e.ticks=true;}

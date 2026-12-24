@@ -105,7 +105,7 @@ pub(crate) fn register_mount_storage(registrar:&mut dyn Registrar,id:&str){
     let key=registrar.block_key(id);
     let faces=std::array::from_fn(|face|(face*MOUNT_SLOTS..face*MOUNT_SLOTS+SIZE).collect::<Vec<_>>());
     let slots:Vec<_>=faces.iter().flatten().copied().collect();
-    registrar.block_container(&key,ModContainer{ facing: None, slots:86,faces,inputs:slots.clone(),outputs:slots,menu:None});
+    registrar.block_container(&key,ModContainer{ slots:86,faces,inputs:slots.clone(),outputs:slots,menu:None});
     register_fluid_storage(registrar,&key,true,false);
     register_face_guard(registrar,&key,true);
 }
@@ -258,7 +258,7 @@ impl Interfaces {
             let entity = registrar.block_entity_type(id).blocks(&[id]).build();
             registrar.block_entity_part(&entity, InterfaceEntity(self.clone())).expect("register ME Interface");
             let slots: Vec<_> = (0..SIZE).collect();
-            registrar.block_container(&key, ModContainer { facing: None,  slots: SIZE + 2, faces: std::array::from_fn(|_| slots.clone()),
+            registrar.block_container(&key, ModContainer { slots: SIZE + 2, faces: std::array::from_fn(|_| slots.clone()),
                 inputs: slots.clone(), outputs: slots, menu: None });
             register_fluid_storage(registrar,&key,false,id==FLAT);
             if id==FLAT{register_face_guard(registrar,&key,false);}

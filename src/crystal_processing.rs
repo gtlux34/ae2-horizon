@@ -36,7 +36,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     let key = registrar.block_key(CHARGER);
     let charger = Charger(rules);
     registrar.block_part(key, ChargerClick(rules));
-    registrar.block_container(&key, ModContainer { facing: None,
+    registrar.block_container(&key, ModContainer {
         slots: 1, faces: std::array::from_fn(|_| vec![0]), inputs: vec![0], outputs: vec![0], menu: None,
     });
     crate::capabilities::register(registrar, &ITEMS, BlockProviderOf::ResourceHandlerItemResource, &key, move |_, _, _, entity| {
@@ -57,11 +57,11 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
         let key = registrar.block_key(id);
         // The SDK rotates this north-facing mask with the placed machine.
         registrar.block_energy(&key, ModEnergyBuffer {
-            facing: Some("facing".into()),
             capacity: FE_CAP, max_insert: FE_CAP, max_extract: 0,
             insert_faces: std::array::from_fn(|i|accepts_power("north",id==CHARGER,Direction::ALL[i])),
             extract_faces: [false;6],
         });
+        registrar.block_energy_facing(&key, "facing");
     }
 }
 

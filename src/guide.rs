@@ -13,15 +13,16 @@ pub fn register(r:&mut dyn Registrar){
         let block=r.block_key(id);
         let entity=r.block_entity_type(id).blocks(&[id]).build();
         r.block_entity_part(&entity,Chest).expect("sky stone chest");
-        r.block_part(block,Chest);
+        r.block_part(block,Placement);
         r.menu_part(id,Chest);
         r.block_container(&block,ModContainer{slots:36,inputs:(0..36).collect(),outputs:(0..36).collect(),
             faces:std::array::from_fn(|_|(0..36).collect()),menu:Some(id.into()),..Default::default()});
     }
 }
 struct Chest;
+struct Placement;
 #[mod_api::horizon_part]
-impl BlockPart for Chest {
+impl BlockPart for Placement {
     fn state_for_placement(&self, level:&dyn LevelHost,e:&mut StateForPlacementEvent<'_>)->Option<Option<BlockState>>{
         let (dir,_)=crate::placement::drive_orientation(crate::placement::angles(e.context.source).0,0.);
         let side=crate::placement::face_name(dir);
@@ -30,6 +31,8 @@ impl BlockPart for Chest {
 }
 #[mod_api::horizon_part]
 impl MenuPart for Chest{}
+#[mod_api::horizon_part]
+impl BlockPart for Chest {}
 #[mod_api::horizon_part]
 impl BlockEntityPart for Chest{
     fn screen(&self,_:&dyn Host,_:&mut ScreenEvent<'_>)->Option<Screen>{

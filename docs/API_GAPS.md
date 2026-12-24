@@ -1,11 +1,17 @@
 # Horizon API gaps
 
-What `horizon-mod-api` (SDK c666da0, Nightly 2026-12-20) lacks for a full AE2 port, found while porting the
-missing items. Each gap was checked against the latest `horizon-rust/horizon` main before an issue was filed:
-gaps already fixed there are marked "fixed upstream, waiting for a Nightly" and have no new issue.
+Preview 8 targets SDK `ee172b7` (Nightly 2026-12-24, Minecraft 26.4.1).
+Earlier feature notes below were first checked with `c666da0`.
 
-| Feature (AE2) | What is missing | Workaround in this port | Issue |
-| --- | --- | --- | --- |
+## SDK changes used by preview 8
+
+- Register relative energy faces with `block_energy_facing` after `block_energy`. This keeps
+  the Charger and Growth Accelerator aligned with their placement, including vertical orientations.
+- Use `slot_highlight_draw` for AE2 slot outlines and suppress the highlight on inactive workbench
+  slots. A screen slot now gives its position directly.
+- `compute_hand_fov` adjusts the first-person projection when holding a Matter Cannon or Color
+  Applicator. It leaves the world camera and wider hand projections alone.
+- The package supplies `icon.png` for the in-game mod list.
 
 ## Checked, not a gap
 
@@ -38,5 +44,6 @@ gaps already fixed there are marked "fixed upstream, waiting for a Nightly" and 
 - **Charged Staff and Entropy Manipulator** (`ChargedStaffItem`, `EntropyManipulatorItem`): `ItemPart::hurt_enemy`,
   `EntityRef::hurt`, `set_remaining_fire_ticks`, `pick_with_fluids`, `LevelRef::recipe_for` (smelting) and
   `block_drops` cover them.
-- **Tiny TNT** (`TinyTNTPrimedEntity`), not ported yet: the pinned SDK has general entity types, and
-  `Hooks::general_entity_tick` (for the fuse) is on horizon main, so it is waiting for a Nightly rather than a gap.
+- **Tiny TNT** uses a stationary block entity for the fuse in preview 8. The new SDK includes
+  `general_entity_tick`. A moving primed entity would also need collision, rendering and a save/load
+  test for a partially spent fuse.

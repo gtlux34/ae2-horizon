@@ -108,7 +108,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     let link = r.block_key(LINK);
     let entity = r.block_entity_type(LINK).blocks(&[LINK]).build();
     r.block_entity_part(&entity, Chamber).expect("register quantum link chamber");
-    r.block_container(&link, ModContainer { facing: None, slots: 1,
+    r.block_container(&link, ModContainer { slots: 1,
         faces: std::array::from_fn(|_| vec![0]), inputs: vec![0], outputs: vec![0], menu: Some(LINK.into()) });
     r.menu_part(LINK, ChamberMenu);
 }

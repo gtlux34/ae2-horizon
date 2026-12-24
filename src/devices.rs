@@ -85,7 +85,7 @@ pub fn register(r:&mut dyn Registrar,cells:[ItemKey;21]){
         r.block_entity_part(&be,d).expect("register AE2 device");
         r.menu_part(id,d);
         let visible:Vec<_>=inputs.iter().chain(&outputs).copied().collect();
-        r.block_container(&key,ModContainer{ facing: None, slots,faces:std::array::from_fn(|_|visible.clone()),inputs,outputs,menu:Some(id.into())});
+        r.block_container(&key,ModContainer{ slots,faces:std::array::from_fn(|_|visible.clone()),inputs,outputs,menu:Some(id.into())});
     }
     r.menu_part(FLAT,FlatScreen);
 }

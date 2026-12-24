@@ -30,7 +30,7 @@ impl Workbenches {
         registrar.block_part(key, Bench(self.clone()));
         let entity = registrar.block_entity_type(BLOCK).blocks(&[BLOCK]).build();
         registrar.block_entity_part(&entity, BenchEntity).expect("register cell workbench");
-        registrar.block_container(&key, ModContainer { facing: None,  slots: 1, faces: std::array::from_fn(|_| Vec::new()),
+        registrar.block_container(&key, ModContainer { slots: 1, faces: std::array::from_fn(|_| Vec::new()),
             inputs: vec![0], outputs: vec![0], menu: None });
         registrar.menu_part(BLOCK, BenchScreen);
     }
@@ -214,6 +214,20 @@ fn position(index: usize) -> [f32; 2] {
         TOOLBOX_START..SLOTS => upgrades::virtual_slot(HEIGHT, index - TOOLBOX_START),
         _ => upgrades::upgrade_slot(index - CARD_START),
     }
+}
+
+pub(crate) fn inactive_slot(host:&dyn ClientHost,slot:usize)->bool {
+    if !(FILTER_START..FUZZY).contains(&slot) { return false; }
+    let Some(stack)=host.screen_menu().and_then(|menu|menu.slot(host,CELL).flatten()) else {return true;};
+    let id=stack.item().id(host);
+    let kind=storage::cell_type(&id);
+    if slot<CARD_START {
+        return slot-FILTER_START>=kind.map_or(63,|c|c.total_types as usize);
+    }
+    let count=if id==storage::CREATIVE || crate::ammo::slots(&id)>0 {
+        crate::ammo::slots(&id)
+    } else {kind.map_or(2,|c|c.upgrade_slots())};
+    slot-CARD_START>=count
 }
 
 pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
