@@ -1,8 +1,12 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.9` para Horizon [Nightly ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84) de 24/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.10` para Horizon [Nightly ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84) de 24/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
 
-## Como usar a prévia 9
+## Como usar a prévia 10
+
+A API 0.2.0 permite acompanhar estoque, energia e pedidos de fabricação, escolher uma CPU e criar células, cartões e barramentos. Há um [exemplo completo](examples/ae2_lab) e um [guia em português e inglês](docs/ADDON_API.md).
+
+**Se usar o ME Requester Lite**, instale o pacote compilado junto com esta versão do AE2. Um pacote de outra compilação pode ser recusado mesmo com a versão correta no nome. Coloque o bloco `me_requester_lite:requester` na rede ME com energia e um canal disponível. Clique com o botão direito segurando a quantidade desejada de um item. Com a mão vazia, clique de novo para consultar o estado. Para testar, configure oito tábuas de carvalho e guarde três troncos na rede. Com o padrão, provedor, montador e CPU disponíveis, devem sobrar um tronco e oito tábuas. O exemplo é um mod separado de [Thomas Tse](https://github.com/thomasxd24/ae2-horizon-me-requester-lite).
 
 ### Armazenamento espacial
 

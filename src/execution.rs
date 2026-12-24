@@ -75,6 +75,7 @@ pub(crate) fn type_index(kind: KeyType) -> usize {
     match kind {
         KeyType::Items => 0,
         KeyType::Fluids => 1,
+        KeyType::Custom(_) => 0, // elapsed-time buckets count custom operations with items
     }
 }
 

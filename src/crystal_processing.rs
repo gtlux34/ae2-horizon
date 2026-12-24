@@ -39,7 +39,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     registrar.block_container(&key, ModContainer {
         slots: 1, faces: std::array::from_fn(|_| vec![0]), inputs: vec![0], outputs: vec![0], menu: None,
     });
-    crate::capabilities::register(registrar, &ITEMS, BlockProviderOf::ResourceHandlerItemResource, &key, move |_, _, _, entity| {
+    crate::capabilities::register(registrar, &ITEMS,true, BlockProviderOf::ResourceHandlerItemResource, &key, move |_, _, _, entity| {
         Some(Box::new(ChargerPort { entity: entity?, rules }))
     });
     let entity = registrar.block_entity_type(CHARGER).blocks(&[CHARGER]).build();

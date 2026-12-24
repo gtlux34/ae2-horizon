@@ -13,3 +13,22 @@ Use `-Runtime` for another installation directory or `-Package` for a different 
 The test launches the client offscreen, loads the package alone, checks both sky stone
 chests, the Tiny TNT fuse, rejection of a protected block and a spatial storage round trip, then quits. It leaves a temporary game directory with logs
 at the path printed on startup. No existing worlds or launcher settings are used.
+
+## Add-on integration check
+
+The requester fixture is [ME Requester Lite by Thomas Tse](https://github.com/thomasxd24/ae2-horizon-me-requester-lite/tree/6535c291eb9552d5c41d3c98ca24ec09f4455062). Use Python 3.11+ and PowerShell 7. The setup script prepares a separate project under `target`, reuses the SDK and lockfile, and updates the dependency constraint. It leaves the original checkout intact.
+
+```powershell
+git clone https://github.com/thomasxd24/ae2-horizon-me-requester-lite.git ../me-requester-lite
+git -C ../me-requester-lite checkout --detach 6535c291eb9552d5c41d3c98ca24ec09f4455062
+python scripts/prepare-requester.py ../me-requester-lite
+Push-Location target/requester-lite
+cargo horizon-mod build --wasm
+Pop-Location
+$packages = "target/requester-lite/target/horizon-mod"
+pwsh -File scripts/requester.ps1 -Packages $packages
+```
+
+The script checks the exact Wasm links before starting a disposable offscreen world. It encodes a pattern for oak planks, inserts three logs, configures the requested quantity, verifies eight planks and one remaining log, then reloads the world to check persistence. Use `-WithInstalled` to include Jade and JEI from their default catalog filenames. Add `-Lab` when the **same build** of AE2, ME Requester Lite and the [lab example](examples/ae2_lab) are present in the package folder. This also tests the card effect, monitor interaction and persistence of 25 cobblestone in an add-on cell.
+
+When building a combined test group, generate the lab first. In the test copy of the requester add `ae2_lab = { package = "ae2-lab", path = "../ae2_lab" }` under Cargo dependencies and `ae2_lab = { version = ">=0.1.0", reason = "Multi-addon regression test" }` under the Horizon dependencies, then build the requester again. Distribute a clean pair build for users who do not install the lab. The checker rejects missing or mismatched dependencies.

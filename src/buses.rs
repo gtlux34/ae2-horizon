@@ -493,6 +493,10 @@ impl BlockEntityPart for Bus {
 pub(crate) fn tick_mounts(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEvent<'_>, tick: i64, active: Option<(&PoweredStorage, u8)>) {
     for face in Direction::ALL {
         let Some(kind) = crate::cables::installed(&event.entity.nbt, face) else { continue };
+        if crate::api::part_id(&event.entity.nbt,face).is_some() {
+            crate::api::queue_part(level,event.pos,face);
+            continue;
+        }
         if kind.index()>=3 {continue;}
         observe_signal(host, level, event, Some(face));
         if let Some((network, mask)) = active && mask & (1 << face as u8) != 0 {

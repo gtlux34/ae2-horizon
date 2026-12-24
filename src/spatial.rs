@@ -191,6 +191,7 @@ static STATUS: Mutex<std::collections::BTreeMap<(String, Pos), &'static str>> = 
 
 fn status(request: &Request, stage: &'static str) {
     STATUS.lock().unwrap().insert((request.dimension.clone(),request.pos),stage);
+    crate::api::spatial_stage(&request.dimension,request.pos,request.operation,stage);
 }
 
 static TICKETS: std::sync::OnceLock<TicketController> = std::sync::OnceLock::new();

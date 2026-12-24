@@ -1,0 +1,252 @@
+use super::*;
+use std::{collections::BTreeMap, sync::Arc};
+
+/// Immutable shared view. All observers of one network read the same sample at the end of a tick.
+/// Live transfers and crafting always read the world, never this cache.
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    pub anchor: Pos,
+    pub energy: i64,
+    pub capacity: i64,
+    pub stock: Arc<BTreeMap<AeKey, i64>>,
+}
+impl Snapshot {
+    pub fn amount(&self, k: &AeKey) -> i64 {
+        self.stock.get(k).copied().unwrap_or(0)
+    }
+    pub fn amounts(&self, keys: &[AeKey]) -> Vec<i64> {
+        keys.iter().map(|k| self.amount(k)).collect()
+    }
+    pub fn search(&self, text: &str, offset: usize, limit: usize) -> Vec<(AeKey, i64)> {
+        let text = text.to_ascii_lowercase();
+        self.stock
+            .iter()
+            .filter(|(k, _)| k.id().contains(&text))
+            .skip(offset)
+            .take(limit.min(256))
+            .map(|(k, n)| (k.clone(), *n))
+            .collect()
+    }
+}
+impl MeNetwork {
+    pub fn snapshot(&self, h: &mut dyn ServerHost) -> Snapshot {
+        Snapshot {
+            anchor: self.network.anchor,
+            energy: self.stored_energy(h),
+            capacity: self.network.capacity_ae(h),
+            stock: Arc::new(self.stacks(h).into_iter().collect()),
+        }
+    }
+    pub fn amounts(&self, h: &mut dyn ServerHost, keys: &[AeKey]) -> Vec<i64> {
+        self.snapshot(h).amounts(keys)
+    }
+    pub fn energy_capacity(&self, h: &mut dyn ServerHost) -> i64 {
+        self.network.capacity_ae(h)
+    }
+    pub fn inject_energy(
+        &self,
+        h: &mut dyn ServerHost,
+        tx: &Transaction,
+        n: u32,
+        mode: Actionable,
+    ) -> TransferResult {
+        self.energy_transfer(h, tx, n, true, mode)
+    }
+    pub fn extract_energy(
+        &self,
+        h: &mut dyn ServerHost,
+        tx: &Transaction,
+        n: u32,
+        mode: Actionable,
+    ) -> TransferResult {
+        self.energy_transfer(h, tx, n, false, mode)
+    }
+    fn energy_transfer(
+        &self,
+        h: &mut dyn ServerHost,
+        tx: &Transaction,
+        n: u32,
+        inject: bool,
+        mode: Actionable,
+    ) -> TransferResult {
+        if h.transaction_current().as_ref() != Some(tx) {
+            return Err(TransferError::InvalidTransaction);
+        }
+        let mut result = Err(TransferError::Energy);
+        let outcome = h.transaction(|host, nested| {
+            let moved = self
+                .network
+                .move_ae(host, nested, n, inject)
+                .ok_or(TransferError::Energy)?;
+            result = Ok(i64::from(moved));
+            if mode == Actionable::Simulate {
+                Err(TransferError::Energy)
+            } else {
+                Ok(i64::from(moved))
+            }
+        });
+        if mode == Actionable::Simulate {
+            result
+        } else {
+            outcome
+        }
+    }
+}
+
+/// Events describe net changes between samples, including removals (new amount zero).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    Online,
+    Offline,
+    Energy(i64),
+    Stock(AeKey, i64),
+}
+fn changes(old: Option<&Snapshot>, new: Option<&Snapshot>) -> Vec<Change> {
+    let Some(n) = new else {
+        return if old.is_some() {
+            vec![Change::Offline]
+        } else {
+            vec![]
+        };
+    };
+    let mut out = Vec::new();
+    if old.is_none() {
+        out.push(Change::Online);
+    }
+    if old.map(|s| s.energy) != Some(n.energy) {
+        out.push(Change::Energy(n.energy));
+    }
+    for (k, v) in n.stock.iter() {
+        if old.is_none_or(|o| o.amount(k) != *v) {
+            out.push(Change::Stock(k.clone(), *v));
+        }
+    }
+    if let Some(o) = old {
+        for k in o.stock.keys() {
+            if !n.stock.contains_key(k) {
+                out.push(Change::Stock(k.clone(), 0));
+            }
+        }
+    }
+    out
+}
+pub type Service = fn(&mut dyn ServerHost, LevelRef, Pos, Option<&Snapshot>, &[Change]);
+#[derive(Clone)]
+struct Subscription {
+    id: &'static str,
+    level: LevelRef,
+    pos: Pos,
+    interval: i64,
+    callback: Service,
+    last: Option<Arc<Snapshot>>,
+}
+static WATCH: Mutex<Vec<Subscription>> = Mutex::new(Vec::new());
+/// Subscribe once per loaded node. Services also receive quiet ticks. Remove on unload.
+pub fn watch_network(
+    id: &'static str,
+    level: LevelRef,
+    pos: Pos,
+    interval: u16,
+    callback: Service,
+) {
+    let mut all = WATCH.lock().unwrap();
+    if let Some(s) = all
+        .iter_mut()
+        .find(|s| s.id == id && s.level == level && s.pos == pos)
+    {
+        s.interval = i64::from(interval.max(1));
+        s.callback = callback;
+        return;
+    }
+    all.push(Subscription {
+        id,
+        level,
+        pos,
+        interval: i64::from(interval.max(1)),
+        callback,
+        last: None,
+    });
+}
+pub fn unwatch_network(id: &str, l: LevelRef, p: Pos) {
+    WATCH
+        .lock()
+        .unwrap()
+        .retain(|s| s.id != id || s.level != l || s.pos != p);
+}
+pub(crate) fn clear_services() {
+    WATCH.lock().unwrap().clear();
+}
+pub(crate) fn sample_services(h: &mut dyn ServerHost, l: LevelRef) {
+    if WATCH.lock().unwrap().is_empty() {
+        return;
+    }
+    let Some(t) = l.game_time(h) else { return };
+    let due: Vec<_> = WATCH
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.level == l && t % s.interval == 0)
+        .cloned()
+        .collect();
+    let mut cache = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    let mut pending = Vec::new();
+    for s in due {
+        let current = nodes
+            .entry(s.pos)
+            .or_insert_with(|| {
+                network_at(h, l, s.pos).map(|net| {
+                    cache
+                        .entry(net.network.anchor)
+                        .or_insert_with(|| Arc::new(net.snapshot(h)))
+                        .clone()
+                })
+            })
+            .clone();
+        let events = changes(s.last.as_deref(), current.as_deref());
+        pending.push((s, current, events));
+    }
+    for (s, current, events) in pending {
+        {
+            let mut all = WATCH.lock().unwrap();
+            let Some(rec) = all
+                .iter_mut()
+                .find(|r| r.id == s.id && r.level == l && r.pos == s.pos)
+            else {
+                continue;
+            };
+            rec.last = current.clone();
+        }
+        (s.callback)(h, l, s.pos, current.as_deref(), &events);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn batches_and_removals() {
+        let key = AeKey::fluid("minecraft:water", "");
+        let old = Snapshot {
+            anchor: [0; 3],
+            energy: 10,
+            capacity: 100,
+            stock: Arc::new([(key.clone(), 9000000000)].into()),
+        };
+        assert_eq!(
+            old.amounts(&[key.clone(), key.clone()]),
+            [9000000000, 9000000000]
+        );
+        assert!(changes(Some(&old), Some(&old)).is_empty());
+        let new = Snapshot {
+            energy: 9,
+            stock: Arc::default(),
+            ..old.clone()
+        };
+        assert_eq!(
+            changes(Some(&old), Some(&new)),
+            [Change::Energy(9), Change::Stock(key, 0)]
+        );
+        assert_eq!(changes(Some(&new), None), [Change::Offline]);
+    }
+}

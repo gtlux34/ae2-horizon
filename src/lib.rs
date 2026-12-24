@@ -444,6 +444,8 @@ impl Hooks for Mod {
             self.pattern_terminals.refresh(host, event.level);
             self.pattern_access.refresh(host,event.level);
             self.interfaces.refresh(host, event.level);
+            api::tick_parts(host,event.level);
+            api::sample_services(host,event.level);
         }
     }
 
@@ -472,6 +474,8 @@ impl Hooks for Mod {
         quantum::reset();
         fixtures::reset();
         spatial::reset();
+        api::clear_parts();
+        api::clear_services();
         self.network_status.reset();
         self.water.reset();
         self.glass.reset();
@@ -519,7 +523,9 @@ impl BlockEntityPart for Drive {
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
         let bays = (0..DRIVE_SLOTS).map(|slot| {
             let Some(stack) = event.entity.items.get(slot).and_then(Option::as_ref) else { return 0 };
-            let Some(tier) = self.cells.iter().position(|key| *key == stack.item()) else { return 0 };
+            let Some(tier) = self.cells.iter().position(|key| *key == stack.item()) else {
+                return api::cell_handler(stack).map_or(0,|c|(1 << 24) | c.indicator(stack).state_color() as i32);
+            };
             let size = StorageTier::ALL[tier % 5];
             let kind = match tier / 5 {
                 0 => CellType::item_cell(size),

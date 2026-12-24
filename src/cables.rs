@@ -40,7 +40,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar, interfaces:std::sync::Arc<
         registrar.block_entity_part(&entity, MountedCable { smart, interfaces:interfaces.clone(),power:power.clone() }).expect("register mounted ME cable entity");
         crate::interface::register_mount_storage(registrar, id);
         let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{ capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
-        crate::capabilities::register(registrar,&ENERGY,BlockProviderOf::EnergyHandler,&key,move|host,at,_,entity|{
+        crate::capabilities::register(registrar,&ENERGY,false,BlockProviderOf::EnergyHandler,&key,move|host,at,_,entity|{
             if let Some(tunnel)=crate::p2p::energy(host,at,entity) {return Some(tunnel);}
             // The grid drains the internal buffer without a side. External
             // machines can only insert through an installed acceptor.
@@ -143,7 +143,7 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
     let block = state.block().id(host);
     let held = click.stack.map(|stack| stack.item().id(host));
     let face = Direction::ALL.into_iter().find(|side| side.normal() == click.hit.face)?;
-    let part = held.as_deref().and_then(Kind::from_id);
+    let part = held.as_deref().and_then(|id|Kind::from_id(id).or_else(||crate::api::part(id).map(|_|Kind::Import)));
 
     if accepts_bus(&block) {
         let remove=held.as_deref().is_some_and(|id|WRENCHES.contains(&id)) && player.is_secondary_use_active(host)==Some(true);
@@ -186,6 +186,9 @@ pub(crate) fn interact(m:&crate::Mod, host: &mut dyn ServerHost, click: &BlockCl
                     crate::swing_hand(host, click.player, click.hand, false);
                 }
                 return Some(result);
+            }
+            if let Some((side,_))=mounted && let Some(id)=crate::api::part_id(&data,side) {
+                return Some(crate::api::part(&id).map_or(InteractionResult::Fail,|part|(part.interact)(host,level,click.pos,side,click.player)));
             }
             if let Some((side, kind)) = mounted && kind.monitor()
                 && let Some(result) = crate::parts::use_monitor(host, click, level, side, kind) {
@@ -288,7 +291,10 @@ fn detach(
     let original=source_id(&data,&state.block().id(host));
     let covered=crate::facade::any(&data);
     let replacement = cable_state(host, level, pos, mask, powered, &original, covered)?;
-    let item = host.item_key(&Identifier::parse(kind.id()).ok()?)?;
+    let item = if let Some(id)=crate::api::part_id(&data,face){
+        data.remove(&crate::api::part_key(face).into());
+        crate::api::part(&id)?.item
+    }else{host.item_key(&Identifier::parse(kind.id()).ok()?)?};
     let mut stack = ItemStack::new(item, 1)?;
     if matches!(kind,Kind::Interface|Kind::Provider) { crate::interface::retain_mount_config(&mut stack,&data,face); } else {buses::retain_settings(&mut stack, &data, Some(face));}
     data.remove(&mount_key(face).into());
@@ -331,6 +337,10 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     let mounted = cable_state(host, level, click.pos, mask, powered, &original, false)?;
     let mut data = Compound::new();
     data.insert(mount_key(face).into(), Tag::Byte(kind.index() as i8 + 1));
+    let held_id=held_stack.item().id(host);
+    if kind==Kind::Import && crate::api::part(&held_id).is_some(){
+        data.insert(crate::api::part_key(face).into(),Tag::String(held_id.as_str().into()));
+    }
     data.insert(SOURCE.into(),Tag::String(original.as_str().into()));
     if matches!(kind,Kind::Interface|Kind::Provider) {crate::interface::move_mount_config(settings,&mut data,face);} else {buses::move_settings(settings, None, &mut data, Some(face));}
     let hand = ItemPlace::PlayerHand { player: click.player, hand: click.hand };
@@ -368,7 +378,10 @@ pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, 
     }
     for face in Direction::ALL {
         if let Some(kind) = installed(&data, face)
-            && let Some(mut stack) = ItemStack::new(items[kind.index()], 1)
+            && let Some(item)=match crate::api::part_id(&data,face) {
+                Some(id)=>crate::api::part(&id).map(|p|p.item),None=>Some(items[kind.index()])
+            }
+            && let Some(mut stack) = ItemStack::new(item, 1)
         {
             if matches!(kind,Kind::Interface|Kind::Provider) { crate::interface::retain_mount_config(&mut stack,&data,face); } else {buses::retain_settings(&mut stack, &data, Some(face));}
             let mut drop = example.clone();

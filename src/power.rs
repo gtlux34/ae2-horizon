@@ -257,6 +257,9 @@ impl Power {
             }
             let nodes = component(host, level, &keys, seed, &mut visited);
             distribute(host, level, &nodes, &previous, &mut next);
+            if crate::api::has_effects() {
+                for &p in nodes.keys(){crate::api::run_upgrade_effects(host,level,p);}
+            }
         }
         crate::p2p::commit(dimension);
         for pos in previous.energized_terminals.difference(&next.energized_terminals) {
@@ -452,9 +455,10 @@ fn powered_storage(host: &mut dyn ServerHost, level: LevelRef, nodes: &BTreeMap<
     (grid.creative || grid.available(host) > 0).then(|| PoweredStorage {
         grid,
         anchor: nodes.keys().next().copied().unwrap_or_default(),
+        addons: nodes.iter().filter_map(|(&pos,&kind)| (matches!(kind,Kind::Addon(_)) && channels.active(pos)).then(||(pos,kind.id()))).collect(),
         drives: nodes.iter().filter_map(|(&pos, &kind)| (matches!(kind,Kind::Drive|Kind::Chest) && channels.active(pos)).then_some(pos)).collect(),
         emitters:nodes.iter().filter_map(|(&pos,&kind)|(kind==Kind::Emitter&&channels.active(pos)).then(||crate::devices::emitable(host,level,pos)).flatten()).collect(),
-        providers: nodes.iter().filter_map(|(&pos, &kind)| ((kind == Kind::Provider && channels.active(pos)) || (kind.mounted()&&cables::part_face(host,level,pos,buses::Kind::Provider).is_some_and(|side|channels.mounts(pos)&(1<<side as u8)!=0))).then_some(pos)).collect(),
+        providers: nodes.iter().filter_map(|(&pos, &kind)| (((kind == Kind::Provider || matches!(kind,Kind::Addon(_)) && crate::api::provider(kind.id()).is_some()) && channels.active(pos)) || (kind.mounted()&&cables::part_face(host,level,pos,buses::Kind::Provider).is_some_and(|side|channels.mounts(pos)&(1<<side as u8)!=0))).then_some(pos)).collect(),
         interfaces: nodes.iter().filter_map(|(&pos, &kind)| (matches!(kind, Kind::Interface | Kind::FlatInterface) && channels.active(pos)).then_some(pos)).collect(),
         cpus: channels.cpus.iter().filter(|cluster| cluster.members.iter().any(|&pos| channels.active(pos))).cloned().collect(),
         buses: nodes.iter().filter_map(|(&pos, &kind)| {
@@ -581,6 +585,7 @@ fn quantum_jump(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind) -> Optio
 }
 
 fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Direction) -> bool {
+    if matches!(kind,Kind::Addon(_)) {return crate::api::connects(kind.id(),host,level,pos,side);}
     if kind == Kind::Quantum { return crate::quantum::connects(host, level, pos, side); }
     // SpatialPylonBlockEntity.getGridConnectableSides: a pylon joins the grid only in a line.
     if kind == Kind::Pylon { return crate::spatial::in_line(host, level, pos); }
@@ -987,6 +992,7 @@ impl GridPower {
 pub(crate) struct PoweredStorage {
     grid: GridPower,
     pub(crate) anchor: Pos,
+    pub(crate) addons: Vec<(Pos,&'static str)>,
     pub(crate) drives: Vec<Pos>,
     pub(crate) providers: Vec<Pos>, pub(crate) emitters:Vec<crate::core::AeKey>,
     pub(crate) interfaces: Vec<Pos>,
@@ -1001,12 +1007,23 @@ impl PoweredStorage {
     /// main hand, powered by that item's own battery. `Storage::from_network`
     /// mounts the held cell instead of any drive.
     pub(crate) fn portable(player: u128) -> Self {
-        Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), drives: Vec::new(),
+        Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), addons:Vec::new(), drives: Vec::new(),
             providers: Vec::new(), emitters: Vec::new(), interfaces: Vec::new(), cpus: Vec::new(), buses: HashMap::new(), portable: Some(player) }
     }
     pub(crate) fn capacity_ae(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.capacity(host)/1000}}
     pub(crate) fn energy(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.stored(host)/1000}}
-    pub(crate) fn chest_only(&mut self,pos:Pos){self.drives.retain(|&p|p==pos);self.buses.clear();self.providers.clear();self.emitters.clear();self.cpus.clear();}
+    pub(crate) fn chest_only(&mut self,pos:Pos){self.addons.clear();self.drives.retain(|&p|p==pos);self.buses.clear();self.providers.clear();self.emitters.clear();self.cpus.clear();}
+    pub(crate) fn move_ae(&self,h:&mut dyn ServerHost,tx:&Transaction,wanted:u32,inject:bool)->Option<u32>{
+        if self.grid.creative{return Some(if inject{0}else{wanted});}
+        let room=if inject{self.grid.room(h)}else{self.grid.available(h)};
+        let n=wanted.min(room/MILLI_AE).min((u32::MAX/2)/MILLI_AE);
+        if n==0{return Some(0);}
+        let before=self.grid.stored(h);
+        if inject {self.grid.store(h,tx,n*MILLI_AE);
+            if self.grid.stored(h)-before!=i64::from(n*MILLI_AE){return None;}
+        }else if self.grid.take(h,tx,n*MILLI_AE)!=n*MILLI_AE{return None;}
+        Some(n)
+    }
     pub(crate) fn item_limit(&self, host: &mut dyn ServerHost, requested: u32) -> u32 {
         if self.grid.creative { requested } else { requested.min(self.grid.available(host) / MILLI_AE) }
     }

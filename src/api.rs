@@ -24,7 +24,20 @@ use std::sync::Mutex;
 pub use crate::core::{Actionable, AeKey, AmountFormat, FuzzyMode, KeyType};
 
 /// The version of this API (not of the mod). Semver: a new minor version only adds.
-pub const API_VERSION: &str = "0.1.0";
+pub const API_VERSION: &str = "0.2.0";
+
+mod extensions;
+pub use extensions::*;
+mod monitoring;
+pub use monitoring::*;
+mod jobs;
+pub use jobs::*;
+pub use crate::core::CellState;
+
+/// Does this installation implement the requested major and minor version?
+pub fn compatible(major:u16, minor:u16)->bool {
+    major == 0 && (1..=2).contains(&minor)
+}
 
 /// A failed transfer is distinct from a successful move of zero units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,7 +191,7 @@ impl MeNetwork {
         let wanted = self.affordable(host, key, clamp(amount));
         if wanted == 0 { return Ok(0); }
         let mut storage = Storage::from_network(host, self.level, &self.network);
-        let moved = storage.insert(host, key, wanted);
+        let moved = storage.insert_mode(host,key,wanted,mode);
         self.finish(host, tx, storage, key, moved, mode)
     }
 
@@ -189,13 +202,17 @@ impl MeNetwork {
         let wanted = self.affordable(host, key, clamp(amount));
         if wanted == 0 { return Ok(0); }
         let mut storage = Storage::from_network(host, self.level, &self.network);
-        let moved = storage.extract(key, wanted, Actionable::Modulate);
+        let moved = storage.extract(key, wanted, mode);
         self.finish(host, tx, storage, key, moved, mode)
     }
 
     fn affordable(&self, host: &mut dyn ServerHost, key: &AeKey, amount: u32) -> u32 {
         match key.key_type() {
             KeyType::Fluids => self.network.fluid_limit(host, amount),
+            kind @ KeyType::Custom(_) => {
+                let per = kind.amount_per_operation() as u32;
+                self.network.item_limit(host, amount.div_ceil(per)).saturating_mul(per).min(amount)
+            }
             _ => self.network.item_limit(host, amount),
         }
     }
@@ -205,6 +222,7 @@ impl MeNetwork {
         commit_transfer(host, tx, |host, nested| {
             let paid = match key.key_type() {
                 KeyType::Fluids => self.network.pay_fluid(host, nested, moved),
+                kind @ KeyType::Custom(_) => self.network.pay(host,nested,moved.div_ceil(kind.amount_per_operation() as u32)),
                 _ => self.network.pay(host, nested, moved),
             };
             if !paid { return Err(TransferError::Energy); }
@@ -288,9 +306,7 @@ pub trait MeStorageAccess {
 /// can't be answered across the wasm boundary yet (see docs/API_GAPS.md). When Horizon can, the
 /// key `ae2:me_storage` can be added beside this without breaking callers.
 pub fn me_storage_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<Box<dyn MeStorageAccess>> {
-    let id = level.block(host, pos)?.id(host);
-    matches!(id.as_str(), crate::interface::BLOCK | crate::interface::FLAT)
-        .then(|| Box::new(InterfaceStorage(BlockSide { level, pos, side: None })) as Box<dyn MeStorageAccess>)
+    me_storage_on(host,BlockSide{level,pos,side:None})
 }
 
 /// The interface's ME storage: the network of the interface at `at`, looked up on each
@@ -360,12 +376,22 @@ pub trait StorageCell {
     /// `persist`: write what changed back into the cell's stack (its components). False when the
     /// stack can't hold it, which cancels the whole network operation.
     fn persist(&mut self, host: &dyn Host, stack: &mut ItemStack) -> bool;
+    fn status(&self) -> CellState {
+        if self.stacks().iter().any(|(_,n)|*n>0) { CellState::NotEmpty } else { CellState::Empty }
+    }
+    /// Select the resource kind moved by the IO port.
+    fn io_kind(&self) -> KeyType { KeyType::Items }
+    fn capacity(&self) -> Option<i64> { None }
 }
 
 /// `ICellHandler`: recognises an add-on's cell items and opens them.
 pub trait CellHandler: Send + Sync {
     /// `isCell`. No host: keep the item keys you registered.
     fn is_cell(&self, stack: &ItemStack) -> bool;
+    fn idle_milli_ae(&self, _stack:&ItemStack) -> u32 { 0 }
+    /// Opt in to the standard workbench settings format.
+    fn configurable(&self) -> bool { false }
+    fn indicator(&self,_stack:&ItemStack)->CellState { CellState::NotEmpty }
     /// `getCellInventory`: the open cell, or none if the stack isn't a working cell.
     fn open(&self, host: &dyn Host, stack: &ItemStack) -> Option<Box<dyn StorageCell>>;
 }
@@ -385,7 +411,8 @@ pub fn register_cell_handler(name: &'static str, handler: impl CellHandler + 'st
 
 /// The handler of an add-on cell, if `stack` is one.
 pub(crate) fn cell_handler(stack: &ItemStack) -> Option<std::sync::Arc<dyn CellHandler>> {
-    CELL_HANDLERS.lock().unwrap().iter().find(|(_, handler)| handler.is_cell(stack)).map(|(_, handler)| handler.clone())
+    let handlers = CELL_HANDLERS.lock().unwrap().clone();
+    handlers.into_iter().find(|(_, handler)| handler.is_cell(stack)).map(|(_, handler)| handler)
 }
 
 /// An add-on cell as one of the network's storages.

@@ -145,7 +145,7 @@ impl Workbenches {
 
 fn is_cell(host: &dyn Host, item: &ItemStack) -> bool {
     let id = item.item().id(host);
-    id == storage::CREATIVE || id == crate::view_cell::ID || storage::cell_type(&id).is_some()
+    id == storage::CREATIVE || id == crate::view_cell::ID || storage::cell_type(&id).is_some() || crate::api::cell_handler(item).is_some_and(|h| h.configurable())
 }
 
 fn write(host: &mut dyn ServerHost, place: &ItemPlace, stack: ItemStack, settings: &storage::CellSettings) {

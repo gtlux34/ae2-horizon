@@ -134,6 +134,7 @@ pub(crate) struct Requester { pub(crate) pos: Pos, pub(crate) face: Direction, p
 
 #[derive(Clone)]
 struct Job {
+    sequence:i64,
     output: AeKey,
     remaining: u32,
     requester: Option<Requester>,
@@ -170,7 +171,7 @@ impl Job {
         if let Some(tag) = job.get(&"pending".into()) {
             for (key, count) in read_keys(tag)? { pending.add(&key, count); }
         }
-        Some(Self { output: parse_key(&output.to_string().ok()?)?, remaining: u32::try_from(*remaining).ok()?, requester, inventory,
+        Some(Self { sequence: match job.get(&"sequence".into()){Some(Tag::Long(n))=>*n,_=>0}, output: parse_key(&output.to_string().ok()?)?, remaining: u32::try_from(*remaining).ok()?, requester, inventory,
             tasks: read_keys(job.get(&"tasks".into())?)?, work, pending,
             paused: matches!(job.get(&"paused".into()), Some(Tag::Byte(1))) })
     }
@@ -180,7 +181,7 @@ impl Job {
             data.remove(&JOB_DATA.into());
             return;
         }
-        let mut job: Compound = [("output".into(), Tag::String(key_text(&self.output).as_str().into())),
+        let mut job: Compound = [("sequence".into(),Tag::Long(self.sequence)),("output".into(), Tag::String(key_text(&self.output).as_str().into())),
             ("remaining".into(), Tag::Int(self.remaining as i32)),
             ("inventory".into(), write_keys(self.inventory.iter())),
             ("tasks".into(), write_keys(self.tasks.iter().map(|(key, count)| (key, *count))))].into();
@@ -239,8 +240,10 @@ fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalo
         let face=crate::devices::provider_face(host,level,provider);let base=crate::devices::provider_offset(host,level,provider);
         let assemblers: Vec<_> = Direction::ALL.into_iter().filter(|&s|face.is_none_or(|f|f==s)).map(|side| neighbor(provider, side))
             .filter(|&pos| storage::block_is(host, level, pos, ASSEMBLER)).collect();
-        for index in 0..PATTERNS {
-            let Some(stack) = entity.item_slot(host, base+index as u32).ok().flatten() else { continue; };
+        let slots=level.block(host,provider).and_then(|b|crate::api::provider(&b.id(host)))
+            .map(|f|f(host,level,provider)).unwrap_or_else(||(base..base+PATTERNS as u32).collect());
+        for index in slots.into_iter().take(MAX_PATTERNS) {
+            let Some(stack) = entity.item_slot(host, index).ok().flatten() else { continue; };
             let Some(pattern) = decode(host, level, &stack) else { continue; };
             let destinations = if pattern.mode == Mode::Processing { vec![provider] } else { assemblers.clone() };
             if destinations.is_empty() { continue; }
@@ -353,7 +356,10 @@ pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, netwo
         let Ok(count) = u32::try_from(count) else { return false; };
         if storage.extract(ingredient, count, Actionable::Modulate) != count { return false; }
     }
-    let job = Job { output: key.clone(), remaining: plan.final_output.amount as u32, requester, inventory: plan.used_items,
+    let previous=match data.get(&"ae2_sequence".into()){Some(Tag::Long(n))=>*n,_=>0};
+    let sequence=previous.saturating_add(1).max(level.game_time(host).unwrap_or(0));
+    data.insert("ae2_sequence".into(),Tag::Long(sequence));
+    let job = Job { sequence, output: key.clone(), remaining: plan.final_output.amount as u32, requester, inventory: plan.used_items,
         tasks: plan.pattern_times.iter().map(|(pattern, count)| (pattern.definition.clone(), *count)).collect(), work: Vec::new(), pending: plan.emitted_items, paused: false };
     job.write(&mut data);
     let changed = host.transaction(|host, tx| {
@@ -1237,4 +1243,47 @@ mod substitution_tests {
         assert_eq!(used.get(&birch), 1);
         assert_eq!(used.get(&oak), 1);
     }
+}
+
+use crate::api::{JobAction, JobId, JobStatus, Cpu};
+pub(crate) fn cpu_list(h:&dyn Host,l:LevelRef,net:&PoweredStorage)->Vec<Cpu>{
+    net.cpus.iter().map(|c|Cpu{pos:c.anchor,bytes:c.bytes,coprocessors:c.coprocessors,
+        busy:!job_holders(h,l,c).is_empty()}).collect()
+}
+pub(crate) fn job_list(h:&dyn Host,l:LevelRef,net:&PoweredStorage)->Vec<JobStatus>{
+    net.cpus.iter().flat_map(|c|job_holders(h,l,c)).filter_map(|(cpu,_,data)|{
+        let j=Job::read(&data)?;
+        Some(JobStatus{id:JobId{dimension:h.dimension().to_string(),cpu,sequence:j.sequence},
+            remaining:(i64::from(j.remaining)-j.inventory.get(&j.output)).max(0),
+            waiting:j.waiting(),paused:j.paused,output:j.output,requester:j.requester.map(|r|r.pos)})
+    }).collect()
+}
+pub(crate) fn control_job(h:&mut dyn ServerHost,l:LevelRef,net:&PoweredStorage,id:&JobId,action:JobAction)->bool{
+    if h.dimension()!=id.dimension{return false;}
+    for (pos,be,mut data) in net.cpus.iter().flat_map(|c|job_holders(h,l,c)).collect::<Vec<_>>(){
+        if pos!=id.cpu{continue;}
+        let Some(mut j)=Job::read(&data)else{return false};
+        if j.sequence!=id.sequence{return false;}
+        match action{JobAction::Pause=>j.paused=true,JobAction::Resume=>j.paused=false,JobAction::Cancel=>j.cancel()}
+        j.write(&mut data);
+        return be.replace_data(h,data)==Ok(true)
+    }
+    false
+}
+pub(crate) fn submit_tracked(h:&mut dyn ServerHost,l:LevelRef,net:&PoweredStorage,k:&AeKey,n:u32,r:Requester,cpu:Option<Pos>)->Option<JobId>{
+    if !request_with_cpu(h,l,net,k,n,Some(r),cpu,CalculationStrategy::CraftLess){return None;}
+    job_list(h,l,net).into_iter().find(|j|j.requester==Some(r.pos)&&j.output==*k).map(|j|j.id)
+}
+pub(crate) fn addon_plan(h:&mut dyn ServerHost,l:LevelRef,net:&PoweredStorage,k:&AeKey,n:u32)->Option<crate::api::CraftPlan>{
+    let mut stock=KeyCounter::new();
+    for(key,count)in Storage::from_network(h,l,net).entries(){stock.add(&key,count);}
+    let book=expanded_catalog(h,l,net,&stock).book;
+    crafting::limit_calculation(20_000,None);
+    let plan=crafting::calculate(&book,&stock,k,i64::from(n),CalculationStrategy::ReportMissingItems).ok()?;
+    let cpus:Vec<_>=cpu_list(h,l,net).into_iter().filter(|c|!c.busy&&c.bytes>=plan.bytes).collect();
+    let entries=|c:&KeyCounter|{let mut e:Vec<_>=c.iter().filter(|(_,n)|*n>0).map(|(k,n)|(k.clone(),n)).collect();e.sort();e};
+    let mut steps:Vec<_>=plan.pattern_times.iter().map(|(p,n)|(p.definition.clone(),*n)).collect();
+    steps.sort();
+    Some(crate::api::CraftPlan{bytes:plan.bytes,ready:!plan.simulation&&!cpus.is_empty()&&(!steps.is_empty()||!plan.emitted_items.is_empty()),
+        used:entries(&plan.used_items),missing:entries(&plan.missing_items),emitted:entries(&plan.emitted_items),steps,cpus})
 }

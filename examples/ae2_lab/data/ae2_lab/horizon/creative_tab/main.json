@@ -1,0 +1,9 @@
+{
+  "title": "AE2 API Lab",
+  "icon": "ae2_lab:monitor",
+  "items": [
+    "ae2_lab:monitor",
+    "ae2_lab:stone_cell",
+    "ae2_lab:probe_card"
+  ]
+}

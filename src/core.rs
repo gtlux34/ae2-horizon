@@ -92,6 +92,7 @@ pub enum AmountFormat {
 pub enum KeyType {
     Items,
     Fluids,
+    Custom(&'static str),
 }
 
 #[allow(dead_code)] // AE2's API, ported whole: what this port does not call yet stays as AE2 has it.
@@ -101,6 +102,7 @@ impl KeyType {
         match self {
             Self::Items => "ae2:i",
             Self::Fluids => "ae2:f",
+            Self::Custom(id) => id,
         }
     }
 
@@ -108,7 +110,7 @@ impl KeyType {
         match id {
             "ae2:i" => Some(Self::Items),
             "ae2:f" => Some(Self::Fluids),
-            _ => None,
+            _ => crate::api::resource_type(id).map(|d| Self::Custom(d.id)),
         }
     }
 
@@ -117,6 +119,7 @@ impl KeyType {
         match self {
             Self::Items => 1,
             Self::Fluids => 1_000,
+            Self::Custom(id) => crate::api::resource_type(id).map_or(1, |r| i64::from(r.per_unit)),
         }
     }
 
@@ -124,6 +127,7 @@ impl KeyType {
         match self {
             Self::Items => 1,
             Self::Fluids => 125,
+            Self::Custom(id) => crate::api::resource_type(id).map_or(1, |r| i64::from(r.per_ae)),
         }
     }
 
@@ -132,6 +136,7 @@ impl KeyType {
         match self {
             Self::Items => 8,
             Self::Fluids => 8_000,
+            Self::Custom(id) => crate::api::resource_type(id).map_or(1, |r| i64::from(r.per_byte)),
         }
     }
 
@@ -139,6 +144,7 @@ impl KeyType {
         match self {
             Self::Items => None,
             Self::Fluids => Some("B"),
+            Self::Custom(id) => crate::api::resource_type(id).map(|r|r.unit),
         }
     }
 
@@ -288,6 +294,13 @@ impl AeKey {
     /// `AEFluidKey.of`.
     pub fn fluid(id: &str, components: &str) -> Self {
         Self { kind: KeyType::Fluids, id: id.into(), components: components.into(), damage: 0, max_damage: 0 }
+    }
+
+    pub fn custom(kind:&str, id:&str, components:&str) -> Option<Self> {
+        let KeyType::Custom(kind) = KeyType::from_id(kind)? else { return None; };
+        mod_api::Identifier::parse(id).ok()?;
+        let key = Self { kind: KeyType::Custom(kind), id:id.into(), components:components.into(), damage:0,max_damage:0 };
+        (crate::storage::key_text(&key).len() <= u16::MAX as usize).then_some(key)
     }
 
     pub fn key_type(&self) -> KeyType {

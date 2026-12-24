@@ -55,6 +55,7 @@ fn decode_components(encoded: &str) -> Option<Compound> {
 }
 
 pub(crate) fn key_text(key: &AeKey) -> String {
+    if let KeyType::Custom(kind)=key.key_type(){return format!("custom|{}|{}|{}",kind,key.id(),key.components());}
     if key.key_type()==KeyType::Fluids { return format!("fluid:{}|0|0|{}",key.id(),key.components()); }
     format!("{}|{}|{}|{}", key.id(), key.fuzzy_search_value(), key.fuzzy_search_max_value(), key.components())
 }
@@ -62,6 +63,7 @@ pub(crate) fn key_text(key: &AeKey) -> String {
 pub(crate) fn parse_key(text: &str) -> Option<AeKey> {
     let mut parts = text.splitn(4, '|');
     let id = parts.next()?;
+    if id=="custom" {return AeKey::custom(parts.next()?,parts.next()?,parts.next()?);}
     let (id, fluid)=id.strip_prefix("fluid:").map_or((id,false),|id|(id,true));
     Identifier::parse(id).ok()?;
     let damage = parts.next()?.parse().ok()?;
@@ -72,6 +74,11 @@ pub(crate) fn parse_key(text: &str) -> Option<AeKey> {
 
 pub(crate) fn key_for_stack(host: &dyn Host, stack: &ItemStack) -> Option<AeKey> {
     let id = stack.item().id(host);
+    // Never embed a nonempty or unreadable add-on cell inside another one.
+    if let Some(handler)=crate::api::cell_handler(stack)
+        && handler.open(host,stack).is_none_or(|cell|cell.status()!=CellState::Empty) {
+        return None;
+    }
     let stack_nbt = Tag::Compound(stack.to_nbt(host)?);
     let patch = stack_nbt.get("components");
     if cell_type(&id).is_some() && patch.and_then(|tag| tag.get(CUSTOM_DATA))
@@ -588,6 +595,13 @@ impl Storage {
                 storage.cells.push(MountedCell { drive: Some(drive), slot, hand: None, stack });
             }
         }
+        for &(pos,block) in &access.addons {
+            if let Some((priority,inventory))=crate::api::external(block).and_then(|open|open(host,level,pos)){
+                let id=(storage.cells.len()+storage.external.len())as u64;
+                storage.network.mount(id,priority,Box::new(crate::api::Mounted(inventory,level,pos,false)));
+                storage.external.push(id);
+            }
+        }
         let mut buses: Vec<_> = access.buses.iter().collect();
         buses.sort_unstable_by_key(|&(&pos, _)| pos);
         for (&pos, &mask) in buses {
@@ -651,8 +665,12 @@ impl Storage {
     }
 
     pub(crate) fn insert(&mut self, host: &mut dyn ServerHost, key: &AeKey, amount: u32) -> u32 {
+        self.insert_mode(host,key,amount,Actionable::Modulate)
+    }
+
+    pub(crate) fn insert_mode(&mut self,host:&mut dyn ServerHost,key:&AeKey,amount:u32,mode:Actionable)->u32 {
         self.prepare_insert(host,key);
-        self.network.insert(key, i64::from(amount), Actionable::Modulate) as u32
+        self.network.insert(key,i64::from(amount),mode) as u32
     }
 
     fn prepare_insert(&mut self,host:&mut dyn ServerHost,key:&AeKey) {
@@ -718,6 +736,8 @@ impl Storage {
                 if inventory.write(host, tx)? && let Some(entity) = inventory.entity && !changed.contains(&entity) { changed.push(entity); }
             } else if let Some(plane)=storage.as_any().downcast_mut::<crate::parts::FormationStorage>() {
                 plane.write(host, tx)?;
+            } else if let Some(addon)=storage.as_any().downcast_mut::<crate::api::Mounted>() {
+                if addon.3 && !addon.0.commit(host,tx,addon.1,addon.2){return Err(());}
             } else if let Some(subnet)=storage.as_any().downcast_mut::<SubnetworkStorage>() {
                 for entity in subnet.storage.write(host,tx)? {
                     if !changed.contains(&entity) { changed.push(entity); }

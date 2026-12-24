@@ -1,0 +1,12 @@
+id = "ae2_lab"
+name = "AE2 API Lab"
+version = "0.1.0"
+description = "Example status terminal, upgrade and storage cell for the AE2 Horizon API."
+authors = ["AE2 Horizon contributors"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+license = "LGPL-3.0-or-later"
+
+[dependencies]
+ae2_horizon = { version = ">=0.8.7-preview.10", reason = "Needs add-on API 0.2.0" }

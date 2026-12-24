@@ -1,11 +1,13 @@
 # Add-on API (`ae2_horizon::api`)
 
-*Português abaixo.*
+[Português](#api-para-add-ons-ae2_horizonapi) · [0.2.0 reference / Referência 0.2.0](API_02.md)
 
-Add-ons (ME Requester, ExtendedAE, Applied Mekanistics...) ship as their own mods and call this port through
-`ae2_horizon::api`. It is the only public module: everything else stays private, so only what is in
-`src/api.rs` is a promise. API version `api::API_VERSION` (0.1.0) follows semver separately from the mod's
-version. The names follow AE2's `appeng.api` (v26.3.3), without the inheritance.
+Use `python scripts/new-addon.py` from the AE2 checkout to generate a runnable example in `target/ae2_lab`. The template is in [examples/ae2_lab](../examples/ae2_lab).
+
+A WebAssembly add-on ships as a separate mod and calls this port through
+`ae2_horizon::api`. It is the only public module: everything else stays private, so only the public surface exported by
+`src/api.rs` is a promise. API version `api::API_VERSION` (0.2.0) follows semver separately from the mod's
+version. The names follow AE2's `appeng.api` (v26.4.1-alpha), without the inheritance.
 
 | AE2 (`appeng.api`) | Here |
 | --- | --- |
@@ -28,7 +30,7 @@ version. The names follow AE2's `appeng.api` (v26.3.3), without the inheritance.
 
 ```toml
 [dependencies]
-ae2_horizon = { version = ">=0.8.7-preview.9", reason = "Uses the ae2_horizon add-on API" }
+ae2_horizon = { version = ">=0.8.7-preview.10", reason = "Uses the ae2_horizon add-on API" }
 ```
 
 `Cargo.toml` (both crates must use the same SDK copy, so point `horizon-mod-api` at the AE2 checkout's):
@@ -49,7 +51,8 @@ api::register_grid_node("myaddon:requester", GridNode::device(1.0));
 let key = api::key_for_item(host, &stack)?;
 let network = api::network_at(host, level, pos)?;   // None: offline, no energy or no channel
 if network.amount(host, &key) < 64 && network.is_craftable(host, &key) && !network.is_crafting(host, &key) {
-    let _ = network.request_crafting(host, &key, 64, Some(pos));
+    let missing = 64 - network.amount(host, &key);
+    let _ = network.request_crafting(host, &key, missing, Some(pos));
 }
 ```
 
@@ -71,17 +74,17 @@ from that build. A working example is
 
 # API para add-ons (`ae2_horizon::api`)
 
-Add-ons (ME Requester, ExtendedAE, Applied Mekanistics...) são mods separados que chamam este port por
+Os add-ons WebAssembly são mods separados que chamam este port por
 `ae2_horizon::api`. É o único módulo público: o resto continua privado, então só o que está em `src/api.rs` é
-promessa. A versão da API (`api::API_VERSION`, 0.1.0) segue semver, separada da versão do mod. Os nomes seguem o
-`appeng.api` do AE2 (v26.3.3), sem a herança. A tabela acima mostra a correspondência.
+promessa. A versão da API (`api::API_VERSION`, 0.2.0) segue semver, separada da versão do mod. Os nomes seguem o
+`appeng.api` do AE2 (v26.4.1-alpha), sem a herança. A tabela acima mostra a correspondência.
 
 Para usar: declare `ae2_horizon` em `[dependencies]` do `horizon-mod.toml`, adicione o crate no `Cargo.toml`
 (com o mesmo SDK do checkout do AE2) e rode `cargo horizon-mod build --wasm` no add-on; instale os dois .hmod
 desse build. Regras: só no servidor, depois do tick do nível; pegue um `MeNetwork` novo a cada trabalho; mova
 dentro da sua transação; só add-ons WebAssembly por enquanto (o Horizon recusa misturar nativo e WebAssembly).
 
-### Transferências na prévia 9
+### Transferências desde a prévia 9
 
 A primeira versão pública da API difere da proposta do PR #9. Os métodos `insert` e `extract` da rede e das interfaces retornam `Result<i64, TransferError>`. Use `?` para propagar erros. `Ok(0)` significa que a operação não moveu recursos. Em caso de falha de energia ou persistência, a transação interna desfaz os débitos e as gravações. Se a operação exigir uma quantidade exata, aborte também a transação externa quando o total for insuficiente. A consulta `amount` preserva o total em 64 bits. Cada movimento continua limitado a `u32::MAX` unidades.
 

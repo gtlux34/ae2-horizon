@@ -1,0 +1,149 @@
+//! Minimal AE2 add-on. All three features use only the public API.
+use ae2_horizon::api::{self, Actionable, AeKey, CellState, StorageCell};
+use mod_api::*;
+
+const MONITOR: &str = "ae2_lab:monitor";
+const CELL: &str = "ae2_lab:stone_cell";
+const CARD: &str = "ae2_lab:probe_card";
+const DATA: &str = "minecraft:custom_data";
+const COUNT: &str = "ae2_lab:stones";
+
+#[derive(Default)]
+struct Lab;
+
+#[mod_api::horizon_mod]
+impl Hooks for Lab {
+    fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
+        if !api::compatible(0, 2) {
+            return;
+        }
+        api::register_grid_node(MONITOR, api::GridNode::device(1.0));
+        api::register_cell_handler(CELL, Handler(r.item_key(CELL)));
+        api::register_card_item(CARD, r.item_key(CARD));
+        api::register_upgrade_effect(CARD, "ae2:inscriber", 4..8, 1, probe);
+    }
+
+    fn use_item_on_block(&self, host: HostSide<'_>, event: &mut UseItemOnBlockEvent<'_>) -> Flow {
+        if event.phase != UsePhase::ItemBeforeBlock || event.click.hand != Hand::Main {
+            return Flow::Continue;
+        }
+        let HostSide::Server(h) = host else {
+            return Flow::Continue;
+        };
+        let Some(level) = h.level(h.dimension()) else {
+            return Flow::Continue;
+        };
+        let pos = event.click.pos;
+        if !level.block(h, pos).is_some_and(|b| b.id(h) == MONITOR) {
+            return Flow::Continue;
+        }
+        let text = if let Some(net) = api::network_at(h, level, pos) {
+            let snapshot = net.snapshot(h);
+            let stone = snapshot.amount(&key());
+            let jobs = net.jobs(h).len();
+            format!(
+                "ME · {} AE · {} cobblestone · {} jobs",
+                snapshot.energy, stone, jobs
+            )
+        } else {
+            "ME offline".to_string()
+        };
+        if let Some(player) = h.player(event.click.player) {
+            let _ = player.action_bar(h, Text::literal(text));
+        }
+        *event.cancellation_result = InteractionResult::Consume;
+        Flow::Cancel
+    }
+}
+
+// Write a diagnostic to the Inscriber only when it changes.
+fn probe(h: &mut dyn ServerHost, level: LevelRef, pos: api::Pos, _: usize) {
+    if let Some(be) = h.block_entity(level, pos) {
+        let value = api::node_state(h, level, pos).is_some_and(|s| s.online) as i8;
+        if be
+            .data(h)
+            .is_some_and(|d| d.get(&"lab_online".into()) != Some(&Tag::Byte(value)))
+        {
+            let _ = be.merge_data(h, [("lab_online".into(), Tag::Byte(value))].into());
+        }
+    }
+}
+
+struct Handler(ItemKey);
+fn key() -> AeKey {
+    AeKey::item("minecraft:cobblestone", "", 0, 0)
+}
+
+fn count(stack: &ItemStack) -> Option<i64> {
+    let patch = stack.components().map(Compound::from).unwrap_or_default();
+    match patch.get(&DATA.into()).and_then(|d| d.get(COUNT)) {
+        Some(Tag::Long(n)) if (0..=4096).contains(n) => Some(*n),
+        None => Some(0),
+        _ => None,
+    }
+}
+impl api::CellHandler for Handler {
+    fn is_cell(&self, s: &ItemStack) -> bool {
+        self.0 == s.item()
+    }
+    fn open(&self, _: &dyn Host, s: &ItemStack) -> Option<Box<dyn StorageCell>> {
+        Some(Box::new(Stone(count(s)?)))
+    }
+    fn indicator(&self, s: &ItemStack) -> CellState {
+        count(s).map_or(CellState::Absent, |n| Stone(n).status())
+    }
+    fn idle_milli_ae(&self, _: &ItemStack) -> u32 {
+        100
+    }
+}
+struct Stone(i64);
+
+impl StorageCell for Stone {
+    fn capacity(&self) -> Option<i64> {
+        Some(4096)
+    }
+    fn status(&self) -> CellState {
+        match self.0 {
+            0 => CellState::Empty,
+            4096 => CellState::Full,
+            _ => CellState::NotEmpty,
+        }
+    }
+    fn insert(&mut self, k: &AeKey, n: i64, action: Actionable) -> i64 {
+        if k != &key() {
+            return 0;
+        }
+        let moved = n.clamp(0, 4096 - self.0);
+        if action == Actionable::Modulate {
+            self.0 += moved;
+        }
+        moved
+    }
+    fn extract(&mut self, k: &AeKey, n: i64, action: Actionable) -> i64 {
+        if k != &key() {
+            return 0;
+        }
+        let moved = n.clamp(0, self.0);
+        if action == Actionable::Modulate {
+            self.0 -= moved;
+        }
+        moved
+    }
+    fn stacks(&self) -> Vec<(AeKey, i64)> {
+        vec![(key(), self.0)]
+    }
+    fn persist(&mut self, _: &dyn Host, s: &mut ItemStack) -> bool {
+        if count(s) == Some(self.0) {
+            return true;
+        }
+        let mut patch = s.components().map(Compound::from).unwrap_or_default();
+        let mut data = match patch.remove(&DATA.into()) {
+            Some(Tag::Compound(data)) => data,
+            None => Compound::new(),
+            _ => return false,
+        };
+        data.insert(COUNT.into(), Tag::Long(self.0));
+        patch.insert(DATA.into(), Tag::Compound(data));
+        s.set_components(patch).is_ok()
+    }
+}

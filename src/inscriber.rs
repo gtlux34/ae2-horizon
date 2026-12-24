@@ -47,7 +47,7 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
         insert_faces: [true; 6],
         extract_faces: [false; 6],
     });
-    crate::capabilities::register(registrar, &ITEMS, BlockProviderOf::ResourceHandlerItemResource, &block, move |_, side, _, entity| {
+    crate::capabilities::register(registrar, &ITEMS,true, BlockProviderOf::ResourceHandlerItemResource, &block, move |_, side, _, entity| {
         Some(Box::new(Automation { machine: Machine(rules.clone(), speed, name_press), side, entity: entity? }))
     });
 }
@@ -503,7 +503,9 @@ impl BlockEntityPart for Machine {
 
     fn can_place_item(&self, event: &mut CanPlaceItemEvent<'_>) -> Option<bool> {
         if (UPGRADE_START..UPGRADE_START + UPGRADES).contains(&(event.slot as usize)) {
-            return Some(event.stack.item() == self.1);
+            let installed=event.entity.items.iter().enumerate().skip(UPGRADE_START).take(UPGRADES)
+                .filter(|(i,s)|*i!=event.slot as usize && s.as_ref().is_some_and(|s|s.item()==event.stack.item())).count();
+            return Some(event.stack.item()==self.1 || crate::api::accepts_card(event.stack.item(),BLOCK,installed));
         }
         Some(self.valid_input(None, event.slot as usize, event.stack, |index| {
             event.entity.items.get(index).and_then(Option::as_ref).map(ItemStack::item)

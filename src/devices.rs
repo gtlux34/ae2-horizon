@@ -1,6 +1,6 @@
 //! Storage machines and redstone devices. Work runs after BE callbacks so that
 //! both the source cell and every destination participate in one transaction.
-use crate::{autocrafting, buses, cables, core::{Actionable,CellState,KeyCounter,KeyType}, numeric_ui, power, storage, terminal, upgrades::{self,Card}, wireless, DRIVE};
+use crate::{autocrafting, buses, cables, core::{Actionable,CellState}, numeric_ui, power, storage, terminal, upgrades::{self,Card}, wireless, DRIVE};
 use mod_api::*;
 use std::{collections::HashMap,sync::{LazyLock,Mutex}};
 type Pos=[i32;3];
@@ -28,7 +28,7 @@ pub fn priority(host:&dyn Host,be:BlockEntityRef)->i32 {be.data(host).map_or(0,|
 pub fn drain(host:&dyn Host,level:LevelRef,pos:Pos,slots:u32)->u32 {
     let Some(be)=host.block_entity(level,pos)else{return 0};
     (0..slots).filter_map(|i|be.item_slot(host,i).ok().flatten())
-        .filter_map(|s|storage::cell_type(&s.item().id(host))).map(|c|(c.idle_drain*1000.) as u32).sum()
+        .map(|s|storage::cell_type(&s.item().id(host)).map_or_else(||crate::api::cell_handler(&s).map_or(0,|h|h.idle_milli_ae(&s)),|c|(c.idle_drain*1000.) as u32)).fold(0,u32::saturating_add)
 }
 pub struct CellInfo;
 #[mod_api::horizon_part]
@@ -111,7 +111,7 @@ impl MenuPart for Device{
         if self.id==EMITTER{upgrades::slot_rule(host,e,0,1);return;}
         if self.id==AP&&e.slot==0{e.may_place&=e.stack.item()==self.booster;return;}
         e.max_stack=1;
-        e.may_place&=match self.id{CHEST=>e.slot==0&&(self.cells.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false};
+        e.may_place&=match self.id{CHEST=>e.slot==0&&(self.cells.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false};
     }
 }
 pub fn emitable(host:&dyn Host,level:LevelRef,pos:Pos)->Option<crate::core::AeKey>{
@@ -136,7 +136,7 @@ fn label(host:&dyn ClientHost,key:&str)->String{host.translate(&format!("gui.ae2
 #[mod_api::horizon_part]
 impl BlockEntityPart for Device{
     fn can_place_item(&self,e:&mut CanPlaceItemEvent<'_>)->Option<bool>{
-        Some(match self.id{CHEST=>e.slot==0&&(self.cells.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false})
+        Some(match self.id{CHEST=>e.slot==0&&(self.cells.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),IO=>e.slot<6&&(self.cells[..20].contains(&e.stack.item())||self.tools.contains(&e.stack.item())||crate::api::cell_handler(e.stack).is_some()),AP=>e.slot==1&&self.remotes.contains(&e.stack.item()),_=>false})
     }
     fn block_entity_ticks(&self,_:&dyn Host,e:&mut BlockEntityTicksEvent<'_>){e.ticks=true;}
     fn block_entity_tick(&self,host:&mut dyn ServerHost,e:&mut BlockEntityTickEvent<'_>){
@@ -310,22 +310,22 @@ pub fn tick(host:&mut dyn ServerHost,level:LevelRef){
 }
 fn transfer(host:&mut dyn ServerHost,level:LevelRef,be:BlockEntityRef,data:&Compound,net:&power::PoweredStorage){
     let Some((slot,mut stack,mut cell))=(0..6).find_map(|slot|{
-        let stack=be.item_slot(host,slot).ok()??;let cell=storage::read_inventory(host,&stack)?;Some((slot,stack,cell))
+        let stack=be.item_slot(host,slot).ok()??;let cell:Box<dyn crate::api::StorageCell>=if let Some(cell)=storage::read_inventory(host,&stack){Box::new(cell)}
+        else{crate::api::cell_handler(&stack)?.open(host,&stack)?};Some((slot,stack,cell))
     })else{return};
     let mut storage=storage::Storage::from_network(host,level,net);
     let fill=int(data,MODE)!=0;
     let speed=(12..15).filter_map(|n|be.item_slot(host,n).ok().flatten()).filter(|s|Card::of(host,s)==Some(Card::Speed)).count();
-    let kind=storage::cell_type(&stack.item().id(host)).unwrap().key_type;
-    let max=[256,512,1024,2048][speed]*kind.amount_per_operation() as u32;
-    let budget=if kind==KeyType::Fluids{net.fluid_limit(host,max)}else{net.item_limit(host,max)};
+    let kind=cell.io_kind();
+    let budget=net.item_limit(host,[256,512,1024,2048][speed]).saturating_mul(kind.amount_per_operation() as u32);
     if budget==0{return;}
     let mut remaining=budget;
-    let entries=if fill{storage.entries()}else{let mut stock=KeyCounter::new();cell.available_stacks(&mut stock);stock.iter().map(|(k,n)|(k.clone(),n)).collect()};
+    let entries=if fill{storage.entries()}else{cell.stacks()};
     for (key,count) in entries{
         if key.key_type()!=kind||count<=0|| (fill && !crate::ammo::accepts(&stack.item().id(host),key.id())){continue;}
         let amount=count.min(i64::from(remaining)) as u32;
         let moved=if fill{
-            let possible=cell.insert(&key,i64::from(amount),Actionable::Simulate) as u32;
+            let possible=cell.insert(&key,i64::from(amount),Actionable::Simulate).clamp(0,i64::from(amount)) as u32;
             let taken=storage.extract(&key,possible,Actionable::Modulate);
             if taken>0&&cell.insert(&key,i64::from(taken),Actionable::Modulate)!=i64::from(taken){return;}
             taken
@@ -342,8 +342,7 @@ fn transfer(host:&mut dyn ServerHost,level:LevelRef,be:BlockEntityRef,data:&Comp
     let out=if eject{(6..12).find(|&slot|matches!(be.item_slot(host,slot),Ok(None)))}else{None};
     if moved==0&&out.is_none(){return;}
     if moved>0{
-        let Some(contents)=cell.persist()else{return};
-        if storage::write_inventory(&mut stack,&contents).is_err(){return;}
+        if !cell.persist(host,&mut stack){return;}
     }
     let result=host.transaction(|host,tx|{
         if moved>0&&!net.pay(host,tx,moved.div_ceil(kind.amount_per_operation() as u32)){return Err(());}

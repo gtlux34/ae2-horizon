@@ -1,6 +1,6 @@
 # Horizon API gaps
 
-Preview 9 targets SDK `ee172b7` (Nightly 2026-12-24, Minecraft 26.4.1).
+Preview 10 targets SDK `ee172b7` (Nightly 2026-12-24, Minecraft 26.4.1).
 Earlier feature notes below were first checked with `c666da0`.
 
 ## SDK changes used by preview 8
@@ -16,7 +16,7 @@ Earlier feature notes below were first checked with `c666da0`.
 | Feature (AE2) | What is missing | Workaround in this port | Issue |
 | --- | --- | --- | --- |
 | Add-ons on the other target (`appeng.api` used by Applied Mekanistics, which also needs native Mekanism) | A wasm mod can't depend on a native mod (refused at load: "mixed native and wasm dependencies aren't supported yet"), so an add-on can't use this wasm port and a native library together. | `ae2_horizon::api` serves wasm add-ons, which link this crate in one dependency group. | [horizon#27537](https://github.com/horizon-rust/horizon/issues/27537) |
-| `AECapabilities.ME_STORAGE` as a block capability | c666da0 stops a wasm mod that registers a block or block entity capability provider (`discoverable_*_capability`, Decode(Eof) at Load). | `api::me_storage_at(host, level, pos)` gives the interface's ME storage as a plain call; machines use `capabilities::register` (acquisition only). | Fixed upstream, waiting for a Nightly: [horizon#25828](https://github.com/horizon-rust/horizon/issues/25828) |
+| `AECapabilities.ME_STORAGE` | The SDK exports block discovery as of [#25830](https://github.com/horizon-rust/horizon/pull/25830). A custom ME trait is still shared by the linked Rust group. | Charger and Inscriber use discoverable item providers. Dynamic multipart handlers keep per-face acquisition. Use `me_storage_on` and `register_me_access` for ME storage. | Tested on ee172b7 |
 
 ## Checked, not a gap
 
