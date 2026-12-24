@@ -47,7 +47,9 @@ impl MeNetwork {
         autocrafting::job_list(h, self.level, &self.network)
     }
     pub fn control_job(&self, h: &mut dyn ServerHost, id: &JobId, action: JobAction) -> bool {
-        autocrafting::control_job(h, self.level, &self.network, id, action)
+        // The caller may have retained its snapshot across a cable split.
+        let Some(live)=network_at(h,self.level,self.pos) else{return false;};
+        autocrafting::control_job(h, self.level, &live.network, id, action)
     }
     pub fn plan(
         &self,
@@ -99,5 +101,6 @@ fn rejects_overflow() {
     for n in [-1, 0, 4097, i64::MAX] {
         assert_eq!(checked_count(n), Err(CraftingError::InvalidAmount));
     }
+    assert_eq!(checked_count(4095),Ok(4095));
     assert_eq!(checked_count(4096), Ok(4096));
 }

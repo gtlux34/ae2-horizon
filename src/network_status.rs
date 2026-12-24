@@ -93,6 +93,7 @@ impl NetworkStatus {
         let mut report = power.report(host, level, click.pos)?;
         let key = host.menu_keys().into_iter().find(|&key| key.id(host) == MENU)?;
         let window = player.open_mod_menu(host, key, Text::literal("ME Network"), Vec::new(), Some(click.pos), MenuReplace::CloseFirst).ok()??;
+        award(host,click.player,report.channels.max(0) as u32);
         report.window = window;
         send(host, click.player, &report);
         self.sessions.lock().unwrap().insert(click.player, Session { window, level, pos: click.pos, block, last: report });
@@ -287,5 +288,14 @@ impl MenuPart for ScreenPart {
         // The SDK requires one positioned container slot even for blockless, read-only menus.
         Some(Screen { width: WIDTH, height: HEIGHT, inventory_y: 2048.0,
             slots: vec![crate::screen_slot([0.0, 2048.0])], own_labels: true, own_background: true, ..Screen::default() })
+    }
+}
+
+pub(crate) fn award(h:&mut dyn ServerHost,uuid:u128,channels:u32){
+    let Some(player)=h.player(uuid) else{return;};
+    for (goal,n) in [(8,1),(128,2),(2048,3)] {
+        if channels>=goal && let Ok(id)=Identifier::parse(&format!("ae2:main/network{n}")){
+            player.award_advancement(h,&id,Some("cable"));
+        }
     }
 }

@@ -14,7 +14,7 @@ struct Lab;
 #[mod_api::horizon_mod]
 impl Hooks for Lab {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
-        if !api::compatible(0, 2) {
+        if !api::compatible(0, 3) {
             return;
         }
         api::register_grid_node(MONITOR, api::GridNode::device(1.0));

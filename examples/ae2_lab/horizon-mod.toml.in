@@ -9,4 +9,4 @@ capabilities = ["registries"]
 license = "LGPL-3.0-or-later"
 
 [dependencies]
-ae2_horizon = { version = ">=0.8.7-preview.10", reason = "Needs add-on API 0.2.0" }
+ae2_horizon = { version = ">=0.8.7-preview.11", reason = "Needs add-on API 0.3.0" }

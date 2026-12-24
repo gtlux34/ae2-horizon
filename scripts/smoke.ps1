@@ -41,6 +41,15 @@ try {
             $data = (Invoke-HorizonControl command data get block $x 140 0 Items).chat -join ' '
             if ($data -notmatch 'minecraft:apple' -or $data -notmatch 'Slot: 35b') { throw "$chest slot 35 failed. $data" }
         }
+        # Gravity test with a landing platform and a separate supported fuse.
+        Invoke-HorizonControl setblock 11 139 0 minecraft:obsidian | Out-Null
+        Invoke-HorizonControl setblock 15 139 0 minecraft:obsidian | Out-Null
+        Invoke-HorizonControl setblock 15 143 0 ae2:tiny_tnt | Out-Null
+        Invoke-HorizonControl setblock 14 143 0 minecraft:redstone_block | Out-Null
+        Invoke-HorizonControl wait 24 | Out-Null
+        $fall = (Invoke-HorizonControl command data get block 15 140 0).chat -join ' '
+        if ($fall -notmatch 'ae2_fuse: [1-9]') { throw "Falling fuse failed. $fall" }
+        Write-Host 'PASS - primed Tiny TNT fell three blocks with its fuse'
         Invoke-HorizonControl setblock 11 140 0 ae2:tiny_tnt | Out-Null
         Invoke-HorizonControl setblock 12 140 0 minecraft:glass | Out-Null
         Invoke-HorizonControl setblock 10 140 0 minecraft:redstone_block | Out-Null
@@ -104,6 +113,89 @@ try {
             throw "Expected two payments of 33750 AE plus idle drain. $charge"
         }
         Write-Host 'PASS — protected block refused, spatial chest and diamond block round trip'
+
+        function Assert-PreviewSlot([int]$Slot, [string]$Id) {
+            # Result extraction and its remainders arrive from the server separately.
+            foreach($attempt in 1..10){
+                Invoke-HorizonControl wait 3 | Out-Null
+                $items=(Invoke-HorizonControl menu).slots
+                if ($items | Where-Object { $_.slot -eq $Slot -and $_.stack.item -eq $Id }) { return }
+            }
+            $actual=$items | ForEach-Object { "$($_.slot)=$($_.stack.item)" }
+            throw "Expected $Id in slot $Slot. Menu $actual"
+        }
+        function Invoke-PreviewGrid([string]$Base, [string]$Part, [string]$Result) {
+            Invoke-HorizonControl command clear '@p' | Out-Null
+            Invoke-HorizonControl give $Base 1 | Out-Null
+            Invoke-HorizonControl give $Part 1 | Out-Null
+            Invoke-HorizonControl select 9 | Out-Null
+            Invoke-HorizonControl wait 8 | Out-Null
+            Invoke-HorizonControl interact 6 140 2 | Out-Null
+            Invoke-HorizonControl wait 6 | Out-Null
+            foreach($slot in 0,100,1,101){Invoke-HorizonControl click-slot $slot | Out-Null}
+            Invoke-HorizonControl wait 5 | Out-Null
+            Assert-PreviewSlot 200 $Result
+            Invoke-HorizonControl click-slot 200 | Out-Null
+        }
+        Invoke-HorizonControl fill 4 139 0 12 139 6 minecraft:smooth_stone | Out-Null
+        Invoke-HorizonControl tp 6.5 140 4.5 | Out-Null
+        Invoke-HorizonControl command gamemode survival '@p' | Out-Null
+        Invoke-HorizonControl command clear '@p' | Out-Null
+        Invoke-HorizonControl give ae2:certus_quartz_crystal 1 | Out-Null
+        Invoke-HorizonControl wait 10 | Out-Null
+        $result=(Invoke-HorizonControl command execute if entity '@p[advancements={ae2:main/certus=true}]' run say CERTUS-PASS).chat -join ' '
+        if($result -notmatch 'CERTUS-PASS'){throw "Certus advancement failed. $result"}
+        Invoke-HorizonControl setblock 6 140 2 ae2:crafting_unit | Out-Null
+        foreach($part in 'cell_component_4k','engineering_processor'){
+            Invoke-HorizonControl command item replace entity '@p' weapon.mainhand with "ae2:$part" | Out-Null
+            Invoke-HorizonControl wait 10 | Out-Null
+            Invoke-HorizonControl interact 6 140 2 | Out-Null
+            Invoke-HorizonControl wait 8 | Out-Null
+            $cpu=(Invoke-HorizonControl command data get block 6 140 2).chat -join ' '
+            $expected=if($part -eq 'cell_component_4k'){'ae2:4k_crafting_storage'}else{'ae2:crafting_accelerator'}
+            if($cpu -notmatch $expected){throw "CPU swap failed. $cpu"}
+        }
+        $refund=(Invoke-HorizonControl command data get entity '@p' Inventory).chat -join ' '
+        if($refund -notmatch 'ae2:cell_component_4k'){throw "CPU refund missing. $refund"}
+        Write-Host 'PASS - survival advancement, CPU upgrade and refund'
+        Invoke-HorizonControl command gamemode creative '@p' | Out-Null
+        Invoke-HorizonControl setblock 6 140 2 minecraft:crafting_table | Out-Null
+        Invoke-PreviewGrid ae2:wireless_terminal ae2:energy_card ae2:wireless_terminal
+        Invoke-HorizonControl wait 6 | Out-Null
+        Invoke-HorizonControl click-slot 100 | Out-Null
+        Assert-PreviewSlot 200 ae2:energy_card
+        Invoke-HorizonControl click-slot 200 | Out-Null
+        Invoke-HorizonControl wait 6 | Out-Null
+        Invoke-HorizonControl click-slot 1 | Out-Null
+        Assert-PreviewSlot 100 ae2:wireless_terminal
+        Invoke-HorizonControl close | Out-Null
+        Invoke-PreviewGrid ae2:item_storage_cell_1k ae2:cell_component_4k ae2:item_storage_cell_4k
+        Invoke-HorizonControl click-slot 0 | Out-Null
+        Assert-PreviewSlot 100 ae2:cell_component_1k
+        Invoke-HorizonControl close | Out-Null
+        Write-Host 'PASS - crafting table energy card round trip and cell upgrade remainder'
+        Invoke-HorizonControl fill 7 140 0 11 140 4 minecraft:glass | Out-Null
+        Invoke-HorizonControl setblock 9 140 2 minecraft:water | Out-Null
+        Invoke-HorizonControl setblock 9 141 2 minecraft:water | Out-Null
+        $reactions=@{
+            certus_quartz_dust='certus_quartz_crystal'
+            quartz_block='damaged_budding_quartz'
+            damaged_budding_quartz='chipped_budding_quartz'
+            chipped_budding_quartz='flawed_budding_quartz'
+            fluix_dust='fluix_crystal'
+        }
+        foreach($inputId in $reactions.Keys){
+            Invoke-HorizonControl command kill '@e[type=minecraft:item]' | Out-Null
+            foreach($id in 'charged_certus_quartz_crystal',$inputId){
+                $nbt='{Item:{id:"ae2:'+$id+'",count:1},PickupDelay:300s}'
+                Invoke-HorizonControl command summon minecraft:item 9.5 140.1 2.5 $nbt | Out-Null
+            }
+            Invoke-HorizonControl wait 14 | Out-Null
+            $item=(Invoke-HorizonControl command data get entity '@e[type=minecraft:item,sort=nearest,limit=1]' Item).chat -join ' '
+            if($item -notmatch "ae2:$($reactions[$inputId])"){throw "Failed reaction with $inputId. $item"}
+            if($inputId -eq 'certus_quartz_dust' -and $item -notmatch 'count: 2'){throw "Wrong dust yield. $item"}
+        }
+        Write-Host 'PASS - four Certus transformations and Fluix dust'
     } finally {
         $process = Get-Process -Id $launch.launch.pid -ErrorAction SilentlyContinue
         Invoke-HorizonControl quit | Out-Null

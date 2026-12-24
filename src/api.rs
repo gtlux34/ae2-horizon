@@ -24,7 +24,7 @@ use std::sync::Mutex;
 pub use crate::core::{Actionable, AeKey, AmountFormat, FuzzyMode, KeyType};
 
 /// The version of this API (not of the mod). Semver: a new minor version only adds.
-pub const API_VERSION: &str = "0.2.0";
+pub const API_VERSION: &str = "0.3.0";
 
 mod extensions;
 pub use extensions::*;
@@ -36,7 +36,7 @@ pub use crate::core::CellState;
 
 /// Does this installation implement the requested major and minor version?
 pub fn compatible(major:u16, minor:u16)->bool {
-    major == 0 && (1..=2).contains(&minor)
+    major == 0 && (1..=3).contains(&minor)
 }
 
 /// A failed transfer is distinct from a successful move of zero units.

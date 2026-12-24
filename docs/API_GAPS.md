@@ -42,7 +42,7 @@ Earlier feature notes below were first checked with `c666da0`.
   pipes and buses, and the block entity tick turns them into power.
 - **Entangled singularities** (`TransformLogic`, explosion recipes): `Hooks::explosion_detonate` lists the item
   entities an explosion is about to hit, so the singularity and the ender pearl or dust can be swapped for the
-  result and kept out of the blast. AE2's own `ae2:transform` recipe type is not loaded; the two recipes are in code.
+  result and kept out of the blast. The explosion recipes run in Rust. Six water transformations ship as synchronized recipe data and run in Rust.
 - **Quantum Network Bridge** (`QuantumBridgeBlockEntity`): a link chamber's block entity tick finds its ring, and
   `set_block_property_with` shows the `formed` state. Bridges in two different dimensions don't link yet, because
   this port computes a grid one dimension at a time; that is this port's limit, not the API's.
@@ -65,7 +65,14 @@ Earlier feature notes below were first checked with `c666da0`.
 - **Spatial Anchor** uses per-block `TicketOwner` entries on AE2's registered ticket controller.
   Temporary spatial operations request transient tickets. A newly created dimension may need a
   bootstrap through the server's fixed `execute in` command. Only a bootstrap reservation created
-  by this request is released. The anchor overlay and statistics screen remain pending.
-- **Tiny TNT** uses a stationary block entity for the fuse in preview 8. The new SDK includes
-  `general_entity_tick`. A moving primed entity would also need collision, rendering and a save/load
-  test for a partially spent fuse.
+  by this request is released. Use an empty hand to show nearby corners, chunk count and cost. A full statistics screen is still pending.
+- **Tiny TNT** falls one block through air every four ticks. The fuse stays in block entity NBT.
+  Smooth movement, collisions with entities and horizontal knockback are still pending.
+- **Advancements** include 21 original inventory milestones, three channel thresholds checked on
+  network inspection, a Certus milestone and 381 recipe unlocks. Recursive networking and spatial
+  explorer still require gameplay triggers. The bilingual guide covers 20 topics.
+- **Recipe viewers** can read synchronized ammunition and water recipes through
+  `recipes_of_type`. Displaying both as JEI categories requires viewer support.
+- **Planning** shares a budget of 40,000 solver steps per level tick and 20,000 per plan.
+  Exhausted computations return a refusal. They do not resume on a later tick. Catalog indexing
+  and inventory scans are outside this budget. Preview displays are limited to 256 lines.

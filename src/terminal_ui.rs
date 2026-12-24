@@ -367,7 +367,8 @@ impl AmountDialog {
         dialog_button(draw,[x+19.0,y+138.0,180.0,20.0],&format!("{}: {label}",translated(host,"gui.ae2.horizon.crafting_cpu","Crafting CPU")),screen.mouse);
         let status=selected.map_or_else(||translated(host,"gui.ae2.horizon.cpu_na","Storage: N/A · Co-Processors: N/A"),|cpu|format!("{}: {} B · {}: {}",translated(host,"gui.ae2.horizon.cpu_storage","Storage"),cpu.bytes,translated(host,"gui.ae2.horizon.cpu_coprocessors","Co-Processors"),cpu.coprocessors));
         let status=if !plan.possible {
-            if plan.entries.iter().any(|entry|entry.missing>0) { translated(host,"gui.ae2.horizon.plan_missing_status","Missing ingredients") }
+            if plan.limited { translated(host,"gui.ae2.horizon.plan_limit","Plan too large or busy. Retry with fewer items.") }
+            else if plan.entries.iter().any(|entry|entry.missing>0) { translated(host,"gui.ae2.horizon.plan_missing_status","Missing ingredients") }
             else if plan.cpus.is_empty() { translated(host,"gui.ae2.horizon.plan_no_cpu","No available crafting CPU") }
             else { translated(host,"gui.ae2.horizon.plan_unavailable","Plan unavailable") }
         } else { status };

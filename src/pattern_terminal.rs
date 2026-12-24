@@ -458,8 +458,16 @@ fn encode(host: &mut dyn ServerHost, session: &Session, entity: BlockEntityRef) 
     if crate::cables::access(host, session.level, session.pos,BLOCK).is_none() { return; }
     let draft = read_draft(host, entity, session.mode);
     let recipe = draft.recipe(host, session);
-    let Some(encoded) = patterns::encode(host, session.mode, recipe.as_ref(), &draft.grid, &draft.outputs,draft.substitutions) else { return; };
-    let base=pattern_base(host,session.level,session.pos);let has_pattern = entity.item_slot(host,base+1).ok().flatten().is_some_and(|stack| stack.count() == 1 && patterns::layout(host, &stack).is_some());
+    let base=pattern_base(host,session.level,session.pos);
+    let previous=entity.item_slot(host,base+1).ok().flatten();
+    let Some(encoded) = (if let Some(original)=&previous
+        && let Some((_,write))=crate::api::pattern_editor(&original.item().id(host)){
+        if session.mode!=Mode::Processing||original.count()!=1||patterns::layout(host,original).is_none(){return;}
+        write(host,original,crate::api::ProcessingPattern{inputs:draft.grid.clone(),outputs:draft.outputs.clone()})
+            .filter(|out|out.item()==original.item()&&out.count()==1&&patterns::layout(host,out).is_some())
+    }else{patterns::encode(host, session.mode, recipe.as_ref(), &draft.grid, &draft.outputs,draft.substitutions)}) else { return; };
+    let has_pattern = previous.is_some();
+    if previous.is_some_and(|stack|stack.count()!=1||patterns::layout(host,&stack).is_none()){return;}
     let _ = host.transaction(|host, tx| {
         if !has_pattern {
             let blank = entity.item_slot(host, base).ok().flatten().ok_or(())?;

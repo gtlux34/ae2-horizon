@@ -1,10 +1,20 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.10` para Horizon [Nightly ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84) de 24/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.11` para Horizon [Nightly ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84) de 24/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
 
-## Como usar a prévia 10
+## Como usar a prévia 11
 
-A API 0.2.0 permite acompanhar estoque, energia e pedidos de fabricação, escolher uma CPU e criar células, cartões e barramentos. Há um [exemplo completo](examples/ae2_lab) e um [guia em português e inglês](docs/ADDON_API.md).
+- **CPU de fabricação** — com a CPU ociosa, use um componente de célula de 1k a 256k, um processador de engenharia ou um monitor de armazenamento. Troque a peça com outro componente. Agache e clique com a mão vazia para retirar a melhoria. Reserve espaço no inventário.
+- **Certus** — jogue um cristal carregado na água com pó de Certus para obter dois cristais. Com um bloco de quartzo do AE2, faça um bloco germinante danificado. Repita com o bloco danificado e depois com o lascado até chegar ao imperfeito.
+- **Cartões e células** — na grade, combine o item e cartões compatíveis. Use o item sozinho para retirar o primeiro cartão. A carga pode cair ao retirar um cartão de energia. Para ampliar uma célula, combine-a com um componente maior e recolha o anterior.
+- **Padrões** — o terminal respeita os slots dos provedores de addons e divide listas longas em linhas de nove. A rede pode indexar mais de 256 padrões. O máximo por pedido continua em 4.096 unidades. O limite de 256 linhas do plano aparece como aviso.
+- **Canais** — edite `config/ae2_horizon/channels.txt` no servidor ou na pasta de jogo local antes de abrir o mundo. Use `DEFAULT`, `X2`, `X3`, `X4` ou `INFINITE`. Valores inválidos usam o padrão.
+- **Progresso** — as metas de 8, 128 e 2.048 canais são verificadas ao abrir o terminal ou consultar a ferramenta de rede. Há 25 avanços principais e 381 desbloqueios de receitas.
+- **Âncora e TNT** — use a mão vazia na âncora para ver chunks e gasto por tick. A TNT acesa desce um bloco a cada quatro ticks se houver ar embaixo.
+
+Ao atualizar um mundo, escolha a opção de backup quando o Horizon avisar da mudança de versão. Para extensões, consulte as mudanças da [API 0.3](docs/API_03.md).
+
+A API 0.3.0 permite acompanhar estoque, energia e pedidos de fabricação, escolher uma CPU e criar células, cartões e barramentos. Há um [exemplo completo](examples/ae2_lab) e um [guia em português e inglês](docs/ADDON_API.md).
 
 **Se usar o ME Requester Lite**, instale o pacote compilado junto com esta versão do AE2. Um pacote de outra compilação pode ser recusado mesmo com a versão correta no nome. Coloque o bloco `me_requester_lite:requester` na rede ME com energia e um canal disponível. Clique com o botão direito segurando a quantidade desejada de um item. Com a mão vazia, clique de novo para consultar o estado. Para testar, configure oito tábuas de carvalho e guarde três troncos na rede. Com o padrão, provedor, montador e CPU disponíveis, devem sobrar um tronco e oito tábuas. O exemplo é um mod separado de [Thomas Tse](https://github.com/thomasxd24/ae2-horizon-me-requester-lite).
 
@@ -25,8 +35,8 @@ A [API de add-ons](docs/ADDON_API.md) permite registrar dispositivos, cartões e
 
 ## Como usar a prévia 8
 
-- **Manual do AE2** — coloque um livro no Carregador e use o guia na mão. Escolha um dos dez capítulos para consultar as instruções do port em português ou inglês.
-- **Aplicador de Cor e Canhão de Matéria** — carregue com energia e use Shift + botão direito para inserir munição do inventário. A Porta de E/S ME também pode abastecer as ferramentas. O Aplicador alterna a tinta ao usar no ar. Use no bloco para pintar por 100 AE. Há 16 cores comuns e 16 luminosas. O Canhão aceita bolas de matéria, pepitas de ferro, ouro ou cobre e bolas de tinta. Cada disparo custa 1.600 AE.
+- **Manual do AE2** — coloque um livro no Carregador e use o guia na mão. Digite para pesquisar nos 20 capítulos em português ou inglês. Navegue com as setas ou PgUp e PgDn. Esc limpa a busca.
+- **Aplicador de Cor e Canhão de Matéria** — carregue com energia e use Shift + botão direito para inserir munição do inventário. A Porta de E/S ME também pode abastecer as ferramentas. O Aplicador alterna a tinta ao usar no ar. Use no bloco para pintar por 100 AE. Há 16 cores comuns e 16 luminosas. O Canhão aceita bolas de matéria, pepitas de ferro, ouro ou cobre e bolas de tinta. Cada disparo custa 1.600 AE. As 68 regras em `data/ae2/recipe/matter_cannon` incluem 67 por tags de materiais. Só os materiais disponíveis no jogo podem ser carregados.
 - **Bancada de Células** — coloque a ferramenta para escolher os filtros e instalar os cartões. O Aplicador tem dois espaços e o Canhão tem quatro. A bancada destaca apenas os espaços disponíveis ao passar o mouse. As duas ferramentas ocupam menos espaço em primeira pessoa sem alterar o campo de visão do mundo.
 - **Célula de Armazenamento Criativa** — configure os recursos na Bancada de Células, depois coloque a célula no Gabinete ou Baú ME. As retiradas não esgotam os tipos selecionados. A Porta de E/S ignora a célula criativa para evitar transferências infinitas.
 - **Prensa Inscritora de Nome** — combine uma faca de corte de quartzo com um lingote de ferro e renomeie a prensa na bigorna. Use uma ou duas prensas nas entradas externas do Inscritor e o item no centro. Uma prensa em branco remove o nome.

@@ -76,6 +76,59 @@ impl<T: Copy> Registry<T> {
             .map(|e| e.1)
     }
 }
+/// The display item never represents a transferable stack.
+pub type ResourceIcon = fn(&dyn Host, &AeKey) -> Option<ItemStack>;
+static ICONS: Registry<ResourceIcon> = Registry::new();
+pub fn register_resource_icon(kind: &'static str, icon: ResourceIcon) {
+    ICONS.set(kind, icon);
+}
+pub(crate) fn custom_icon(h: &dyn Host, k: &AeKey, count: i64) -> Option<ItemStack> {
+    let KeyType::Custom(kind) = k.key_type() else {
+        return None;
+    };
+    let info = resource_type(kind)?;
+    let mut icon = ICONS
+        .get(kind)
+        .and_then(|f| f(h, k))
+        .or_else(|| storage::item_stack(h, "ae2:storage_monitor", 1))?;
+    icon.set_count(1).ok()?;
+    let lore = vec![
+        Text::literal(kind),
+        Text::literal(format!(
+            "{} {} ({count})",
+            count as f64 / f64::from(info.per_unit),
+            info.unit
+        )),
+    ];
+    icon.set_display(h, Some(&Text::literal(k.id())), &lore)
+        .ok()?;
+    Some(icon)
+}
+/// Models face north. The cable renderer rotates the part to the mounted face.
+pub type PartModel = fn(bool) -> &'static str;
+static MODELS: Registry<PartModel> = Registry::new();
+pub fn register_part_model(item: &'static str, f: PartModel) {
+    MODELS.set(item, f);
+}
+pub(crate) fn part_model(item: &str, lit: bool) -> Option<&'static str> {
+    Some(MODELS.get(item)?(lit))
+}
+
+/// An add-on may expose its own processing-pattern item to ME providers.
+pub struct ProcessingPattern {
+    pub inputs: Vec<Option<ItemStack>>,
+    pub outputs: Vec<Option<ItemStack>>,
+}
+pub type PatternReader = fn(&dyn Host, &ItemStack) -> Option<ProcessingPattern>;
+pub type PatternWriter = fn(&dyn Host, &ItemStack, ProcessingPattern) -> Option<ItemStack>;
+static EDITORS: Registry<(PatternReader, PatternWriter)> = Registry::new();
+pub fn register_pattern_editor(id: &'static str, read: PatternReader, write: PatternWriter) {
+    EDITORS.set(id, (read, write));
+}
+pub(crate) fn pattern_editor(id: &str) -> Option<(PatternReader, PatternWriter)> {
+    EDITORS.get(id)
+}
+
 static CONNECTIONS: Registry<ConnectionRule> = Registry::new();
 static MOUNTS: Registry<StorageProvider> = Registry::new();
 static SLOTS: Registry<PatternSlots> = Registry::new();

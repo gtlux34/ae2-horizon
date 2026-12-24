@@ -6,6 +6,10 @@ const PICK:&str="ae2_ink";
 const CHARGE:&str="ae2_battery";
 
 pub fn register(r:&mut dyn Registrar){
+    for id in ["ae2:matter_cannon","ae2:transform"]{
+        r.register_recipe_type(id);
+        r.register_raw_recipe_serializer(id,id);
+    }
     for id in [PAINTER,CANNON] {
         let item=r.item_key(id);
         r.item_part(item,Tool(id));
@@ -31,8 +35,33 @@ fn paint(id:&str)->Option<&str>{
         .or_else(||id.strip_prefix("minecraft:")?.strip_suffix("_dye"))?;
     smart_cables::COLORS.contains(&name).then_some(name)
 }
-fn weight(id:&str)->f32{
-    match id{"ae2:matter_ball"=>32.,"minecraft:iron_nugget"=>55.845,"minecraft:gold_nugget"=>196.96655,"minecraft:copper_nugget"=>63.546,_=>0.}
+const KIND:&str="ae2:matter_cannon";
+static WEIGHTS:std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String,f32>>>=
+    std::sync::LazyLock::new(Default::default);
+fn valid_weight(n:f64)->bool{n.is_finite()&&n>0.&&n<=1_000_000.}
+pub(crate) fn load_weights(h:&dyn Host){
+    let mut weights=std::collections::HashMap::new();
+    let tags=h.tags();
+    let recipes=h.recipes_of_type(KIND);
+    for r in recipes.iter(){
+        let Some(w)=r.json.get("weight").and_then(|x|x.as_f64()).filter(|&n|valid_weight(n)) else{continue;};
+        let Some(ammo)=r.json.get("ammo").and_then(|v|v.as_str()) else{continue;};
+        if let Some(tag)=ammo.strip_prefix('#'){
+            if let Some(items)=Identifier::parse(tag).ok().and_then(|id|tags.key(&id)).and_then(|k|tags.items(k)){
+                for item in items { weights.insert(item.id(h),w as f32); }
+            }
+            if let Some(metal @ ("iron"|"gold"|"copper"))=tag.strip_prefix("c:nuggets/"){
+                weights.insert(format!("minecraft:{metal}_nugget"),w as f32);
+            }
+        }else if storage::item_stack(h,ammo,1).is_some(){weights.insert(ammo.to_owned(),w as f32);}
+    }
+    *WEIGHTS.lock().unwrap()=weights;
+}
+fn weight(id:&str)->f32{WEIGHTS.lock().unwrap().get(id).copied().unwrap_or_default()}
+#[test]
+fn invalid_weights_are_rejected(){
+    assert!(valid_weight(55.845));
+    for n in [0.,-1.,f64::INFINITY,f64::NAN]{assert!(!valid_weight(n));}
 }
 pub fn accepts(id:&str,ammo:&str)->bool{
     match id {PAINTER=>paint(ammo).is_some(),

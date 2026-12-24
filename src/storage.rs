@@ -226,7 +226,7 @@ pub(crate) fn cell_status(stack: &ItemStack, cell_type: CellType) -> CellState {
     inventory_for_type(stack, cell_type).map_or(CellState::Absent, |cell| cell.status())
 }
 
-fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCellInventory> {
+pub(crate) fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCellInventory> {
     let patch = stack.components().map(Compound::from).unwrap_or_default();
     let contents = match patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CELL_KEY)) {
         Some(tag) => read_entries(tag)?,

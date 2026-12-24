@@ -19,7 +19,7 @@ struct Query { window:i32, search:String, row:u16 }
 struct View { window:i32, row:u16, last:u16, names:Vec<String> }
 
 #[derive(Clone)]
-struct Session { window:i32, level:LevelRef, pos:Pos, query:Query, visible:Vec<Pos>, view:View }
+struct Session { window:i32, level:LevelRef, pos:Pos, query:Query, visible:Vec<ProviderRow>, view:View }
 
 #[derive(Default)]
 pub(crate) struct Access {
@@ -31,6 +31,27 @@ pub(crate) struct Access {
 #[derive(Default)]
 struct Client { view:Option<View>, field:Option<Field> }
 struct Field { widgets:Widgets, id:WidgetId }
+
+#[derive(Clone)]
+struct ProviderRow { pos:Pos, slots:Vec<u32>, name:String }
+
+fn pages(pos:Pos, name:&str, slots:&[u32])->Vec<ProviderRow>{
+    slots.chunks(COLUMNS).enumerate().map(|(n,chunk)| ProviderRow {
+        pos, slots:chunk.to_vec(), name:if slots.len()>COLUMNS {format!("{} · {name}",n+1)} else {name.into()}
+    }).collect()
+}
+
+#[test]
+fn sparse_slots_and_page_boundaries(){
+    let rows=pages([0;3],"Test",&[2,5,12]);
+    assert_eq!(rows[0].slots,[2,5,12]);
+    assert!(rows[0].slots.get(3).is_none());
+    let slots:Vec<_>=(0..29).step_by(2).collect();
+    let rows=pages([1;3],"Test",&slots);
+    assert_eq!(rows.len(),2);
+    assert_eq!(rows[1].slots[0],18);
+    assert_eq!(rows.into_iter().flat_map(|r|r.slots).collect::<Vec<_>>(),slots);
+}
 
 impl Access {
     pub(crate) fn register(self:&Arc<Self>,registrar:&mut dyn Registrar) {
@@ -63,27 +84,30 @@ impl Access {
     fn sync(&self,host:&mut dyn ServerHost,uuid:u128,mut session:Session,force:bool) {
         let mut providers=crate::cables::access(host,session.level,session.pos,BLOCK).map_or_else(Vec::new,|network|network.providers);
         let search=session.query.search.trim().to_lowercase();
-        let mut names:HashMap<Pos,String>=HashMap::new();
-        providers.retain(|&pos| {
+        let mut rows=Vec::new();
+        providers.sort_unstable();
+        providers.dedup();
+        for pos in providers {
             let name=provider_name(host,session.level,pos);
-            let matching=search.is_empty() || name.to_lowercase().contains(&search)
-                || host.block_entity(session.level,pos).is_some_and(|entity|(0..COLUMNS as u32).any(|slot| {
-                    entity.item_slot(host,slot+crate::devices::provider_offset(host,session.level,pos)).ok().flatten().and_then(|stack|patterns::layout(host,&stack))
-                        .is_some_and(|layout|layout.recipe.to_lowercase().contains(&search) || layout.outputs.iter().chain(&layout.grid)
-                            .flatten().any(|stack|stack.item().id(host).replace('_'," ").contains(&search)))
-                }));
-            names.insert(pos,name);
-            matching
-        });
-        providers.sort_unstable_by(|a,b|names[a].cmp(&names[b]).then(a.cmp(b)));
-        let last=providers.len().saturating_sub(ROWS).min(u16::MAX as usize) as u16;
+            let slots=autocrafting::provider_slots(host,session.level,pos);
+            for page in pages(pos,&name,&slots) {
+                if search.is_empty() || name.to_lowercase().contains(&search)
+                    || host.block_entity(session.level,pos).is_some_and(|entity|page.slots.iter().any(|&slot| {
+                        entity.item_slot(host,slot).ok().flatten().and_then(|stack|patterns::layout(host,&stack))
+                            .is_some_and(|layout|layout.recipe.to_lowercase().contains(&search) || layout.outputs.iter().chain(&layout.grid)
+                                .flatten().any(|stack|stack.item().id(host).replace('_'," ").contains(&search)))
+                    })) { rows.push((name.clone(),page)); }
+            }
+        }
+        rows.sort_by(|a,b|a.0.cmp(&b.0).then(a.1.pos.cmp(&b.1.pos)));
+        let last=rows.len().saturating_sub(ROWS).min(u16::MAX as usize) as u16;
         session.query.row=session.query.row.min(last);
-        session.visible=providers.into_iter().skip(usize::from(session.query.row)).take(ROWS).collect();
-        let view=View { window:session.window,row:session.query.row,last,names:session.visible.iter().map(|pos|names[pos].clone()).collect() };
+        session.visible=rows.into_iter().map(|(_,page)|page).skip(usize::from(session.query.row)).take(ROWS).collect();
+        let view=View { window:session.window,row:session.query.row,last,names:session.visible.iter().map(|page|page.name.clone()).collect() };
         let mut slots=vec![None;SLOTS];
-        for (row,&pos) in session.visible.iter().enumerate() {
-            if let Some(entity)=host.block_entity(session.level,pos) {
-                for column in 0..COLUMNS { slots[row*COLUMNS+column]=entity.item_slot(host,column as u32+crate::devices::provider_offset(host,session.level,pos)).ok().flatten(); }
+        for (row,page) in session.visible.iter().enumerate() {
+            if let Some(entity)=host.block_entity(session.level,page.pos) {
+                for (column,&slot) in page.slots.iter().enumerate() { slots[row*COLUMNS+column]=entity.item_slot(host,slot).ok().flatten(); }
             }
         }
         let _=host.menu_set_items(uuid,session.window,slots);
@@ -116,9 +140,11 @@ impl Access {
         let cursor=ItemPlace::PlayerCursor { menu };
         let Some(network)=crate::cables::access(host,session.level,session.pos,BLOCK) else { return; };
         if index<SLOTS {
-            let Some(&pos)=session.visible.get(index/COLUMNS).filter(|pos|network.providers.contains(pos)) else { return; };
+            let Some(page)=session.visible.get(index/COLUMNS).filter(|p|network.providers.contains(&p.pos)) else { return; };
+            let pos=page.pos;
             let Some(entity)=host.block_entity(session.level,pos) else { return; };
-            let slot=(index%COLUMNS) as u32+crate::devices::provider_offset(host,session.level,pos);
+            let Some(&slot)=page.slots.get(index%COLUMNS) else{return;};
+            if !autocrafting::provider_slots(host,session.level,pos).contains(&slot){return;}
             if event.mode==1 {
                 if let Ok(Some(stack))=entity.item_slot(host,slot) {
                     let change=host.transaction(|host,tx|{
@@ -138,11 +164,13 @@ impl Access {
             let source=ItemPlace::PlayerSlot { player:event.uuid,slot };
             if event.mode==1 {
                 if source.stack(host).is_some_and(|stack|patterns::layout(host,&stack).is_some()) {
-                    'providers:for &pos in &session.visible {
+                    'providers:for page in &session.visible {
+                        let pos=page.pos;
                         if !network.providers.contains(&pos) { continue; }
                         let Some(entity)=host.block_entity(session.level,pos) else {continue;};
-                        let base=crate::devices::provider_offset(host,session.level,pos);for column in 0..COLUMNS {
-                            if terminal::put_single_block_slot(host,&source,entity,column as u32+base,false) { break 'providers; }
+                        let valid=autocrafting::provider_slots(host,session.level,pos);
+                        for &slot in page.slots.iter().filter(|n|valid.contains(n)) {
+                            if terminal::put_single_block_slot(host,&source,entity,slot,false) { break 'providers; }
                         }
                     }
                 }

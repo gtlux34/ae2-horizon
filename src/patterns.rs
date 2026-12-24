@@ -87,6 +87,14 @@ pub(crate) fn write_slots(host: &dyn Host, slots: &[Option<ItemStack>]) -> Optio
 
 pub(crate) fn layout(host: &dyn Host, pattern: &ItemStack) -> Option<Layout> {
     let id = pattern.item().id(host);
+    if let Some((read,_))=crate::api::pattern_editor(&id) {
+        let crate::api::ProcessingPattern{mut inputs,mut outputs}=read(host,pattern)?;
+        if inputs.len()>PROCESSING_INPUTS||outputs.len()>PROCESSING_OUTPUTS
+            ||inputs.iter().all(Option::is_none)||outputs.first()?.is_none(){return None;}
+        inputs.resize(PROCESSING_INPUTS,None);
+        outputs.resize(PROCESSING_OUTPUTS,None);
+        return Some(Layout{mode:Mode::Processing,recipe:id,substitutions:0,grid:inputs,outputs});
+    }
     let mode = Mode::ALL.into_iter().find(|mode| mode.item() == id)?;
     let components = Tag::Compound(pattern.components()?.into());
     let data = components.get("minecraft:custom_data")?.get(DATA)?;

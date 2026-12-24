@@ -99,6 +99,7 @@ impl Terminals {
         } else {
             host.open_menu(uuid, if compact { 3 } else { ROWS }, Text::translate(TITLE, Vec::new()), view, MenuReplace::CloseFirst).ok()??
         };
+        if let Some(network)=&access {crate::network_status::award(host,uuid,network.channels);}
         session.view.window = session.window;
         terminal_view::send_view(host, uuid, &session.view);
         self.sessions.lock().unwrap().insert(uuid, session);
@@ -535,7 +536,7 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
         let Some(entry) = entry else { continue; };
         let can_craft = craftable.contains(&entry.key);
         let fluid=entry.key.key_type()==crate::core::KeyType::Fluids;
-        let stack = if fluid { entry.stack } else {display_stack(host, entry.stack, entry.count, can_craft)};
+        let stack = if fluid || matches!(entry.key.key_type(),crate::core::KeyType::Custom(_)) { entry.stack } else {display_stack(host, entry.stack, entry.count, can_craft)};
         view.counts.push(Count { slot: slot as u8, amount: entry.count, fluid });
         if can_craft { view.craftable.push(terminal_view::Craftable { slot: slot as u8, fingerprint: terminal_view::fingerprint(&entry.key) }); }
         items[slot] = Some(stack);
@@ -567,7 +568,9 @@ fn arrange(host: &dyn ServerHost, entries: Vec<(AeKey, i64)>, query: &Query) -> 
     let aliases: HashSet<_> = query.matching_ids.iter().copied().collect();
     let ranks: HashMap<_, _> = query.localized_order.iter().enumerate().map(|(rank, &id)| (id, rank)).collect();
     let mut shown: Vec<_> = entries.into_iter().filter_map(|(key, count)| {
-        let stack = if key.key_type()==crate::core::KeyType::Fluids {
+        let stack = if matches!(key.key_type(),crate::core::KeyType::Custom(_)){
+            crate::api::custom_icon(host,&key,count)?
+        }else if key.key_type()==crate::core::KeyType::Fluids {
             crate::storage::fluid_icon(host,&key,count.clamp(0,i64::from(u32::MAX)) as u32)?
         } else {stack_for_key(host,&key,1)?};
         let name = terminal_view::display_component(host, &stack)
@@ -578,6 +581,7 @@ fn arrange(host: &dyn ServerHost, entries: Vec<(AeKey, i64)>, query: &Query) -> 
             terminal_view::namespace(key.id()).contains(namespace)
         } else {
             name.contains(&search) || key.id().contains(&search)
+                || matches!(key.key_type(),crate::core::KeyType::Custom(kind) if kind.contains(&search)||crate::api::resource_type(kind).is_some_and(|t|t.unit.to_lowercase().contains(&search)))
                 || key.id().replace('_', " ").contains(&search)
                 || protocol_id.is_some_and(|id| aliases.contains(&id))
         };
@@ -680,6 +684,7 @@ pub(crate) fn fluid_click(
 )->bool {
     use crate::{core::KeyType,storage::{fluid_for_key,key_for_fluid}};
     if !matches!(event.mode,PICKUP|QUICK_MOVE) {return false;}
+    if selected.is_some_and(|k|matches!(k.key_type(),KeyType::Custom(_))){return true;}
     let fluid=selected.filter(|key|key.key_type()==KeyType::Fluids);
     if event.mode==PICKUP && event.button==1
         && let Some(handler)=cursor.capability(host,&ITEM_FLUIDS)

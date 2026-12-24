@@ -149,6 +149,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     r.block_entity_part(&be, Port { cells: cells.clone() }).expect("register Spatial IO Port");
     r.menu_part(PORT, Port { cells });
     r.block_container(&port, ModContainer { slots: 2, faces: std::array::from_fn(|_| vec![0, 1]), inputs: vec![0], outputs: vec![1], menu: Some(PORT.into()) });
+    let _=ANCHOR_FX.set(r.particle_key(crate::quartz_glass::PARTICLE));
     let anchor = r.block_entity_type(ANCHOR).blocks(&[ANCHOR]).build();
     r.block_entity_part(&anchor, Anchor).expect("register Spatial Anchor");
     for id in [PORT, ANCHOR] {
@@ -731,6 +732,27 @@ impl BlockEntityPart for Anchor {
             *e.reply = BlockEntityTickReply::Changed;
         }
     }
+}
+
+static ANCHOR_FX:std::sync::OnceLock<ParticleKey>=std::sync::OnceLock::new();
+pub(crate) fn anchor_status(h:&mut dyn ServerHost,c:&BlockClick<'_>)->Option<InteractionResult>{
+    if c.hand!=Hand::Main || c.stack.is_some(){return None;}
+    let player=h.player(c.player)?;
+    let l=player.level(h)?;
+    if !crate::storage::block_is(h,l,c.pos,ANCHOR){return None;}
+    let chunks=held_chunks(&h.block_entity(l,c.pos)?.data(h)?);
+    let count=chunks.len() as u32;
+    let _=player.action_bar(h,Text::translate("gui.ae2.horizon.anchor",vec![
+        Text::literal(count.to_string()),Text::literal(anchor_cost(count).to_string())]));
+    if let Some(&particle)=ANCHOR_FX.get(){
+        let opts=ParticleOptions::simple(particle);
+        for [x,z] in chunks.into_iter().filter(|[x,z]|(*x-c.pos[0].div_euclid(16)).abs()<=2&&(*z-c.pos[2].div_euclid(16)).abs()<=2).take(25){
+            for [dx,dz] in [[0,0],[16,0],[16,16],[0,16]]{
+                let _=l.send_particles(h,&opts,None,[(x*16+dx) as f64,c.pos[1] as f64+1.,(z*16+dz) as f64],[0.1,0.6,0.1],0.,8);
+            }
+        }
+    }
+    Some(InteractionResult::Success)
 }
 
 fn held_chunks(nbt: &Compound) -> Vec<[i32; 2]> {

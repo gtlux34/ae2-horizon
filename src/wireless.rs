@@ -9,7 +9,7 @@ const BUFFER: i32 = 1_600_000;
 const KEY: &str = "minecraft:custom_data";
 const LINK: &str = "ae2_link";
 const CHARGE: &str = "ae2_battery";
-const CARDS: [&str; 2] = ["ae2_energy_card_0", "ae2_energy_card_1"];
+pub(crate) const CARDS: [&str; 2] = ["ae2_energy_card_0", "ae2_energy_card_1"];
 pub const PANEL: usize = 2 + upgrades::TOOLBOX_SIZE;
 type Pos = [i32; 3];
 
@@ -139,7 +139,7 @@ fn cards(d: &Compound) -> i32 {
     CARDS.iter().filter(|&&k| matches!(d.get(&k.into()), Some(Tag::Compound(_)))).count() as i32
 }
 
-fn capacity(b: Battery, d: &Compound) -> i32 { b.base * (1 + b.per_card * cards(d)) }
+pub(crate) fn capacity(b: Battery, d: &Compound) -> i32 { b.base * (1 + b.per_card * cards(d)) }
 
 fn charge(b: Battery, d: &Compound) -> i32 { crate::devices::int(d, CHARGE).clamp(0, capacity(b, d)) }
 

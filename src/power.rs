@@ -455,6 +455,13 @@ fn powered_storage(host: &mut dyn ServerHost, level: LevelRef, nodes: &BTreeMap<
     (grid.creative || grid.available(host) > 0).then(|| PoweredStorage {
         grid,
         anchor: nodes.keys().next().copied().unwrap_or_default(),
+        channels:channels.grid.channels_in_use as u32,
+        topology:{
+            use std::hash::{Hash,Hasher};
+            let mut state=std::collections::hash_map::DefaultHasher::new();
+            for (pos,kind) in nodes {pos.hash(&mut state);kind.id().hash(&mut state);channels.active(*pos).hash(&mut state);}
+            state.finish()
+        },
         addons: nodes.iter().filter_map(|(&pos,&kind)| (matches!(kind,Kind::Addon(_)) && channels.active(pos)).then(||(pos,kind.id()))).collect(),
         drives: nodes.iter().filter_map(|(&pos, &kind)| (matches!(kind,Kind::Drive|Kind::Chest) && channels.active(pos)).then_some(pos)).collect(),
         emitters:nodes.iter().filter_map(|(&pos,&kind)|(kind==Kind::Emitter&&channels.active(pos)).then(||crate::devices::emitable(host,level,pos)).flatten()).collect(),
@@ -992,6 +999,8 @@ impl GridPower {
 pub(crate) struct PoweredStorage {
     grid: GridPower,
     pub(crate) anchor: Pos,
+    pub(crate) channels:u32,
+    pub(crate) topology:u64,
     pub(crate) addons: Vec<(Pos,&'static str)>,
     pub(crate) drives: Vec<Pos>,
     pub(crate) providers: Vec<Pos>, pub(crate) emitters:Vec<crate::core::AeKey>,
@@ -1007,7 +1016,7 @@ impl PoweredStorage {
     /// main hand, powered by that item's own battery. `Storage::from_network`
     /// mounts the held cell instead of any drive.
     pub(crate) fn portable(player: u128) -> Self {
-        Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), addons:Vec::new(), drives: Vec::new(),
+        Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), channels:0, topology:0, addons:Vec::new(), drives: Vec::new(),
             providers: Vec::new(), emitters: Vec::new(), interfaces: Vec::new(), cpus: Vec::new(), buses: HashMap::new(), portable: Some(player) }
     }
     pub(crate) fn capacity_ae(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.capacity(host)/1000}}

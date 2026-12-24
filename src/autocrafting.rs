@@ -25,7 +25,14 @@ const UPGRADES: usize = 5;
 const UPGRADE_START: usize = ASSEMBLER_OUTPUT + 1;
 const ASSEMBLER_SLOTS: usize = UPGRADE_START + UPGRADES;
 pub(crate) const MAX_REQUEST: u32 = 4096;
-const MAX_PATTERNS: usize = 256;
+pub(crate) fn provider_slots(host:&dyn Host,level:LevelRef,pos:Pos)->Vec<u32>{
+    if let Some(f)=level.block(host,pos).and_then(|b|crate::api::provider(&b.id(host))){
+        let mut seen=HashSet::new();
+        return f(host,level,pos).into_iter().filter(|n|seen.insert(*n)).collect();
+    }
+    let base=crate::devices::provider_offset(host,level,pos);
+    (base..base+PATTERNS as u32).collect()
+}
 const CPU_FRAME: f32 = 185.0;
 const CPU_HEIGHT: f32 = CPU_FRAME + 94.0;
 const CPU_DETAIL_SIZE: usize = 7;
@@ -88,6 +95,7 @@ pub(crate) fn clusters(host: &dyn Host, level: LevelRef, positions: impl IntoIte
     result
 }
 
+#[derive(Clone)]
 struct Decoded {
     mode: Mode,
     pattern: Pattern,
@@ -224,6 +232,42 @@ fn write_keys<'a>(items: impl Iterator<Item = (&'a AeKey, i64)>) -> Tag {
     ].into())).collect())
 }
 
+// The definition includes all stack components. Locations and provider slots
+// are always resolved live, even when reusing a decode within the same tick.
+#[derive(Default)]
+struct TickIndex {
+    epoch:Option<(LevelRef,i64)>,
+    decoded:HashMap<AeKey,Decoded>,
+    spent:u64,
+}
+impl TickIndex {
+    fn begin(&mut self, level:LevelRef, time:Option<i64>){
+        let now=time.map(|t|(level,t));
+        if now.is_none() || self.epoch!=now {
+            self.epoch=now;
+            self.decoded.clear();
+            self.spent=0;
+        }
+    }
+}
+thread_local! { static INDEX:std::cell::RefCell<TickIndex>=Default::default(); }
+fn indexed_decode(h:&dyn Host,l:LevelRef,s:&ItemStack)->Option<Decoded>{
+    let key=key_for_stack(h,s)?;
+    if let Some(entry)=INDEX.with_borrow(|i|i.decoded.get(&key).cloned()){return Some(entry);}
+    let decoded=decode(h,l,s)?;
+    INDEX.with_borrow_mut(|i|{i.decoded.insert(key,decoded.clone());});
+    Some(decoded)
+}
+fn plan_for_tick(book:&PatternBook,stock:&KeyCounter,key:&AeKey,n:u32,strategy:CalculationStrategy)
+    ->Result<crafting::CraftingPlan,crafting::CraftError>{
+    let budget=INDEX.with_borrow(|i|40_000u64.saturating_sub(i.spent).min(20_000));
+    if budget==0{return Err(crafting::CraftError::Bug("Tick budget exhausted".into()));}
+    crafting::limit_calculation(budget,None);
+    let plan=crafting::calculate(book,stock,key,i64::from(n),strategy);
+    INDEX.with_borrow_mut(|i|i.spent+=budget.saturating_sub(crafting::remaining_steps()).max(1));
+    plan
+}
+
 struct Catalog {
     book: PatternBook,
     entries: HashMap<AeKey, (Decoded, Vec<Pos>)>,
@@ -234,24 +278,23 @@ pub(crate) fn craftables(host: &dyn Host, level: LevelRef, network: &PoweredStor
 }
 
 fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalog {
+    let time=level.game_time(host);
+    INDEX.with_borrow_mut(|i|i.begin(level,time));
     let mut catalog = Catalog { book: PatternBook::new(), entries: HashMap::new() };
     for &provider in &network.providers {
         let Some(entity) = host.block_entity(level, provider) else { continue; };
-        let face=crate::devices::provider_face(host,level,provider);let base=crate::devices::provider_offset(host,level,provider);
+        let face=crate::devices::provider_face(host,level,provider);
         let assemblers: Vec<_> = Direction::ALL.into_iter().filter(|&s|face.is_none_or(|f|f==s)).map(|side| neighbor(provider, side))
             .filter(|&pos| storage::block_is(host, level, pos, ASSEMBLER)).collect();
-        let slots=level.block(host,provider).and_then(|b|crate::api::provider(&b.id(host)))
-            .map(|f|f(host,level,provider)).unwrap_or_else(||(base..base+PATTERNS as u32).collect());
-        for index in slots.into_iter().take(MAX_PATTERNS) {
+        for index in provider_slots(host,level,provider) {
             let Some(stack) = entity.item_slot(host, index).ok().flatten() else { continue; };
-            let Some(pattern) = decode(host, level, &stack) else { continue; };
+            let Some(pattern) = indexed_decode(host, level, &stack) else { continue; };
             let destinations = if pattern.mode == Mode::Processing { vec![provider] } else { assemblers.clone() };
             if destinations.is_empty() { continue; }
             let key = pattern.pattern.definition.clone();
             if let Some((_, available)) = catalog.entries.get_mut(&key) {
                 for pos in destinations { if !available.contains(&pos) { available.push(pos); } }
-            } else if catalog.entries.len() < MAX_PATTERNS {
-                catalog.book.add(pattern.pattern.clone(), 0);
+            } else {
                 catalog.entries.insert(key, (pattern, destinations));
             }
         }
@@ -297,8 +340,8 @@ pub(crate) fn preview(host: &mut dyn ServerHost, level: LevelRef, network: &Powe
     let mut stock = KeyCounter::new();
     for (key, count) in storage.entries() { stock.add(&key, count); }
     let catalog=expanded_catalog(host,level,network,&stock);
-    crafting::limit_calculation(20_000, None);
-    let Ok(plan) = crafting::calculate(&catalog.book, &stock, key, i64::from(amount), CalculationStrategy::ReportMissingItems) else { return report; };
+    let Ok(plan) = plan_for_tick(&catalog.book,&stock,key,amount,CalculationStrategy::ReportMissingItems)
+        else { report.limited=true; return report; };
     report.bytes = plan.bytes;
     let mut entries = HashMap::<AeKey, PlanEntry>::new();
     for (item, count) in plan.used_items.iter() { entries.entry(item.clone()).or_default().available = count; }
@@ -312,7 +355,8 @@ pub(crate) fn preview(host: &mut dyn ServerHost, level: LevelRef, network: &Powe
     }
     let mut entries: Vec<_> = entries.into_iter().collect();
     entries.sort_by(|(a, _), (b, _)| (a != key).cmp(&(b != key)).then_with(|| a.cmp(b)));
-    report.entries = entries.into_iter().take(256).map(|(key, mut entry)| { entry.item = key.id().to_owned(); entry.fluid=key.key_type()==crate::core::KeyType::Fluids; entry }).collect();
+    if entries.len()>256 {report.limited=true;return report;}
+    report.entries = entries.into_iter().map(|(key, mut entry)| { entry.item = key.id().to_owned(); entry.fluid=key.key_type()==crate::core::KeyType::Fluids; entry }).collect();
     report.cpus = network.cpus.iter().filter(|cpu| cpu.bytes >= plan.bytes && job_holders(host, level, cpu).is_empty())
         .take(64).map(|cpu| CpuChoice { x: cpu.anchor[0], y: cpu.anchor[1], z: cpu.anchor[2], bytes: cpu.bytes, coprocessors: cpu.coprocessors.min(u16::MAX as usize) as u16 }).collect();
     report.cpus.sort_by_key(|cpu| (cpu.bytes, cpu.x, cpu.y, cpu.z));
@@ -324,6 +368,33 @@ pub(crate) fn request(host: &mut dyn ServerHost, level: LevelRef, network: &Powe
     key: &AeKey, amount: u32, requester: Option<Requester>,
 ) -> bool {
     request_with_cpu(host, level, network, key, amount, requester, None, CalculationStrategy::CraftLess)
+}
+
+// Distinguish a replacement CPU at the same position even on the same tick.
+thread_local!{static LAST_SEQUENCE:std::cell::Cell<i64>=const{std::cell::Cell::new(0)};}
+fn next_sequence(previous:i64,time:i64)->i64{
+    let n=previous.max(LAST_SEQUENCE.get()).saturating_add(1).max(time);
+    LAST_SEQUENCE.set(n);
+    n
+}
+
+#[test]
+fn rebuilt_cpu_does_not_reuse_a_job_and_cancel_preserves_stock(){
+    let key=AeKey::item("minecraft:iron_ingot","",0,0);
+    let mut inventory=KeyCounter::new();
+    inventory.add(&key,7);
+    let job=Job{sequence:next_sequence(0,123),output:key.clone(),remaining:5,requester:None,
+        tasks:vec![(key.clone(),3)],work:Vec::new(),inventory,pending:KeyCounter::new(),paused:true};
+    let mut data=Compound::new();
+    job.write(&mut data);
+    let mut restored=Job::read(&data).unwrap();
+    assert_eq!(restored.sequence,job.sequence);
+    assert_ne!(next_sequence(0,123),restored.sequence);
+    restored.cancel();
+    restored.write(&mut data);
+    let saved=Job::read(&data).unwrap();
+    assert!(!saved.paused && saved.tasks.is_empty() && saved.remaining==0);
+    assert_eq!(saved.inventory.get(&key),7);
 }
 
 pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage,
@@ -347,8 +418,7 @@ pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, netwo
     let mut stock = KeyCounter::new();
     for (key, count) in storage.entries() { stock.add(&key, count); }
     let catalog=expanded_catalog(host,level,network,&stock);
-    crafting::limit_calculation(20_000, None);
-    let Ok(plan) = crafting::calculate(&catalog.book, &stock, key, i64::from(amount), strategy) else { return false; };
+    let Ok(plan) = plan_for_tick(&catalog.book,&stock,key,amount,strategy) else { return false; };
     if plan.simulation || (plan.pattern_times.is_empty()&&plan.emitted_items.is_empty()) { return false; }
     available.sort_by_key(|(bytes, _, _)| *bytes);
     let Some((_, cpu, mut data)) = available.into_iter().find(|(bytes, _, _)| *bytes >= plan.bytes) else { return false; };
@@ -357,7 +427,7 @@ pub(crate) fn request_with_cpu(host: &mut dyn ServerHost, level: LevelRef, netwo
         if storage.extract(ingredient, count, Actionable::Modulate) != count { return false; }
     }
     let previous=match data.get(&"ae2_sequence".into()){Some(Tag::Long(n))=>*n,_=>0};
-    let sequence=previous.saturating_add(1).max(level.game_time(host).unwrap_or(0));
+    let sequence=next_sequence(previous,level.game_time(host).unwrap_or(0));
     data.insert("ae2_sequence".into(),Tag::Long(sequence));
     let job = Job { sequence, output: key.clone(), remaining: plan.final_output.amount as u32, requester, inventory: plan.used_items,
         tasks: plan.pattern_times.iter().map(|(pattern, count)| (pattern.definition.clone(), *count)).collect(), work: Vec::new(), pending: plan.emitted_items, paused: false };
@@ -559,6 +629,75 @@ fn flush(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
 fn machine_ready(host: &dyn Host, machine: BlockEntityRef, data: &Compound, time: i64) -> bool {
     !matches!(data.get(&MACHINE_TIME.into()), Some(Tag::Long(end)) if end.saturating_add(4) > time)
         && (0..GRID).all(|slot| machine.item_slot(host, slot as u32).is_ok_and(|stack| stack.is_none()))
+}
+
+const COMPONENTS:[&str;8]=["","ae2:engineering_processor","ae2:storage_monitor",
+    "ae2:cell_component_1k","ae2:cell_component_4k","ae2:cell_component_16k",
+    "ae2:cell_component_64k","ae2:cell_component_256k"];
+
+fn conversion(id:&str,held:&str)->Option<(&'static str,&'static str)>{
+    let old=CPU_BLOCKS.iter().position(|&b|b==id)?;
+    let next=COMPONENTS.iter().position(|&c|c==held)?;
+    (old!=next).then_some((CPU_BLOCKS[next],COMPONENTS[old]))
+}
+
+#[test]
+fn all_cpu_components_swap_and_reverse(){
+    for (&block,&component) in CPU_BLOCKS.iter().zip(&COMPONENTS).skip(1){
+        assert_eq!(conversion(CPU_BLOCKS[0],component),Some((block,"")));
+        assert_eq!(conversion(block,""),Some((CPU_BLOCKS[0],component)));
+        assert!(conversion(block,component).is_none());
+        for other in COMPONENTS.iter().skip(1).filter(|&&s|s!=component){
+            assert_eq!(conversion(block,other).unwrap().1,component);
+        }
+    }
+}
+
+// Inspect the physical cluster, including unpowered and temporarily malformed CPUs.
+fn idle_cluster(h:&dyn Host,l:LevelRef,p:Pos)->bool{
+    let mut seen=HashSet::new();
+    let mut queue=vec![p];
+    while let Some(pos)=queue.pop(){
+        if !seen.insert(pos){continue;}
+        if seen.len()>4096{return false;}
+        let Some(data)=h.block_entity(l,pos).and_then(|be|be.data(h)) else{return false;};
+        if data.contains_key(&JOB_DATA.into()){return false;}
+        for side in Direction::ALL {
+            let next=neighbor(pos,side);
+            if seen.contains(&next){continue;}
+            let Some(block)=l.block(h,next) else{return false;};
+            if CPU_BLOCKS.contains(&block.id(h).as_str()){queue.push(next);}
+        }
+    }
+    true
+}
+
+pub(crate) fn modify_cpu(h:&mut dyn ServerHost,c:&BlockClick<'_>)->Option<InteractionResult>{
+    if c.hand!=Hand::Main{return None;}
+    let player=h.player(c.player)?;
+    let held=match c.stack {
+        Some(s)=>s.item().id(h),
+        None if player.is_secondary_use_active(h)==Some(true)=>String::new(),
+        None=>return None
+    };
+    if !COMPONENTS.contains(&held.as_str()){return None;}
+    let l=player.level(h)?;
+    let id=l.block(h,c.pos)?.id(h);
+    let (target,old)=conversion(&id,&held)?;
+    if player.may_build(h)!=Some(true)||!idle_cluster(h,l,c.pos){
+        let _=player.action_bar(h,Text::translate("gui.ae2.horizon.cpu_locked",vec![]));
+        return Some(InteractionResult::Fail);
+    }
+    let state=h.block_state_id(target)?;
+    let creative=player.is_creative(h)==Some(true);
+    let refund=if old.is_empty(){None}else{Some(storage::item_stack(h,old,1)?)};
+    let hand=ItemPlace::PlayerHand{player:c.player,hand:c.hand};
+    let done=h.transaction(|h,tx|{
+        if !creative && let Some(input)=c.stack && hand.extract(h,tx,&ItemResource::of(input),1)!=1{return Err(());}
+        if let Some(item)=refund && terminal::insert_inventory(h,tx,c.player,&ItemResource::of(&item),1)!=1{return Err(());}
+        (l.set_block(h,c.pos,state,BlockUpdateFlags::CLIENTS|BlockUpdateFlags::NEIGHBORS)==Ok(true)).then_some(()).ok_or(())
+    });
+    Some(if done.is_ok(){crate::swing_and_consume(h,c.player,c.hand)}else{InteractionResult::Fail})
 }
 
 pub(crate) fn register(registrar: &mut dyn Registrar) {
@@ -824,6 +963,8 @@ pub(crate) fn reset_cpu_view() {
 }
 
 pub(crate) fn reset_cpu_server() {
+    INDEX.set(TickIndex::default());
+    LAST_SEQUENCE.set(0);
     *CPU_PAGES.lock().unwrap() = None;
     CPU_ACTIONS.lock().unwrap().clear();
     MACHINE_TICKS.lock().unwrap().clear();
@@ -1278,8 +1419,7 @@ pub(crate) fn addon_plan(h:&mut dyn ServerHost,l:LevelRef,net:&PoweredStorage,k:
     let mut stock=KeyCounter::new();
     for(key,count)in Storage::from_network(h,l,net).entries(){stock.add(&key,count);}
     let book=expanded_catalog(h,l,net,&stock).book;
-    crafting::limit_calculation(20_000,None);
-    let plan=crafting::calculate(&book,&stock,k,i64::from(n),CalculationStrategy::ReportMissingItems).ok()?;
+    let plan=plan_for_tick(&book,&stock,k,n,CalculationStrategy::ReportMissingItems).ok()?;
     let cpus:Vec<_>=cpu_list(h,l,net).into_iter().filter(|c|!c.busy&&c.bytes>=plan.bytes).collect();
     let entries=|c:&KeyCounter|{let mut e:Vec<_>=c.iter().filter(|(_,n)|*n>0).map(|(k,n)|(k.clone(),n)).collect();e.sort();e};
     let mut steps:Vec<_>=plan.pattern_times.iter().map(|(p,n)|(p.definition.clone(),*n)).collect();

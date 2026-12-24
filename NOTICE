@@ -2,6 +2,7 @@ This development preview is a port for Horizon of parts of Applied Energistics 2
 It adapts Joeypc6's Rust port at commit a5c364f of https://github.com/Joeypc6/AE2-Sunrise.
 Original mod: TeamAppliedEnergistics, https://github.com/AppliedEnergistics/Applied-Energistics-2.
 Original AE2 code copyright (c) 2013–2020 AlgorithmX2 et al.
+Advancements, recipe data and translations adapted from Applied Energistics 2 v26.4.1-alpha.
 Original contributors: https://github.com/AppliedEnergistics/Applied-Energistics-2/graphs/contributors.
 
 The Rust code is under GNU LGPL version 3 or later (see LICENSE and COPYING.GPL-3.0).

@@ -13,21 +13,53 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 /// cable carries (`cableCapacityFactor`) and how many devices an ad hoc network runs (`adHocNetworkChannels`).
 pub static CHANNEL_MODE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
+fn parse_channels(value:&str)->Option<u32>{
+    match value.trim().to_ascii_uppercase().as_str(){
+        "INFINITE"|"0"=>Some(0),"DEFAULT"|"1"=>Some(1),
+        "X2"|"2"=>Some(2),"X3"|"3"=>Some(3),"X4"|"4"=>Some(4),_=>None
+    }
+}
+
+pub(crate) fn load_channels(host:&dyn mod_api::Host){
+    let Ok(path)=mod_api::ConfigPath::new("ae2_horizon/channels.txt") else{return;};
+    let files=host.config_files();
+    let factor=match files.read(&path) {
+        Ok(bytes)=>std::str::from_utf8(&bytes).ok().and_then(parse_channels).unwrap_or(1),
+        Err(_)=>{
+            if matches!(files.stat(&path),Ok(None)){let _=files.write(&path,b"DEFAULT\n");}
+            1
+        }
+    };
+    CHANNEL_MODE.store(factor,std::sync::atomic::Ordering::Relaxed);
+}
+#[test]
+fn channel_settings(){
+    for (n,s) in ["infinite","Default"," x2","X3","X4"].iter().enumerate(){
+        let factor=parse_channels(s).unwrap();
+        assert_eq!(factor,n as u32);
+        assert_eq!(ad_hoc_for(factor),if n==0{usize::MAX}else{8*n});
+        for size in [8,32]{assert_eq!(capacity_for(size,factor),if n==0{u32::MAX}else{size*factor});}
+    }
+    assert_eq!(parse_channels("X5"),None);
+}
+
 pub fn channel_factor() -> u32 {
     CHANNEL_MODE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// ChannelMode.getAdHocNetworkChannels.
-pub fn ad_hoc_channels() -> usize {
-    match channel_factor() {
+pub fn ad_hoc_channels() -> usize { ad_hoc_for(channel_factor()) }
+fn ad_hoc_for(factor:u32)->usize{
+    match factor {
         0 => usize::MAX,
         f => 8 * f as usize,
     }
 }
 
 /// A node's channel capacity in the current mode (GridNode.getMaxChannels).
-pub(crate) fn capacity(base: u32) -> u32 {
-    match channel_factor() {
+pub(crate) fn capacity(base: u32) -> u32 { capacity_for(base,channel_factor()) }
+fn capacity_for(base:u32,factor:u32)->u32{
+    match factor {
         0 => u32::MAX,
         f => base * f,
     }

@@ -528,6 +528,26 @@ impl BlockEntityPart for CrankAnimation {
 #[derive(Default)]
 pub(crate) struct WaterReactions(Mutex<HashMap<&'static str, Vec<u32>>>);
 
+// Each row also consumes one charged Certus crystal, in the same transaction.
+const WATER_RECIPES: &[(&[&str], &str, u32)] = &[
+    (&["minecraft:redstone", "minecraft:quartz"], FLUIX, 2),
+    (&["ae2:fluix_dust"], FLUIX, 1),
+    (&["ae2:certus_quartz_dust"], "ae2:certus_quartz_crystal", 2),
+    (&["ae2:quartz_block"], "ae2:damaged_budding_quartz", 1),
+    (&["ae2:damaged_budding_quartz"], "ae2:chipped_budding_quartz", 1),
+    (&["ae2:chipped_budding_quartz"], "ae2:flawed_budding_quartz", 1),
+];
+#[test]
+fn water_stops_before_flawless() {
+    let next = |s: &str| WATER_RECIPES.iter().find(|(parts,_,_)| *parts==[s]).map(|(_,id,n)| (*id,*n));
+    assert_eq!(next("ae2:certus_quartz_dust"),Some(("ae2:certus_quartz_crystal",2)));
+    let mut block="ae2:quartz_block";
+    for _ in 0..3 { block=next(block).unwrap().0; }
+    assert_eq!(block,"ae2:flawed_budding_quartz");
+    assert!(next(block).is_none());
+    assert_eq!(WATER_RECIPES.iter().filter(|(_,id,_)|*id==FLUIX).count(),2);
+}
+
 impl WaterReactions {
     pub(crate) fn observe(&self, host: &dyn ServerHost, entity: u32) {
         let dimension = host.dimension();
@@ -548,10 +568,7 @@ impl WaterReactions {
             let Some(pos) = entity.position(host) else { continue };
             if !in_water(host, level, pos) { continue; }
             let Some(nearby) = level.entities_in(host, pos.map(|p| p - 1.0), pos.map(|p| p + 1.0)) else { continue };
-            for (ingredients, output) in [
-                (&["minecraft:redstone", "minecraft:quartz"][..], 2),
-                (&["ae2:fluix_dust"][..], 1),
-            ] {
+            for &(ingredients, product, output) in WATER_RECIPES {
                 let Some(parts) = ingredients.iter().map(|key| {
                     let key = storage::item_stack(host, key, 1)?.item();
                     nearby.iter().find_map(|&other| {
@@ -561,7 +578,7 @@ impl WaterReactions {
                             .then(|| (other.id(), ItemResource::of(&stack)))
                     })
                 }).collect::<Option<Vec<_>>>() else { continue };
-                let Some(result) = storage::item_stack(host, FLUIX, output) else { continue };
+                let Some(result) = storage::item_stack(host, product, output) else { continue };
                 let charge = ItemResource::of(&stack);
                 let made = host.transaction(|host, tx| {
                     for (entity, ingredient) in std::iter::once((id, &charge))

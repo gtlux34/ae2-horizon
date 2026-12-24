@@ -6,6 +6,9 @@ use std::{collections::BTreeMap, sync::Arc};
 #[derive(Debug, Clone)]
 pub struct Snapshot {
     pub anchor: Pos,
+    /// Opaque, local to the running server. Compare for equality only.
+    pub topology: u64,
+    pub channels: u32,
     pub energy: i64,
     pub capacity: i64,
     pub stock: Arc<BTreeMap<AeKey, i64>>,
@@ -32,6 +35,8 @@ impl MeNetwork {
     pub fn snapshot(&self, h: &mut dyn ServerHost) -> Snapshot {
         Snapshot {
             anchor: self.network.anchor,
+            topology: self.network.topology,
+            channels: self.network.channels,
             energy: self.stored_energy(h),
             capacity: self.network.capacity_ae(h),
             stock: Arc::new(self.stacks(h).into_iter().collect()),
@@ -98,6 +103,7 @@ impl MeNetwork {
 pub enum Change {
     Online,
     Offline,
+    Topology,
     Energy(i64),
     Stock(AeKey, i64),
 }
@@ -112,6 +118,14 @@ fn changes(old: Option<&Snapshot>, new: Option<&Snapshot>) -> Vec<Change> {
     let mut out = Vec::new();
     if old.is_none() {
         out.push(Change::Online);
+    }
+    if old.is_some_and(|o| {
+        o.anchor != n.anchor
+            || o.topology != n.topology
+            || o.channels != n.channels
+            || o.capacity != n.capacity
+    }) {
+        out.push(Change::Topology);
     }
     if old.map(|s| s.energy) != Some(n.energy) {
         out.push(Change::Energy(n.energy));
@@ -229,6 +243,8 @@ mod tests {
         let key = AeKey::fluid("minecraft:water", "");
         let old = Snapshot {
             anchor: [0; 3],
+            topology: 1,
+            channels: 8,
             energy: 10,
             capacity: 100,
             stock: Arc::new([(key.clone(), 9000000000)].into()),
@@ -238,6 +254,11 @@ mod tests {
             [9000000000, 9000000000]
         );
         assert!(changes(Some(&old), Some(&old)).is_empty());
+        let split = Snapshot {
+            topology: 2,
+            ..old.clone()
+        };
+        assert_eq!(changes(Some(&old), Some(&split)), [Change::Topology]);
         let new = Snapshot {
             energy: 9,
             stock: Arc::default(),

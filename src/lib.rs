@@ -196,6 +196,7 @@ impl Hooks for Mod {
         tools::register(registrar);
         spatial::register(registrar);
         guide::register(registrar);
+        cell_recipes::register(registrar);
         ammo::register(registrar);
         tiny_tnt::register(registrar);
     }
@@ -296,7 +297,7 @@ impl Hooks for Mod {
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
-        if guide::press(event){return Flow::Cancel;}
+        if guide::press(host,event){return Flow::Cancel;}
         if event.screen.menu == Some(network_status::MENU) { return self.network_status.press(event); }
         if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.press(host,event); }
         if self.numbers.press(host,event)==Flow::Cancel{return Flow::Cancel;}
@@ -330,12 +331,14 @@ impl Hooks for Mod {
     }
 
     fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if let Some(flow)=guide::key(host,event){return flow;}
         if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.key(host,event); }
         if self.numbers.key(host,event)==Flow::Cancel{return Flow::Cancel;}
         self.terminal_ui.key(host, event)
     }
 
     fn screen_char_typed_pre(&self, host: &dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
+        if guide::typed(host,event){return Flow::Cancel;}
         if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.typed(host,event); }
         if self.numbers.typed(host,event)==Flow::Cancel{return Flow::Cancel;}
         self.terminal_ui.typed(host, event)
@@ -415,7 +418,7 @@ impl Hooks for Mod {
             return Flow::Cancel;
         }
         if event.phase == phase && let HostSide::Server(host) = host
-            && let Some(result) = ammo::interact(host,event.click).or_else(||memory::interact(host,event.click))
+            && let Some(result) = spatial::anchor_status(host,event.click).or_else(||autocrafting::modify_cpu(host,event.click)).or_else(||ammo::interact(host,event.click)).or_else(||memory::interact(host,event.click))
                 .or_else(|| self.network_status.interact(&self.power, host, event.click))
                 .or_else(|| devices::interact(self,host,event.click))
                 .or_else(|| cables::interact(self,host,event.click))
@@ -435,6 +438,7 @@ impl Hooks for Mod {
             devices::tick(host,event.level);
             spatial::tick(host, event.level);
             spatial::anchor_tick(host, event.level);
+            tiny_tnt::fall(host,event.level);
             autocrafting::level_tick(host, event.level);
             self.numbers.tick(host,&self.buses,&self.interfaces,&self.pattern_terminals);
             self.interfaces.tick(host, event.level);
@@ -465,6 +469,18 @@ impl Hooks for Mod {
         }
     }
 
+    fn server_started(&self,host:&mut dyn ServerHost,_:&mut ServerStartedEvent){
+        grid::load_channels(host);
+        ammo::load_weights(host);
+    }
+
+    fn datapack_sync(&self,h:&mut dyn ServerHost,e:&mut DatapackSyncEvent<'_>){
+        ammo::load_weights(h);
+        for id in ["ae2:matter_cannon","ae2:transform"]{
+            if !e.recipe_types.iter().any(|t|t==id){e.recipe_types.push(id.into());}
+        }
+    }
+
     fn server_stopping(&self, _: &mut dyn ServerHost, _: &mut ServerStoppingEvent) {
         self.compass.reset();
         autocrafting::reset_cpu_server();
@@ -474,6 +490,7 @@ impl Hooks for Mod {
         quantum::reset();
         fixtures::reset();
         spatial::reset();
+        tiny_tnt::reset();
         api::clear_parts();
         api::clear_services();
         self.network_status.reset();

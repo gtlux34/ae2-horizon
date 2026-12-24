@@ -408,6 +408,7 @@ impl BlockEntityPart for MountedCable {
 
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
         Some(Direction::ALL.into_iter().map(|face| mount_key(face).to_owned())
+            .chain(Direction::ALL.into_iter().map(|f|crate::api::part_key(f).to_owned()))
             .chain([smart_cables::ONLINE_FACES, smart_cables::CHANNELS, SOURCE].map(str::to_owned)).chain(Direction::ALL.into_iter().map(crate::facade::key)).chain(crate::p2p::sync_keys()).chain(crate::parts::sync_keys()).filter_map(|name| {
             let key = name.as_str().into();
             let value = event.entity.nbt.get(&key)?.clone();
@@ -485,6 +486,13 @@ impl BlockEntityPart for MountedCable {
             event.draw.push();
             if angle != 0.0 { event.draw.rotate_about(axis, angle, [0.5; 3]); }
             let connector = (!matches!(kind, Kind::Anchor)).then(|| CONNECTOR.to_owned());
+            if let Some(item)=crate::api::part_id(&event.entity.nbt,side)
+                && let Some(name)=crate::api::part_model(&item,lit)
+                && let Ok(id)=Identifier::parse(name) && let Ok(model)=host.render_assets().model(&id){
+                let _=event.draw.terrain_model(model,TerrainModelOptions::default());
+                event.draw.pop();
+                continue;
+            }
             for name in [model_name(kind, ""), model_name(kind, if lit { "_lit" } else { "_unlit" })].into_iter().chain(connector) {
                 if let Ok(id) = Identifier::parse(&name) && let Ok(model) = host.render_assets().model(&id) {
                     let _ = event.draw.terrain_model(model, TerrainModelOptions::default());

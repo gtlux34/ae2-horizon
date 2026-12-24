@@ -99,7 +99,7 @@ pub trait CraftingService {
 /// service.
 #[derive(Clone, Debug, Default)]
 pub struct PatternBook {
-    patterns: Vec<(i32, Arc<Pattern>)>,
+    patterns: std::collections::HashMap<AeKey, Vec<(i32, Arc<Pattern>)>>,
     craftable: KeyCounter,
     emitable: Vec<AeKey>,
 }
@@ -115,7 +115,12 @@ impl PatternBook {
             self.craftable.add(&output.what, 1);
         }
         let pattern = Arc::new(pattern);
-        self.patterns.push((priority, pattern.clone()));
+        for output in &pattern.outputs {
+            let list=self.patterns.entry(output.what.clone()).or_default();
+            if list.last().is_none_or(|(_,p)| !Arc::ptr_eq(p,&pattern)) {
+                list.push((priority,pattern.clone()));
+            }
+        }
         pattern
     }
 
@@ -131,10 +136,9 @@ impl CraftingService for PatternBook {
     }
 
     fn crafting_for(&self, key: &AeKey) -> Vec<Arc<Pattern>> {
-        let mut found: Vec<_> =
-            self.patterns.iter().filter(|(_, p)| p.outputs.iter().any(|o| o.what == *key)).collect();
+        let mut found=self.patterns.get(key).cloned().unwrap_or_default();
         found.sort_by_key(|(priority, _)| std::cmp::Reverse(*priority));
-        found.into_iter().map(|(_, p)| p.clone()).collect()
+        found.into_iter().map(|(_, p)| p).collect()
     }
 
     fn fuzzy_craftable(&self, key: &AeKey, filter: &dyn Fn(&AeKey) -> bool) -> Option<AeKey> {
@@ -428,6 +432,8 @@ pub fn limit_calculation(steps: u64, cancel: Option<std::sync::Arc<std::sync::at
     STEPS.set(steps);
     CANCEL.set(cancel);
 }
+
+pub(crate) fn remaining_steps()->u64 { STEPS_LEFT.get() }
 
 pub(crate) fn calculation_step() -> Result<(), CraftError> {
     let left = STEPS_LEFT.get();
@@ -852,6 +858,26 @@ mod tests {
         book.add(pattern("planks", &[("minecraft:oak_log", 1)], &[("minecraft:oak_planks", 4)]), 0);
         book.add(pattern("sticks", &[("minecraft:oak_planks", 2)], &[("minecraft:stick", 4)]), 0);
         book
+    }
+
+    #[test]
+    fn indexed_catalog_preserves_last_and_priority() {
+        for size in [255,256,257,512] {
+            let start=std::time::Instant::now();
+            let mut book=PatternBook::new();
+            for n in 1..=size {
+                let id=format!("test:result_{n}");
+                book.add(pattern(&id,&[("test:input",1)],&[(&id,1)]),0);
+            }
+            let id=format!("test:result_{size}");
+            let plan=calculate(&book,&storage(&[("test:input",1)]),&item(&id),1,CalculationStrategy::ReportMissingItems).unwrap();
+            assert_eq!(times_of(&plan,&id),1);
+            book.add(pattern("priority",&[("test:input",2)],&[(&id,1),(&id,1)]),5);
+            let choices=book.crafting_for(&item(&id));
+            assert_eq!(choices.len(),2);
+            assert_eq!(choices[0].definition.components(),"priority");
+            eprintln!("{size} patterns + plan {:?}",start.elapsed());
+        }
     }
 
     #[test]

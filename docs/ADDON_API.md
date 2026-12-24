@@ -1,12 +1,12 @@
 # Add-on API (`ae2_horizon::api`)
 
-[Português](#api-para-add-ons-ae2_horizonapi) · [0.2.0 reference / Referência 0.2.0](API_02.md)
+[Português](#api-para-add-ons-ae2_horizonapi) · [API 0.3.0](API_03.md) · [0.2.0 reference / Referência 0.2.0](API_02.md)
 
 Use `python scripts/new-addon.py` from the AE2 checkout to generate a runnable example in `target/ae2_lab`. The template is in [examples/ae2_lab](../examples/ae2_lab).
 
 A WebAssembly add-on ships as a separate mod and calls this port through
 `ae2_horizon::api`. It is the only public module: everything else stays private, so only the public surface exported by
-`src/api.rs` is a promise. API version `api::API_VERSION` (0.2.0) follows semver separately from the mod's
+`src/api.rs` is a promise. API version `api::API_VERSION` (0.3.0) follows semver separately from the mod's
 version. The names follow AE2's `appeng.api` (v26.4.1-alpha), without the inheritance.
 
 | AE2 (`appeng.api`) | Here |
@@ -30,7 +30,7 @@ version. The names follow AE2's `appeng.api` (v26.4.1-alpha), without the inheri
 
 ```toml
 [dependencies]
-ae2_horizon = { version = ">=0.8.7-preview.10", reason = "Uses the ae2_horizon add-on API" }
+ae2_horizon = { version = ">=0.8.7-preview.11", reason = "Uses the ae2_horizon add-on API" }
 ```
 
 `Cargo.toml` (both crates must use the same SDK copy, so point `horizon-mod-api` at the AE2 checkout's):
@@ -76,7 +76,7 @@ from that build. A working example is
 
 Os add-ons WebAssembly são mods separados que chamam este port por
 `ae2_horizon::api`. É o único módulo público: o resto continua privado, então só o que está em `src/api.rs` é
-promessa. A versão da API (`api::API_VERSION`, 0.2.0) segue semver, separada da versão do mod. Os nomes seguem o
+promessa. A versão da API (`api::API_VERSION`, 0.3.0) segue semver, separada da versão do mod. Os nomes seguem o
 `appeng.api` do AE2 (v26.4.1-alpha), sem a herança. A tabela acima mostra a correspondência.
 
 Para usar: declare `ae2_horizon` em `[dependencies]` do `horizon-mod.toml`, adicione o crate no `Cargo.toml`

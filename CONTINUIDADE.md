@@ -1,5 +1,30 @@
 # Onde paramos no AE2 Horizon
 
+## Prévia 11 · 24/12/2026
+
+**Comece aqui.** Faça `git pull --ff-only origin main`. A versão é `0.8.7-preview.11` para o Horizon Nightly `ee172b7`, Minecraft 26.4.1. A referência continua sendo [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). A versão 26.1.16-beta é mais recente por data e atende outra linha do Minecraft. O pedido de atualização do catálogo da prévia 11 ainda não foi enviado. Aguarde o pedido do usuário para enviá-lo. Ele não quer acompanhamento de PRs do catálogo após o envio.
+
+### O que mudou
+
+- Acesso a padrões usa os slots reais e linhas de nove. O catálogo deixou de cortar em 256 definições. Índice por saída, decodificação por tick e orçamento compartilhado de cálculo. Limites em [API_GAPS.md](docs/API_GAPS.md).
+- Quatro reações de Certus, melhorias de CPU no mundo, receitas de cartão e capacidade com sobras na bancada e na grade ME. A CPU recusa trocas com pedidos ativos. O controle de jobs reconfirma a rede após separações.
+- API 0.3 em [API_03.md](docs/API_03.md). Revisar literais de Snapshot e correspondências de Change ao migrar addons. Tipos personalizados têm ícone de consulta, unidade e busca. Modelos de partes e editores de processamento são extensíveis.
+- Guia com 20 capítulos PT/EN, 25 avanços principais, 381 desbloqueios, canais configuráveis, 68 regras de munição, TNT com queda por blocos e indicadores da âncora. Em mundos existentes, escolher backup ao abrir após a mudança de versão.
+
+### Compilação e instalação
+
+- Siga [BUILD.md](BUILD.md) com o mesmo SDK e Rust da prévia 10. Compile AE2 e [ME Requester Lite](https://github.com/thomasxd24/ae2-horizon-me-requester-lite) 0.1.0 juntos. Código do Requester em `6535c29`, com a dependência local da prévia 11. O pacote final do Requester depende só do AE2. O grupo com AE2 Lab destina-se a testes.
+- Pasta local relativa a Documents/Codex em `2026-12-22/c/outputs/preview11`. Hash SHA-256 do AE2 de 6.980.474 bytes `aa859c462eba55ce92f305f939714124fd957595cf85102bec445e2046849e81`. Requester de 4.113.546 bytes `6b1c002f03a817187e59a3b201fd4b3381c00d058dfcfe46f08cbe7bcf804210`.
+- Instalação local em `%APPDATA%/horizon/horizon-mods` com Jade 0.1.4 e JEI 0.4.9. O histórico do catálogo em `mod-browser.json` foi preservado. A listagem pode mostrar uma versão anterior. Backup da dupla anterior e dos registros em `2026-12-22/c/work/installed-before-preview11`. Nenhum mundo pessoal foi editado.
+
+### Testes e pendências
+
+- 103 testes Rust, `python scripts/check-preview11.py`, verificação de ambos os pacotes e `scripts/check-addons.py`. Índice nativo testado com 255/256/257/512 padrões e limites 4.095/4.096/4.097. A medição nativa não representa o tempo de um tick WASM com a rede cheia.
+- `scripts/smoke.ps1` usa um mundo descartável. Cenários de baús, TNT, operação espacial e recusa de bloco protegido, avanço em sobrevivência, troca e devolução da melhoria da CPU, bancada, quatro reações de Certus e pó de Fluix. O servidor envia as sobras da bancada separadamente. O teste aguarda a atualização.
+- `scripts/requester.ps1 -WithInstalled` confirmou oito tábuas e um tronco, com nova abertura sem duplicar o pedido. Uma compilação adicional com `-Lab` exercitou monitor, cartão e célula de 25 pedregulhos com os dois addons. Logs em `2026-12-22/c/work/p11`.
+- Em uma cópia de um mundo de teste da prévia 10, estoque preservado e avanço de Certus persistente. Também conferidos ingredientes fora da água e receita de Fluix com redstone e quartzo. Trocar o nome do anfitrião em modo local herdou o progresso no teste. Validar avanços com dois jogadores simultâneos em servidor dedicado. Testar cancelamento após reconstrução e perda do addon em mundo real, provedores esparsos de terceiros e carga de 512 padrões no cliente.
+- JEI 0.4.9 lista categorias fixas. O Horizon sincroniza os dados de munição e das seis receitas de água, mas as telas de categorias especiais ainda precisam de suporte do JEI. Faltam os dois gatilhos especiais de recursão e exploração espacial, tela completa da âncora, física contínua da TNT, testes da queda com recarga e mais capítulos. Próxima fase para ponte entre dimensões e recuperação espacial persistente. Preservar as recusas atuais até validar falhas e duplicação. A integração de químicos continua dependente de addon compatível.
+
 ## Prévia 10 instalada · 24/12/2026
 
 Atualize a `main` antes de continuar. O [código 21624b4](https://github.com/gtlux34/ae2-horizon/commit/21624b457fa54042a82cd54a44af8b9b0d7a6bbb) é a prévia `0.8.7-preview.10` com API de addons `0.2.0`, SDK `ee172b7`, Rust 1.99.1, Minecraft 26.4.1. O launcher local foi atualizado para 0.2.127 e a instância continua no Nightly de 24/12. A referência é [AE2 NeoForge 26.4.1-alpha](https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/v26.4.1-alpha/src/main/java/appeng/api). A beta 26.1.16 pertence a outra linha do Minecraft.

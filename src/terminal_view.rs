@@ -116,6 +116,7 @@ pub(crate) struct CraftPlan {
     pub request: i32,
     pub bytes: i64,
     pub possible: bool,
+    pub limited: bool,
     pub entries: Vec<PlanEntry>,
     pub cpus: Vec<CpuChoice>,
 }
