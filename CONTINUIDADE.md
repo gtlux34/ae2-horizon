@@ -1,5 +1,27 @@
 # Onde paramos no AE2 Horizon
 
+## Prévia 10 instalada · 24/12/2026
+
+Atualize a `main` antes de continuar. O [código 21624b4](https://github.com/gtlux34/ae2-horizon/commit/21624b457fa54042a82cd54a44af8b9b0d7a6bbb) é a prévia `0.8.7-preview.10` com API de addons `0.2.0`, SDK `ee172b7`, Rust 1.99.1, Minecraft 26.4.1. O launcher local foi atualizado para 0.2.127 e a instância continua no Nightly de 24/12. A referência é [AE2 NeoForge 26.4.1-alpha](https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/v26.4.1-alpha/src/main/java/appeng/api). A beta 26.1.16 pertence a outra linha do Minecraft.
+
+### Como retomar
+
+1. Leia [API 0.2.0](docs/API_02.md), [compilação e testes](BUILD.md) e [limites do Horizon](docs/API_GAPS.md). O contrato público inclui os módulos reexportados em `src/api.rs`. Em `src/api/monitoring.rs` estão amostras compartilhadas por rede e tick, eventos, busca, consultas em lote e transferências de AE. Em `jobs.rs` estão as opções de CPU, simulação com faltas e controle dos pedidos ativos por dimensão, posição e sequência. Em `extensions.rs` estão os registros de recursos, armazenamento, faces, padrões, cartões, componentes de cabo, células, acesso sem fio e eventos espaciais.
+2. A descoberta de capacidades WebAssembly funciona nesta compilação para Inscritora e Carregador. As partes de cabos com resposta variável usam aquisição por face. O acesso ME personalizado funciona dentro do grupo Rust. A restrição a dependências mistas continua relevante para a integração com Mekanism.
+3. Para outro build, gere os dois pacotes usando a mesma cópia do SDK e valide com `scripts/check-addons.py`. O launcher pode rejeitar um addon ligado a outro hash mesmo com o mesmo número de versão. [ME Requester Lite de Thomas Tse](https://github.com/thomasxd24/ae2-horizon-me-requester-lite/tree/6535c291eb9552d5c41d3c98ca24ec09f4455062) foi recompilado sem alterar o Rust do autor. Use `scripts/prepare-requester.py` em um checkout limpo. Em Windows foi usado o empacotador local já presente em `2026-12-14/vej/work/tool-target/debug` com `wasm` apontando à raiz do Requester, seguido de `verify` e `cargo horizon-mod check`.
+4. Para criar o addon de demonstração, use `python scripts/new-addon.py`. O modelo fica em `examples/ae2_lab` com sufixos `.in` porque o empacotador rejeita projetos Rust soltos dentro do AE2. Não distribua o Requester da compilação de teste com dependência adicional do Lab.
+
+### Instalação e validação
+
+- Os pacotes locais do teste final estão em `2026-12-22/c/outputs/preview10`. `ae2_horizon.hmod` tem 6.735.281 bytes e SHA-256 `7f62fc77cd228f45e5da3e6889875946137574dd29b15c109741f3b3800abad5`. `me_requester_lite.hmod` 0.1.0 tem 4.113.545 bytes e SHA-256 `ddca4e083cab6da7a38cd11094f5cebf6724438fe85a94fccc525bf90302ed83`.
+- Os dois foram instalados e habilitados no perfil local ao lado do Jade 0.1.4 e JEI 0.4.9. O arquivo instalado é a prévia 10. O registro de catálogo em `mod-browser.json` foi preservado com os dados da 9 e pode exibir a versão antiga. Se o launcher substituir o arquivo por uma cópia do catálogo, confira os hashes e restaure a dupla compatível de `outputs/preview10`. A cópia anterior do mod, da lista e do registro está em `2026-12-22/c/work/installed-before-preview10`. Os mundos do jogador não foram usados.
+- 95 testes Rust passaram. O script `smoke.ps1` passou com o AE2 sozinho, incluindo inventários, TNT, recusa de bloco protegido e ida e volta espacial com bateria finita. Em outro mundo foram testados os dois addons simultaneamente. O cartão do Lab gravou o estado online e a célula manteve 25 pedregulhos após recarregar. O teste com a dupla final e Jade e JEI confirmou que o Requester manteve oito tábuas a partir de três troncos, restou um tronco e não houve pedido duplicado após reabrir o mundo. O verificador rejeitou um par incompatível. Logs em `2026-12-22/c/work/p10`.
+- A prévia 10 foi enviada à main. Ainda não houve release nem novo pedido de catálogo desta versão. O usuário pediu que não se acompanhem pedidos de atualização após o envio.
+
+### Próximos testes
+
+Priorize rede dividida e reunida durante uma assinatura, múltiplos jogadores e descarregamento de chunks, controle de pedidos após reconstruir uma CPU, perda de energia em inventário externo e simulação de transferência usando uma célula personalizada. Faltam testes no jogo para toda a superfície da API. Um recurso químico registrado precisa de implementação de armazenamento e visualização do addon. Os componentes de cabo reutilizam o modelo de importação. O provedor trabalha com padrões codificados convencionais. A API sem fio oferece acesso com alcance e o addon controla a tela, o vínculo e a bateria. Os limites espaciais descritos abaixo continuam em vigor.
+
 ## Prévia 9 instalada · 24/12/2026
 
 **Comece aqui.** Atualize a `main` antes de trabalhar. Versão `0.8.7-preview.9` para Horizon Nightly `ee172b7`, Minecraft 26.4.1, SDK e Rust iguais aos da prévia 8. Leia [README.md](README.md), [BUILD.md](BUILD.md), [docs/API_GAPS.md](docs/API_GAPS.md) e [docs/ADDON_API.md](docs/ADDON_API.md).
