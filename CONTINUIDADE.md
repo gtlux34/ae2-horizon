@@ -25,7 +25,7 @@ O [código 3989a7c](https://github.com/gtlux34/ae2-horizon/commit/3989a7c6d158dc
 
 1. O limite de 4.096 posições por operação inclui ar, mesmo na célula 128³. Antes de ampliá-lo, medir CPU e memória em regiões densas e implementar cópia em lotes com registro de recuperação persistente. A restauração atual fica em memória durante a sessão. Saída abrupta entre as fases ainda é um risco. Teste em cópias de mundos.
 2. A prévia recusa áreas com entidades. O SDK pode informar sucesso mesmo que outro mod cancele o teleporte, e a dimensão inativa não resolve os identificadores. Implementar e testar confirmação na dimensão de chegada antes de habilitar. Faltam ticks agendados, texturas conectadas dos pilares, painel da Âncora e testes multiplayer.
-3. A instalação local e a main estão atualizadas. Não houve release nem solicitação nova ao catálogo nesta etapa. As anotações antigas a seguir são históricas.
+3. Em 24/12/2026 publicamos o [pré-lançamento da 9](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-preview.9) e abrimos o [pedido de atualização #3920](https://github.com/horizon-rust/horizon-mods/pull/3920) no catálogo. O download público tem o mesmo SHA-256 do pacote testado. O pedido preserva a versão 6.1 para Minecraft 26.3 e acrescenta a 9 para 26.4.1. Confira a revisão e a publicação no catálogo antes de abrir outro pedido. As anotações a seguir são históricas.
 
 ## Prévia 8 instalada · 24/12/2026
 
