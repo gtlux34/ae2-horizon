@@ -53,6 +53,7 @@ mod condenser;
 mod quantum;
 mod fixtures;
 mod tools;
+mod spatial;
 mod guide;
 mod ammo;
 mod tiny_tnt;
@@ -192,6 +193,7 @@ impl Hooks for Mod {
         quantum::register(registrar);
         fixtures::register(registrar);
         tools::register(registrar);
+        spatial::register(registrar);
         guide::register(registrar);
         ammo::register(registrar);
         tiny_tnt::register(registrar);
@@ -430,6 +432,8 @@ impl Hooks for Mod {
             self.power.tick(host, event.level);
             quantum::sweep(host, event.level);
             devices::tick(host,event.level);
+            spatial::tick(host, event.level);
+            spatial::anchor_tick(host, event.level);
             autocrafting::level_tick(host, event.level);
             self.numbers.tick(host,&self.buses,&self.interfaces,&self.pattern_terminals);
             self.interfaces.tick(host, event.level);
@@ -466,6 +470,7 @@ impl Hooks for Mod {
         parts::reset();
         quantum::reset();
         fixtures::reset();
+        spatial::reset();
         self.network_status.reset();
         self.water.reset();
         self.glass.reset();
