@@ -45,12 +45,15 @@ impl Card {
 
 pub(crate) fn slot_rule(host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>, start: usize, end: usize) {
     event.max_stack = 1;
-    event.may_place &= Card::of(host, event.stack).is_some_and(|card| {
+    // AE2's own limits and those add-ons registered (api::register_upgrade), by item id.
+    let card = event.stack.item();
+    let limit = crate::api::max_upgrades(&card.id(host), event.menu);
+    event.may_place &= limit > 0 && {
         let installed = (start..end).filter(|&slot| slot != event.slot)
             .filter_map(|slot| event.context.slot(MenuContainer::Main, slot))
-            .filter(|stack| Card::of(host, stack) == Some(card)).count();
-        installed < card.limit(event.menu)
-    });
+            .filter(|stack| stack.item() == card).count();
+        installed < limit
+    };
 }
 
 pub(crate) fn count(host: &dyn Host, items: &[Option<ItemStack>], start: usize, card: Card) -> usize {

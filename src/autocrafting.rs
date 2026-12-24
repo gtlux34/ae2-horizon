@@ -260,6 +260,12 @@ pub fn crafting_now(host:&dyn Host,level:LevelRef,net:&PoweredStorage,key:&AeKey
     net.cpus.iter().flat_map(|c|job_holders(host,level,c)).filter_map(|(_,_,d)|Job::read(&d)).any(|j|!j.paused&&(j.output==*key||j.pending.get(key)>0))
 }
 
+/// A CPU of the network runs a job `requester` asked for (`ICraftingRequester.getRequestedJobs`).
+pub(crate) fn requested_by(host: &dyn Host, level: LevelRef, network: &PoweredStorage, requester: Requester) -> bool {
+    network.cpus.iter().flat_map(|cluster| job_holders(host, level, cluster))
+        .filter_map(|(_, _, data)| Job::read(&data)).any(|job| job.requester == Some(requester))
+}
+
 pub(crate) fn terminal_jobs(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Vec<crate::terminal_view::JobLine> {
     network.cpus.iter().enumerate().filter_map(|(i,cluster)| {
         let job=job_holders(host,level,cluster).into_iter().find_map(|(_,_,nbt)| Job::read(&nbt))?;
