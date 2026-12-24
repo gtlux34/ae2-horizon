@@ -1,5 +1,32 @@
 # Onde paramos no AE2 Horizon
 
+## Prévia 9 instalada · 24/12/2026
+
+**Comece aqui.** Atualize a `main` antes de trabalhar. Versão `0.8.7-preview.9` para Horizon Nightly `ee172b7`, Minecraft 26.4.1, SDK e Rust iguais aos da prévia 8. Leia [README.md](README.md), [BUILD.md](BUILD.md), [docs/API_GAPS.md](docs/API_GAPS.md) e [docs/ADDON_API.md](docs/ADDON_API.md).
+
+O [código 3989a7c](https://github.com/gtlux34/ae2-horizon/commit/3989a7c6d158dcee0641c11fbbe34775b4a8e71b) gerou `ae2_horizon-0.8.7-preview.9.hmod`, 6.685.165 bytes, SHA-256 `65b8db0bb8c8f250467df1580925214b617277b4cd9cd56707778b353769e3db`. O instalado e a cópia em `outputs` conferem com o arquivo testado. Backup da prévia 8 e da lista de mods em `2026-12-22/c/work/installed-before-preview9`. A lista de mods estava vazia na instalação. Foi habilitado apenas o AE2, preservando Jade e JEI desativados.
+
+### Integração
+
+- Merge com histórico de [#7](https://github.com/gtlux34/ae2-horizon/pull/7) e [#9](https://github.com/gtlux34/ae2-horizon/pull/9), de @thomasxd24, em `c459d3a` e `3b36a99`. O [#8 foi encerrado com agradecimento](https://github.com/gtlux34/ae2-horizon/pull/8#issuecomment-8039690658) porque a correção já estava em `dcf935d`. A [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1) acompanha as contribuições. A API abre caminho para add-ons separados. Nenhum add-on novo foi instalado.
+- A dimensão registrada pelo Horizon é `ae2_horizon:spatial_storage`. O prefixo é o ID do pacote. A Porta precisava também de `data/ae2/horizon/menu/spatial_io_port.json`. A Âncora usa tickets próprios por posição. As operações espaciais usam tickets temporários e podem acordar a dimensão com comando fixo. O carregamento manual do jogador deve sobreviver à remoção da Âncora.
+- O Horizon só aceita gravações de blocos, consultas de entidades e acesso a capacidades na dimensão em processamento. A troca usa duas etapas, uma por dimensão. Valida os dois lados, registra o estado anterior e prepara o lote. Confere novamente o conteúdo, a célula, os limites e a energia na origem antes de concluir. A energia e os dois slots entram na mesma transação. Em falha, restaura os blocos modificados e o registro do lote. O campo `ae2_spatial_status` no NBT da Porta ajuda a localizar a etapa.
+- Na API 0.1.0, os métodos de rede e de interface `insert` e `extract` agora retornam `TransferResult` em vez do inteiro da proposta original. Uma transação interna reverte a cobrança e gravações parciais em erro. A consulta `amount` usa o total em 64 bits. O add-on deve propagar o erro e cancelar operações externas que exijam a quantidade exata.
+
+### Validação
+
+- 92 testes Rust passaram, incluindo falha de persistência com confirmação da transação externa, contagem de 6.442.450.941 itens, limites da área e dados de células inválidas. Os 60 JSON desta etapa são válidos. As 12 receitas espaciais são iguais às do [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O pacote passou em `horizon-local-pack verify` e `cargo horizon-mod check`.
+- Um consumidor Rust separado compilou contra a API e passou no teste de registro de melhoria. No Windows, o linker do perfil de teste da DLL encontrou 128.778 símbolos para um limite de 65.535. O ensaio usou o mesmo código como biblioteca Rust (rlib) num manifesto temporário. Falta validar um add-on WebAssembly completo no jogo.
+- O teste em mundo isolado com JEI 0.4.9 e Jade 0.1.3 preservou uma célula formatada durante o reinício. A troca de volta recuperou o bloco de diamante e as 17 esmeraldas no slot 6 do baú. A presença do jogador impediu a captura. Uma reserva manual de chunk permaneceu após a remoção da Âncora.
+
+- O roteiro `scripts/smoke.ps1` com o AE2 sozinho verificou o último slot dos dois baús, o pavio da TNT, a recusa de rocha-mãe sem pagamento e duas transferências com bateria finita. Cada troca da área de 2×2×2 exigiu 33.750 AE, além do consumo em repouso. Com 18.000 AE a operação foi recusada e o inventário preservado. Não houve erro do AE2 nos logs finais.
+
+### Próxima sessão
+
+1. O limite de 4.096 posições por operação inclui ar, mesmo na célula 128³. Antes de ampliá-lo, medir CPU e memória em regiões densas e implementar cópia em lotes com registro de recuperação persistente. A restauração atual fica em memória durante a sessão. Saída abrupta entre as fases ainda é um risco. Teste em cópias de mundos.
+2. A prévia recusa áreas com entidades. O SDK pode informar sucesso mesmo que outro mod cancele o teleporte, e a dimensão inativa não resolve os identificadores. Implementar e testar confirmação na dimensão de chegada antes de habilitar. Faltam ticks agendados, texturas conectadas dos pilares, painel da Âncora e testes multiplayer.
+3. A instalação local e a main estão atualizadas. Não houve release nem solicitação nova ao catálogo nesta etapa. As anotações antigas a seguir são históricas.
+
 ## Prévia 8 instalada · 24/12/2026
 
 O alvo é `0.8.7-preview.8`, [Horizon ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84), Minecraft 26.4.1. Launcher local 0.2.124. Use o [SDK correspondente](https://github.com/horizon-rust/horizon/releases/tag/sdk-ee172b7b26ebc080a62d0914363e5e3c4de68c84) e Rust 1.99.1. A referência é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). A publicação 26.1.16-beta é mais recente por data, mas pertence à linha 26.1.
