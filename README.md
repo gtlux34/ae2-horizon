@@ -1,6 +1,23 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.8` para Horizon [Nightly ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84) de 24/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.9` para Horizon [Nightly ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84) de 24/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+
+## Como usar a prévia 9
+
+### Armazenamento espacial
+
+1. Monte três linhas de Pilares Espaciais partindo do mesmo canto em direções perpendiculares. Para um interior de 2×2×2, faça cada linha com quatro pilares contando o canto compartilhado. O total é de dez pilares. Deixe a Porta de E/S Espacial e a fonte de energia do lado de fora.
+2. Conecte a Porta e os pilares à rede ME. Verifique o tamanho, a eficiência e a energia necessária na tela da Porta. Cada linha de pilares compartilha um canal.
+3. Coloque uma Célula de Armazenamento Espacial de capacidade suficiente na entrada. Deixe a saída livre e aplique um pulso de redstone. Aguarde o carregamento dos chunks. A célula formatada sai com o número de série e as dimensões.
+4. Para recuperar a construção, use a célula na entrada de uma estrutura com as mesmas dimensões internas e aplique outro pulso. **A operação troca os dois volumes**. O que estiver na área de destino passa para a célula.
+
+As células 2³, 16³ e 128³ indicam o comprimento máximo de cada eixo. Nesta prévia o limite adicional é de **4.096 posições por operação**, incluindo ar. Uma área de 128×4×8 cabe no limite. A de 128×128×128 excede o que o port processa de uma vez. Antes de acionar a Porta, saia da região e retire criaturas, veículos, itens soltos e blocos indestrutíveis. A transferência de entidades fica desativada porque o Horizon só permite confirmar a posição de uma entidade na dimensão em processamento. A prévia recusa regiões que incluam a própria rede de alimentação. Faça backup antes de usar em construções importantes. Os ticks agendados de blocos não acompanham a troca. A recuperação automática de uma gravação recusada funciona durante a sessão. Uma interrupção abrupta do processo entre as duas gravações ainda exige conferir o mundo e o backup.
+
+A **Âncora Espacial** mantém carregados os chunks da rede enquanto estiver ativa. Ela gasta energia de acordo com o número de chunks e solta os que reservou quando fica offline ou é removida.
+
+### Add-ons
+
+A [API de add-ons](docs/ADDON_API.md) permite registrar dispositivos, cartões e células, consultar o estoque ME, mover recursos e solicitar fabricação. Os add-ons são pacotes separados. Esta versão inclui a API, sem instalar ME Requester, ExtendedAE ou Applied Mekanistics.
 
 ## Como usar a prévia 8
 
@@ -23,7 +40,7 @@ O guia é um resumo próprio do port. Os baús têm modelos estáticos, a TNT fi
 
 O Monitor de Fabricação agora combina a Unidade de Fabricação com o Monitor de Armazenamento. Também foram recuperadas as seis receitas de desmontagem de blocos de Certus, o cabo inteligente denso, a fundição da poeira de Pedra do Céu e uma receita alternativa de painel.
 
-As receitas que dependem dos dados da célula ou do material da fachada usam a grade de fabricação ME. A bancada comum e o JEI não oferecem essas receitas dinâmicas. O armazenamento espacial continua pendente.
+As receitas que dependem dos dados da célula ou do material da fachada usam a grade de fabricação ME. A bancada comum e o JEI não oferecem essas receitas dinâmicas.
 
 ## Terminais e automação
 

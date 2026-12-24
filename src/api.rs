@@ -26,6 +26,17 @@ pub use crate::core::{Actionable, AeKey, AmountFormat, FuzzyMode, KeyType};
 /// The version of this API (not of the mod). Semver: a new minor version only adds.
 pub const API_VERSION: &str = "0.1.0";
 
+/// A failed transfer is distinct from a successful move of zero units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferError {
+    Offline,
+    InvalidTransaction,
+    Energy,
+    Persistence,
+}
+
+pub type TransferResult = Result<i64, TransferError>;
+
 /// A block position.
 pub type Pos = [i32; 3];
 
@@ -156,16 +167,16 @@ impl MeNetwork {
     /// How much of `key` the network stores.
     pub fn amount(&self, host: &mut dyn ServerHost, key: &AeKey) -> i64 {
         let mut storage = Storage::from_network(host, self.level, &self.network);
-        i64::from(storage.extract(key, u32::MAX, Actionable::Simulate))
+        storage.amount(key)
     }
 
     /// `MEStorage.insert`: put up to `amount` of `key` into the network, in your transaction, and
     /// pay its energy (`StorageHelper.poweredInsert`). Returns how much went in. With
     /// `Actionable::Simulate` nothing changes. A result below what you need means you should
     /// abort your transaction rather than commit part of a move.
-    pub fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> i64 {
+    pub fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> TransferResult {
         let wanted = self.affordable(host, key, clamp(amount));
-        if wanted == 0 { return 0; }
+        if wanted == 0 { return Ok(0); }
         let mut storage = Storage::from_network(host, self.level, &self.network);
         let moved = storage.insert(host, key, wanted);
         self.finish(host, tx, storage, key, moved, mode)
@@ -174,9 +185,9 @@ impl MeNetwork {
     /// `MEStorage.extract`: take up to `amount` of `key` out of the network, in your transaction,
     /// and pay its energy (`StorageHelper.poweredExtraction`). Returns how much came out; put it
     /// somewhere in the same transaction.
-    pub fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> i64 {
+    pub fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> TransferResult {
         let wanted = self.affordable(host, key, clamp(amount));
-        if wanted == 0 { return 0; }
+        if wanted == 0 { return Ok(0); }
         let mut storage = Storage::from_network(host, self.level, &self.network);
         let moved = storage.extract(key, wanted, Actionable::Modulate);
         self.finish(host, tx, storage, key, moved, mode)
@@ -189,20 +200,20 @@ impl MeNetwork {
         }
     }
 
-    fn finish(&self, host: &mut dyn ServerHost, tx: &Transaction, mut storage: Storage, key: &AeKey, moved: u32, mode: Actionable) -> i64 {
-        if moved == 0 || mode == Actionable::Simulate { return i64::from(moved); }
-        let paid = match key.key_type() {
-            KeyType::Fluids => self.network.pay_fluid(host, tx, moved),
-            _ => self.network.pay(host, tx, moved),
-        };
-        if !paid { return 0; }
-        match storage.write(host, tx) {
-            Ok(changed) => {
-                for entity in changed { let _ = entity.set_changed(host); }
-                i64::from(moved)
+    fn finish(&self, host: &mut dyn ServerHost, tx: &Transaction, mut storage: Storage, key: &AeKey, moved: u32, mode: Actionable) -> TransferResult {
+        if moved == 0 || mode == Actionable::Simulate { return Ok(i64::from(moved)); }
+        commit_transfer(host, tx, |host, nested| {
+            let paid = match key.key_type() {
+                KeyType::Fluids => self.network.pay_fluid(host, nested, moved),
+                _ => self.network.pay(host, nested, moved),
+            };
+            if !paid { return Err(TransferError::Energy); }
+            let changed = storage.write(host, nested).map_err(|_| TransferError::Persistence)?;
+            for entity in changed {
+                entity.set_changed(host).map_err(|_| TransferError::Persistence)?;
             }
-            Err(()) => 0,
-        }
+            Ok(i64::from(moved))
+        })
     }
 
     /// `ICraftingService.isCraftable`: a pattern (or a level emitter with a crafting card) on the
@@ -241,6 +252,17 @@ impl MeNetwork {
     }
 }
 
+// Require the caller's transaction as parent. The nested transaction rolls
+// back even when the caller handles a persistence error and commits other work.
+fn commit_transfer(host: &mut dyn ServerHost, tx: &Transaction,
+    transfer: impl FnOnce(&mut dyn ServerHost, &Transaction) -> TransferResult,
+) -> TransferResult {
+    if host.transaction_current().as_ref() != Some(tx) {
+        return Err(TransferError::InvalidTransaction);
+    }
+    host.transaction(|h, nested| transfer(h, nested))
+}
+
 fn clamp(amount: i64) -> u32 {
     amount.clamp(0, i64::from(u32::MAX)) as u32
 }
@@ -252,9 +274,9 @@ fn clamp(amount: i64) -> u32 {
 /// without being a grid node. Each call works in your transaction.
 pub trait MeStorageAccess {
     /// `MEStorage.insert`: how much of `amount` went in.
-    fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> i64;
+    fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> TransferResult;
     /// `MEStorage.extract`: how much of `amount` came out.
-    fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> i64;
+    fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> TransferResult;
     /// `MEStorage.getAvailableStacks`.
     fn stacks(&self, host: &mut dyn ServerHost) -> Vec<(AeKey, i64)>;
 }
@@ -284,11 +306,11 @@ impl InterfaceStorage {
 }
 
 impl MeStorageAccess for InterfaceStorage {
-    fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> i64 {
-        self.network(host).map_or(0, |network| network.insert(host, tx, key, amount, mode))
+    fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> TransferResult {
+        self.network(host).ok_or(TransferError::Offline)?.insert(host, tx, key, amount, mode)
     }
-    fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> i64 {
-        self.network(host).map_or(0, |network| network.extract(host, tx, key, amount, mode))
+    fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, key: &AeKey, amount: i64, mode: Actionable) -> TransferResult {
+        self.network(host).ok_or(TransferError::Offline)?.extract(host, tx, key, amount, mode)
     }
     fn stacks(&self, host: &mut dyn ServerHost) -> Vec<(AeKey, i64)> {
         self.network(host).map_or_else(Vec::new, |network| network.stacks(host))
@@ -382,6 +404,30 @@ impl crate::grid::MeStorage for AddonCell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_persistence_undoes_charge_even_if_parent_commits() {
+        static CHARGE: AttachmentType<u32> = AttachmentType {
+            namespace: "ae2", name: "test_charge", default: || 0,
+            codec: None, copy_on_death: false, sync: false,
+        };
+        let pos = [2,64,3];
+        let holder = Holder::BlockEntity(pos);
+        let mut fake = mod_api::testing::FakeHost::new();
+        fake.level.block_entity(pos);
+        let server: &mut dyn ServerHost = &mut fake;
+        server.transaction(|host, outer| {
+            CHARGE.set(host, holder, 100).unwrap();
+            let failed = commit_transfer(host, outer, |h, _| {
+                CHARGE.set(h, holder, 25).unwrap();
+                Err(TransferError::Persistence)
+            });
+            assert_eq!(failed, Err(TransferError::Persistence));
+            assert_eq!(commit_transfer(host, outer, |_, _| Ok(0)), Ok(0));
+            Ok::<_, ()>(())
+        }).unwrap();
+        assert_eq!(CHARGE.get(server, holder).unwrap(), 100);
+    }
 
     #[test]
     fn grid_nodes_register_once_per_block() {

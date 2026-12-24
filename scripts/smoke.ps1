@@ -51,6 +51,59 @@ try {
         $result = (Invoke-HorizonControl command execute if block 12 140 0 minecraft:air run say AE2-PASS).chat -join ' '
         if ($result -notmatch 'AE2-PASS') { throw 'Tiny TNT did not break adjacent glass' }
         Write-Host 'PASS — world startup, both chest inventories and Tiny TNT'
+
+        # Three perpendicular pylon lines with a shared corner. All commands
+        # target this script's disposable game directory.
+        Invoke-HorizonControl fill 0 140 0 3 140 0 ae2:spatial_pylon | Out-Null
+        Invoke-HorizonControl fill 0 141 0 0 143 0 ae2:spatial_pylon | Out-Null
+        Invoke-HorizonControl fill 0 140 1 0 140 3 ae2:spatial_pylon | Out-Null
+        Invoke-HorizonControl setblock -1 140 0 ae2:energy_cell | Out-Null
+        Invoke-HorizonControl command data merge block -1 140 0 '{energy:190000000}' | Out-Null
+        Invoke-HorizonControl setblock -2 140 0 ae2:spatial_io_port | Out-Null
+        Invoke-HorizonControl setblock 1 141 1 minecraft:chest | Out-Null
+        Invoke-HorizonControl setblock 2 141 2 minecraft:bedrock | Out-Null
+        Invoke-HorizonControl command item replace block 1 141 1 container.6 with minecraft:emerald 17 | Out-Null
+        Invoke-HorizonControl command item replace block -2 140 0 container.0 with ae2:spatial_storage_cell_2 | Out-Null
+
+        function Invoke-SpatialPulse {
+            Invoke-HorizonControl setblock -3 140 0 minecraft:air | Out-Null
+            Invoke-HorizonControl wait 8 | Out-Null
+            Invoke-HorizonControl setblock -3 140 0 minecraft:redstone_block | Out-Null
+            Invoke-HorizonControl wait 65 | Out-Null
+            (Invoke-HorizonControl command data get block -2 140 0).chat -join ' '
+        }
+        function Assert-SpatialChest {
+            $chestData = (Invoke-HorizonControl command data get block 1 141 1 Items).chat -join ' '
+            if ($chestData -notmatch 'minecraft:emerald' -or $chestData -notmatch 'Slot: 6b' -or $chestData -notmatch 'count: 17') {
+                throw "Wrong chest contents $chestData"
+            }
+        }
+        $refusal = Invoke-SpatialPulse
+        if ($refusal -notmatch 'invalid_blocks' -or $refusal -notmatch 'Slot: 0b' -or $refusal -match 'ae2:spatial_plot') {
+            throw "Unsafe capture of protected block $refusal"
+        }
+        Assert-SpatialChest
+        $charge = (Invoke-HorizonControl command data get block -1 140 0).chat -join ' '
+        if ($charge -notmatch 'energy: (\d+)' -or [long]$Matches[1] -lt 180000000) { throw "Charge after rejection $charge" }
+        Invoke-HorizonControl setblock 2 141 2 minecraft:diamond_block | Out-Null
+        $capture = Invoke-SpatialPulse
+        if ($capture -notmatch 'complete' -or $capture -notmatch 'Slot: 1b' -or $capture -notmatch 'ae2:spatial_plot') {
+            throw "Spatial capture failed $capture"
+        }
+        $empty = (Invoke-HorizonControl command execute if block 1 141 1 minecraft:air if block 2 141 2 minecraft:air run say AE2-EMPTY).chat -join ' '
+        if ($empty -notmatch 'AE2-EMPTY') { throw 'Source was not cleared' }
+        Invoke-HorizonControl command item replace block -2 140 0 container.0 from block -2 140 0 container.1 | Out-Null
+        Invoke-HorizonControl command item replace block -2 140 0 container.1 with minecraft:air | Out-Null
+        $restore = Invoke-SpatialPulse
+        if ($restore -notmatch 'complete' -or $restore -notmatch 'Slot: 1b') { throw "Spatial restore failed $restore" }
+        Assert-SpatialChest
+        $returned = (Invoke-HorizonControl command execute if block 2 141 2 minecraft:diamond_block run say AE2-RETURNED).chat -join ' '
+        if ($returned -notmatch 'AE2-RETURNED') { throw 'Diamond block did not return' }
+        $charge = (Invoke-HorizonControl command data get block -1 140 0).chat -join ' '
+        if ($charge -notmatch 'energy: (\d+)' -or [long]$Matches[1] -gt 122500000 -or [long]$Matches[1] -lt 110000000) {
+            throw "Expected two payments of 33750 AE plus idle drain. $charge"
+        }
+        Write-Host 'PASS — protected block refused, spatial chest and diamond block round trip'
     } finally {
         $process = Get-Process -Id $launch.launch.pid -ErrorAction SilentlyContinue
         Invoke-HorizonControl quit | Out-Null

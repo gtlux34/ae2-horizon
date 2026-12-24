@@ -1,18 +1,14 @@
-//! Spatial storage (`appeng.spatial`): the `ae2:spatial_storage` level, its
+//! Spatial storage (`appeng.spatial`): the `ae2_horizon:spatial_storage` level, its
 //! plots (`SpatialStoragePlot`, `SpatialStoragePlotManager`) and the spatial
 //! storage cells that name a plot (`SpatialStorageCellItem`).
 //!
-//! The plot list is AE2's `SpatialStorageWorldData`. Horizon's level
-//! attachments belong to the level the calling code runs in, and a Spatial IO
-//! Port can stand in any dimension, so the list is kept in the block entity of
-//! a Matrix Frame at a fixed spot of the storage level, whose chunk stays
-//! loaded.
+//! The plot registry is a saved level attachment on the storage dimension.
 
 use mod_api::*;
 use std::sync::Mutex;
 
 /// `SpatialStorageDimensionIds.WORLD_ID`.
-pub(crate) const LEVEL: &str = "ae2:spatial_storage";
+pub(crate) const LEVEL: &str = "ae2_horizon:spatial_storage";
 pub(crate) const MATRIX_FRAME: &str = "ae2:matrix_frame";
 pub(crate) const PYLON: &str = "ae2:spatial_pylon";
 pub(crate) const PORT: &str = "ae2:spatial_io_port";
@@ -21,9 +17,6 @@ pub(crate) const ANCHOR: &str = "ae2:spatial_anchor";
 const REGION_SIZE: i32 = 512;
 /// `SpatialStoragePlot.MAX_SIZE`.
 pub(crate) const MAX_SIZE: i32 = 128;
-/// Where the plot list is kept: far from every plot origin (the nearest is at 192).
-pub(crate) const REGISTRY_POS: [i32; 3] = [0, 0, 0];
-
 /// `SpatialStorageCellItem.maxRegion` by tier: the 2³, 16³ and 128³ cells.
 pub(crate) const CELLS: [(&str, i32); 3] = [
     ("ae2:spatial_storage_cell_2", 2),
@@ -104,13 +97,14 @@ static PLOTS: AttachmentType<Compound> = AttachmentType {
 };
 
 /// The sizes of the plots handed out, by id; only read in the storage level's own tick.
-fn plots(host: &mut dyn ServerHost) -> Compound { PLOTS.get(host, Holder::Level).unwrap_or_default() }
+fn plots(host: &mut dyn ServerHost) -> Option<Compound> { PLOTS.get(host, Holder::Level).ok() }
 
 fn plot_size(plots: &Compound, id: i32) -> Option<[i32; 3]> {
     match plots.get(&id.to_string().as_str().into()) { Some(Tag::IntArray(s)) if s.len() == 3 => Some([s[0], s[1], s[2]]), _ => None }
 }
 
 /// `SpatialStorageWorldData.allocatePlot`: the next id never handed out.
+#[cfg(test)]
 pub(crate) fn next_plot_id(plots: &Compound) -> i32 {
     match plots.get(&"next".into()) { Some(Tag::Int(n)) => *n, _ => 0 }
 }
@@ -144,6 +138,7 @@ impl ItemPart for Cell {
 
 pub(crate) fn register(r: &mut dyn Registrar) {
     r.register_dimension("spatial_storage", dimension_settings());
+    let _ = TICKETS.set(r.register_ticket_controller("spatial",false));
     for (id, size) in CELLS {
         let key = r.item_key(id);
         r.item_part(key, Cell(size));
@@ -153,7 +148,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     let be = r.block_entity_type(PORT).blocks(&[PORT]).build();
     r.block_entity_part(&be, Port { cells: cells.clone() }).expect("register Spatial IO Port");
     r.menu_part(PORT, Port { cells });
-    r.block_container(&port, ModContainer { facing: None, slots: 2, faces: std::array::from_fn(|_| vec![0, 1]), inputs: vec![0], outputs: vec![1], menu: Some(PORT.into()) });
+    r.block_container(&port, ModContainer { slots: 2, faces: std::array::from_fn(|_| vec![0, 1]), inputs: vec![0], outputs: vec![1], menu: Some(PORT.into()) });
     let anchor = r.block_entity_type(ANCHOR).blocks(&[ANCHOR]).build();
     r.block_entity_part(&anchor, Anchor).expect("register Spatial Anchor");
     for id in [PORT, ANCHOR] {
@@ -164,6 +159,8 @@ pub(crate) fn register(r: &mut dyn Registrar) {
 
 pub(crate) fn reset() {
     QUEUE.lock().unwrap().clear();
+    *ACTIVE.lock().unwrap() = None;
+    STATUS.lock().unwrap().clear();
     STATS.lock().unwrap().clear();
     LAST.lock().unwrap().clear();
     ANCHORS.lock().unwrap().clear();
@@ -187,8 +184,16 @@ impl BlockPart for Facing {
 const HIGH: &str = "ae2_high";
 
 /// A transition waiting for its chunks (`SpatialIOPortBlockEntity.transition`).
-struct Request { dimension: String, pos: [i32; 3], ticks: u32, forced: Vec<(String, [i32; 2])> }
+#[derive(Clone)]
+struct Request { bootstrap: bool, operation:u128, age:u32, clear: Option<(Pos,Pos)>, dimension: String, pos: [i32; 3], ticks: u32, forced: Vec<(String, [i32; 2])> }
 
+static STATUS: Mutex<std::collections::BTreeMap<(String, Pos), &'static str>> = Mutex::new(std::collections::BTreeMap::new());
+
+fn status(request: &Request, stage: &'static str) {
+    STATUS.lock().unwrap().insert((request.dimension.clone(),request.pos),stage);
+}
+
+static TICKETS: std::sync::OnceLock<TicketController> = std::sync::OnceLock::new();
 static QUEUE: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 /// How long a transition waits for its chunks to load, in ticks.
 const WAIT: u32 = 200;
@@ -221,17 +226,29 @@ impl BlockEntityPart for Port {
         *e.reply = BlockEntityTickReply::Unchanged;
         let Some(level) = host.level(host.dimension()) else { return };
         let high = level.has_neighbor_signal(host, e.pos);
+        if let Some(stage) = STATUS.lock().unwrap().remove(&(host.dimension().to_owned(), e.pos)) {
+            e.entity.nbt.insert("ae2_spatial_status".into(),Tag::String(stage.into()));
+            *e.reply = BlockEntityTickReply::Changed;
+        }
         let was = matches!(e.entity.nbt.get(&HIGH.into()), Some(Tag::Int(1)));
         if high != was {
             e.entity.nbt.insert(HIGH.into(), Tag::Int(i32::from(high)));
             *e.reply = BlockEntityTickReply::Changed;
             let ready = e.entity.items.first().and_then(Option::as_ref).is_some()
                 && e.entity.items.get(1).and_then(Option::as_ref).is_none();
-            if high && ready {
+            if high && ready && host.dimension()!=LEVEL {
                 let dimension = host.dimension().to_owned();
                 let mut queue = QUEUE.lock().unwrap();
                 if !queue.iter().any(|r| r.dimension == dimension && r.pos == e.pos) {
-                    queue.push(Request { dimension, pos: e.pos, ticks: 0, forced: Vec::new() });
+                    let forced = Vec::new();
+                    e.entity.nbt.insert("ae2_spatial_status".into(),Tag::String("queued".into()));
+                    let operation = {
+                        static SERIAL: Mutex<u128> = Mutex::new(0);
+                        let mut id = SERIAL.lock().unwrap();
+                        *id += 1;
+                        *id
+                    };
+                    queue.push(Request { bootstrap:false, operation, age:0, clear: None, dimension, pos: e.pos, ticks: 0, forced });
                 }
             }
         }
@@ -262,7 +279,7 @@ impl BlockEntityPart for Port {
             for a in args { text = text.replacen("%s", a, 1); }
             text.replace("%%", "%")
         };
-        let power = |v: i64| format!("{v} AE");
+        let power = |v: i64| if v >= 1 << 60 { "∞ AE".into() } else { format!("{v} AE") };
         let lines = [
             (21.0, fmt("gui.ae2.StoredPower", &[power(join(d(0), d(1)))])),
             (31.0, fmt("gui.ae2.MaxPower", &[power(join(d(2), d(3)))])),
@@ -298,7 +315,79 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef) {
         }
         LAST.lock().unwrap().insert((dimension.clone(), pos), data);
     }
-    if dimension == LEVEL { run_queue(host, level); }
+    advance(host,level);
+    if dimension == LEVEL {
+        run_queue(host, level);
+    } else {
+        // Entity queries on a parked dimension return None. Check the source
+        // on its own tick and bind the check to the exact capture bounds.
+        let requests = std::mem::take(&mut *QUEUE.lock().unwrap());
+        let mut keep = Vec::new();
+        for mut r in requests {
+            if r.dimension == dimension && r.ticks <= WAIT {
+                let region = crate::power::spatial_network(host, level, r.pos).and_then(|grid| {
+                    let area = grid.region.filter(|a| a.valid && fits(a.inner_size(),MAX_SIZE))?;
+                    if !outside(&grid.nodes,area) || grid.storage.energy(host)<area.power {
+                        return None;
+                    }
+                    Some(area)
+                });
+                let clear = region.filter(|r| clear_box(host,level,r.min.map(|v|v+1),r.inner_size()));
+                if let Some(area) = clear {
+                    if r.clear.is_some_and(|bounds| bounds != (area.min,area.max)) {
+                        release(host,&r);
+                        status(&r,"bounds_changed");
+                        continue;
+                    }
+                    if r.clear.is_none() {
+                        let mut chunks = chunks_of(area.min,area.max);
+                        chunks.push([r.pos[0].div_euclid(16),r.pos[2].div_euclid(16)]);
+                        chunks.sort_unstable();
+                        chunks.dedup();
+                        for pos in chunks {
+                            if let (Some(c),Some(&tickets)) = (level.chunk_ref(host,pos),TICKETS.get())
+                                && c.set_transient_forced(host,tickets,r.operation,true,false) {
+                                r.forced.push((dimension.clone(),pos));
+                            }
+                        }
+                    }
+                    // Opening a level is distinct from requesting its chunks. The
+                    // server resolves an unvisited dimension through execute in.
+                    if r.clear.is_none() {
+                        if host.level(LEVEL).is_none() {
+                            host.commands().run_command("execute in ae2_horizon:spatial_storage run forceload query");
+                        }
+                        let wake = host.level(LEVEL).and_then(|l| l.chunk_ref(host,[0,0]));
+                        if let (Some(c),Some(&tickets)) = (wake,TICKETS.get()) {
+                            if c.set_transient_forced(host,tickets,r.operation,true,false) {
+                                r.forced.push((LEVEL.to_owned(),[0,0]));
+                            }
+                        }
+                    }
+                    // An unopened dimension may have no chunk handle. Run a
+                    // fixed command only for AE2's own bootstrap chunk, and
+                    // remember ownership only if it changed the forced set.
+                    if r.age == 6 && r.ticks == 0 {
+                        r.bootstrap = host.commands().run_command(
+                            "execute in ae2_horizon:spatial_storage run forceload add 0 0");
+                    }
+                    r.age += 1;
+                    if r.age>WAIT {
+                        release(host,&r);
+                        status(&r,"timeout");
+                        continue;
+                    }
+                    r.clear = Some((area.min, area.max));
+                } else {
+                    release(host,&r);
+                    status(&r, "source_busy");
+                    continue;
+                }
+            }
+            keep.push(r);
+        }
+        QUEUE.lock().unwrap().extend(keep);
+    }
 }
 
 fn chunks_of(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 2]> {
@@ -309,82 +398,175 @@ fn chunks_of(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 2]> {
     out
 }
 
-fn release(host: &mut dyn ServerHost, forced: &[(String, [i32; 2])]) {
-    for (dimension, chunk) in forced {
-        if let Some(c) = host.level(dimension).and_then(|l| l.chunk_ref(host, *chunk)) { c.set_forced(host, false); }
+fn release(host: &mut dyn ServerHost, request: &Request) {
+    if request.bootstrap {
+        host.commands().run_command("execute in ae2_horizon:spatial_storage run forceload remove 0 0");
+    }
+    let Some(&tickets)=TICKETS.get() else {return;};
+    for (dimension, chunk) in &request.forced {
+        if let Some(c) = host.level(dimension).and_then(|l| l.chunk_ref(host, *chunk)) { c.set_transient_forced(host,tickets,request.operation,false,false); }
     }
 }
 
 fn run_queue(host: &mut dyn ServerHost, storage: LevelRef) {
+    if ACTIVE.lock().unwrap().is_some() { return; }
     let requests: Vec<Request> = std::mem::take(&mut *QUEUE.lock().unwrap());
     let mut keep = Vec::new();
     for mut request in requests {
+        if ACTIVE.lock().unwrap().is_some() || request.clear.is_none() { keep.push(request); continue; }
         match step(host, storage, &mut request) {
+            Step::Staged => {}
             Step::Wait if request.ticks < WAIT => { request.ticks += 1; keep.push(request); }
-            _ => release(host, &request.forced),
+            _ => release(host, &request),
         }
     }
     QUEUE.lock().unwrap().extend(keep);
 }
 
-enum Step { Wait, Done }
+enum Step { Wait, Done, Staged }
+
+// Horizon permits writes only while that dimension is active. Stage the plot
+// in its own tick, then commit the port, AE and source on the source tick.
+// Keep one transfer in flight to prevent a second cell seeing a partial plot.
+static ACTIVE: Mutex<Option<Transition>> = Mutex::new(None);
+
+struct Transition {
+    request: Request,
+    input: ItemStack,
+    output: ItemStack,
+    original_table: Option<Compound>,
+    plot: Swap,
+    source: Swap,
+    phase: Phase,
+}
+
+enum Phase { Source, UndoSource, UndoPlot }
+
+fn advance(host: &mut dyn ServerHost, current: LevelRef) {
+    let Some(mut job) = ACTIVE.lock().unwrap().take() else { return; };
+    let r = &job.request;
+    let mut keep = true;
+    match job.phase {
+        Phase::Source if host.dimension() == r.dimension => {
+            let result = host.transaction(|host,tx| {
+                let port = host.block_entity(current,r.pos).ok_or(())?;
+                let cell = port.item_slot(host,0).map_err(|_| ())?.ok_or(())?;
+                if cell.item() != job.input.item() || cell.count()!=1 || !cell.same_components(&job.input)
+                    || port.item_slot(host,1).map_err(|_| ())?.is_some() { return Err(()); }
+                let grid = crate::power::spatial_network(host,current,r.pos).ok_or(())?;
+                let area = grid.region.filter(|area| area.valid && Some((area.min,area.max))==r.clear).ok_or(())?;
+                if !outside(&grid.nodes,area) || grid.storage.energy(host)<area.power
+                    || !clear_box(host,current,area.min.map(|x|x+1),area.inner_size()) {return Err(());}
+                if !job.source.unchanged(host) || !job.plot.matches_after(host) { return Err(()); }
+                status(r,"writing_source");
+                job.source.apply(host)?;
+                status(r,"paying");
+                if !grid.storage.pay_ae(host,tx,area.power) {return Err(());}
+                status(r,"moving_cell");
+                if port.set_item_slot(host,tx,0,None)!=Ok(true)
+                    || port.set_item_slot(host,tx,1,Some(job.output.clone()))!=Ok(true) {return Err(());}
+                Ok(())
+            });
+            if result.is_ok() {
+                status(r,"complete");
+                job.source.notify(host);
+                release(host,&r);
+                keep=false;
+            } else if job.source.rollback(host) {
+                job.phase=Phase::UndoPlot;
+            } else {
+                job.phase=Phase::UndoSource;
+            }
+        }
+        Phase::UndoSource if host.dimension() == r.dimension => {
+            if job.source.rollback(host) { job.phase=Phase::UndoPlot; }
+        }
+        Phase::UndoPlot if host.dimension() == LEVEL => {
+            if job.plot.rollback(host) && job.original_table.as_ref().is_none_or(|table|
+                PLOTS.set(host,Holder::Level,table.clone()).is_ok()) {
+                release(host,&r);
+                keep=false;
+            }
+        }
+        _ => {}
+    }
+    if keep { *ACTIVE.lock().unwrap()=Some(job); }
+}
+
+impl Swap {
+    fn unchanged(&self,host:&dyn Host)->bool {
+        self.changes.iter().all(|c| Image::read(host,c.level,c.pos).as_ref()==Some(&c.before))
+    }
+    fn matches_after(&self,host:&dyn Host)->bool {
+        self.changes.iter().all(|c| Image::read(host,c.level,c.pos).as_ref()==Some(&c.after))
+    }
+}
 
 /// One try at a queued transition (`SpatialIOPortBlockEntity.transition`,
 /// `SpatialStorageCellItem.doSpatialTransition`).
 fn step(host: &mut dyn ServerHost, storage: LevelRef, request: &mut Request) -> Step {
+    status(request,"port");
     let Some(level) = host.level(&request.dimension) else { return Step::Done };
     let Some(port) = host.block_entity(level, request.pos) else { return Step::Done };
     let (Ok(Some(cell)), Ok(None)) = (port.item_slot(host, 0), port.item_slot(host, 1)) else { return Step::Done };
     let Some(max) = max_region(&cell.item().id(host)) else { return Step::Done };
-    let Some(grid) = crate::power::spatial_network(host, level, request.pos) else { return Step::Done };
-    let Some(region) = grid.region.filter(|r| r.valid) else { return Step::Done };
-    let size = region.inner_size();
-    if size.iter().any(|&s| s > max) { return Step::Done; }
-    if grid.storage.energy(host) < region.power { return Step::Done; }
-    let mut table = plots(host);
-    let known = plot_info(&cell).filter(|(id, _)| plot_size(&table, *id).is_some());
-    if let Some((_, stored)) = known && stored != size { return Step::Done; }
-    let id = known.map_or_else(|| next_plot_id(&table), |(id, _)| id);
+    // Capability lookups (including non-creative batteries) only work on
+    // their home tick. Use checked bounds here, revalidate before charging.
+    let Some((min,max_corner)) = request.clear else {return Step::Wait;};
+    let size = std::array::from_fn(|i| max_corner[i]-min[i]-1);
+    status(request,"cell_size");
+    if !fits(size, max) || request.dimension == LEVEL || cell.count() != 1 { return Step::Done; }
+    status(request,"plot_registry");
+    let Some(mut table) = plots(host) else { return Step::Done };
+    let known = plot_info(&cell);
+    if known.is_none() && crate::wireless::data(&cell).contains_key(&PLOT.into()) { return Step::Done; }
+    let Some(id) = select_plot(&table,known,size) else { return Step::Done };
     let origin = plot_origin(id);
-    let src_min: [i32; 3] = std::array::from_fn(|i| region.min[i] + 1);
+    let src_min: [i32; 3] = min.map(|n|n+1);
     let src_max: [i32; 3] = std::array::from_fn(|i| src_min[i] + size[i] - 1);
     let dst_max: [i32; 3] = std::array::from_fn(|i| origin[i] + size[i] - 1);
     // Load both sides first (`loadEntityChunksSynchronously`); the frame is one block wider.
     let wanted: Vec<(String, [i32; 2])> = chunks_of(src_min, src_max).into_iter().map(|c| (request.dimension.clone(), c))
         .chain(chunks_of(origin.map(|v| v - 1), dst_max.map(|v| v + 1)).into_iter().map(|c| (LEVEL.to_owned(), c))).collect();
+    status(request,"loading_chunks");
     let mut ready = true;
     for (dimension, chunk) in &wanted {
         let Some(l) = host.level(dimension) else { return Step::Done };
         let Some(c) = l.chunk_ref(host, *chunk) else { return Step::Done };
-        if !c.loaded(host) {
-            ready = false;
-            if !request.forced.contains(&(dimension.clone(), *chunk)) && c.forced(host) != Some(true) && c.set_forced(host, true) {
-                request.forced.push((dimension.clone(), *chunk));
-            }
+        if dimension == LEVEL && !request.forced.contains(&(dimension.clone(), *chunk)) {
+            let Some(&tickets)=TICKETS.get() else {return Step::Done;};
+            if !c.set_transient_forced(host,tickets,request.operation,true,false) {return Step::Done;}
+            request.forced.push((dimension.clone(),*chunk));
         }
+        if !c.loaded(host) { ready=false; }
     }
     if !ready { return Step::Wait; }
+    if !clear_box(host,storage,origin,size) { status(request,"plot_busy"); return Step::Done; }
     let Some(frame) = host.block_key(MATRIX_FRAME).and_then(|k| host.block_state_default(k)) else { return Step::Done };
-    let paid = host.transaction(|host, tx| {
-        if !grid.storage.pay_ae(host, tx, region.power) { return Err(()); }
-        let Some(cell) = with_plot(cell.clone(), id, size) else { return Err(()) };
-        if port.set_item_slot(host, tx, 0, None) != Ok(true) || port.set_item_slot(host, tx, 1, Some(cell)) != Ok(true) { return Err(()); }
-        Ok(())
-    }).is_ok();
-    if !paid { return Step::Done; }
-    if known.is_none() {
-        table.insert(id.to_string().as_str().into(), Tag::IntArray(size.to_vec()));
-        table.insert("next".into(), Tag::Int(id + 1));
-        let _ = PLOTS.set(host, Holder::Level, table);
-    }
-    // The frame around the plot (`WrapInMatrixFrame`), then the swap.
-    for pos in shell(origin.map(|v| v - 1), dst_max.map(|v| v + 1)) {
-        if storage.block_state(host, pos).is_some_and(|s| host.block_states().is_air(s) == Some(true)) {
-            let _ = storage.set_block(host, pos, frame, BlockUpdateFlags::CLIENTS);
+    let Some(output) = with_plot(cell.clone(), id, size) else { return Step::Done };
+    let Some(mut swap) = Swap::plan(host,level,src_min,storage,origin,size,frame,known.is_none())
+        else { status(request,"invalid_blocks"); return Step::Done };
+    let mut source = Swap::default();
+    (source.changes,swap.changes) = swap.changes.into_iter().partition(|c| c.level==level);
+    let original_table = known.is_none().then(||table.clone());
+    status(request,"writing_plot");
+    let staged: Result<(), ()> = host.transaction(|host,_| {
+        swap.apply(host)?;
+        if known.is_none() {
+            status(request,"saving_plot");
+            table.insert(id.to_string().as_str().into(), Tag::IntArray(size.to_vec()));
+            table.insert("next".into(), Tag::Int(id + 1));
+            PLOTS.set(host, Holder::Level, table).map_err(|_| ())?;
         }
-    }
-    swap(host, (level, &request.dimension), src_min, (storage, LEVEL), origin, size);
-    Step::Done
+        Ok(())
+    });
+    let phase = if staged.is_ok() { status(request,"checking_source"); Phase::Source }
+        else if swap.rollback(host) { return Step::Done; }
+        else { Phase::UndoPlot };
+    *ACTIVE.lock().unwrap() = Some(Transition {
+        request: request.clone(), input:cell, output, original_table, plot:swap, source, phase,
+    });
+    Step::Staged
 }
 
 /// Every block on the faces of the box from `min` to `max` (`transverseEdges`).
@@ -396,52 +578,132 @@ pub(crate) fn shell(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 3]> {
     out
 }
 
-/// `SpatialStorageHelper.swapRegions`: blocks, block entities and entities trade places.
-fn swap(host: &mut dyn ServerHost, (a, a_dim): (LevelRef, &str), a_min: [i32; 3], (b, b_dim): (LevelRef, &str), b_min: [i32; 3], size: [i32; 3]) {
-    let air = host.block_key("minecraft:air").and_then(|k| host.block_state_default(k));
-    let read = |host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]| {
-        let state = level.block_state(host, pos).or(air);
-        let data = host.block_entity(level, pos).and_then(|e| e.data(host));
-        (state, data)
-    };
-    let flags = BlockUpdateFlags::CLIENTS | BlockUpdateFlags::SKIP_BLOCK_ENTITY_SIDE_EFFECTS | BlockUpdateFlags::SUPPRESS_DROPS | BlockUpdateFlags::KNOWN_SHAPE;
-    let mut placed = Vec::new();
-    for x in 0..size[0] { for y in 0..size[1] { for z in 0..size[2] {
-        let pa = [a_min[0] + x, a_min[1] + y, a_min[2] + z];
-        let pb = [b_min[0] + x, b_min[1] + y, b_min[2] + z];
-        let (sa, da) = read(host, a, pa);
-        let (sb, db) = read(host, b, pb);
-        if da.is_none() && db.is_none() && sa == sb { continue; }
-        // Take the block entities out first so nothing drops (`CachedPlane`).
-        if da.is_some() { a.remove_block_entity(host, pa); }
-        if db.is_some() { b.remove_block_entity(host, pb); }
-        if let Some(s) = sb { let _ = a.set_block(host, pa, s, flags); }
-        if let Some(s) = sa { let _ = b.set_block(host, pb, s, flags); }
-        placed.push((a, pa, db));
-        placed.push((b, pb, da));
-    } } }
-    for (level, pos, data) in &placed {
-        if let Some(data) = data && let Some(entity) = host.block_entity(*level, *pos) { let _ = entity.replace_data(host, data.clone()); }
-    }
-    // Entities, both ways at once (`TelDestination`).
-    let box_of = |min: [i32; 3]| (min.map(f64::from), std::array::from_fn::<f64, 3, _>(|i| f64::from(min[i] + size[i])));
-    let (a_lo, a_hi) = box_of(a_min);
-    let (b_lo, b_hi) = box_of(b_min);
-    let from_a = a.entities_in(host, a_lo, a_hi).unwrap_or_default();
-    let from_b = b.entities_in(host, b_lo, b_hi).unwrap_or_default();
-    for (list, offset, target) in [(from_a, std::array::from_fn::<i32, 3, _>(|i| b_min[i] - a_min[i]), b_dim), (from_b, std::array::from_fn(|i| a_min[i] - b_min[i]), a_dim)] {
-        for entity in list {
-            if entity.vehicle(host).is_some() { continue; }
-            let Some(p) = entity.position(host) else { continue };
-            let to = std::array::from_fn(|i| p[i] + f64::from(offset[i]));
-            let _ = entity.teleport_to_level(host, target, to, None);
+// The SDK journals energy, slots and block entity payloads, but not block states
+// or level changes. Read both sides before the first write and keep an undo list.
+type Pos = [i32; 3];
+const MAX_VOLUME: i32 = 4096;
+
+fn outside(nodes: &[Pos], region: Region) -> bool {
+    !nodes.iter().any(|p| (0..3).all(|i| region.min[i] < p[i] && p[i] < region.max[i]))
+}
+
+fn fits(size: Pos, tier: i32) -> bool {
+    valid_size(size) && size.iter().all(|&s| s <= tier) && size.iter().product::<i32>() <= MAX_VOLUME
+}
+
+fn select_plot(table: &Compound, existing: Option<(i32, Pos)>, size: Pos) -> Option<i32> {
+    let id = match existing {
+        Some((id, saved)) if saved == size && plot_size(table, id) == Some(size) => id,
+        Some(_) => return None,
+        None => {
+            let next = match table.get(&"next".into()) {
+                None if table.is_empty() => 0,
+                Some(Tag::Int(n)) => *n,
+                _ => return None,
+            };
+            if table.contains_key(&next.to_string().as_str().into()) { return None; }
+            next
         }
+    };
+    (0..i32::MAX).contains(&id).then_some(id)
+}
+
+#[derive(Clone, PartialEq)]
+struct Image { state: BlockState, data: Option<Compound> }
+
+impl Image {
+    fn read(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<Self> {
+        let state = level.block_state(host, pos)?;
+        let data = if host.block_states().has_block_entity(state)? {
+            Some(host.block_entity(level, pos)?.data(host)?)
+        } else { None };
+        Some(Self { state, data })
     }
-    // Neighbours learn of the change (`TriggerUpdates`).
-    for (level, pos, _) in placed {
-        if let Some(state) = level.block_state(host, pos) { let _ = level.update_neighbors(host, pos, state, NeighbourUpdate::Neighbours); }
+
+    fn put(&self, host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Result<(), ()> {
+        let flags = BlockUpdateFlags::CLIENTS | BlockUpdateFlags::SKIP_BLOCK_ENTITY_SIDE_EFFECTS
+            | BlockUpdateFlags::SUPPRESS_DROPS | BlockUpdateFlags::KNOWN_SHAPE;
+        if level.block_state(host, pos) != Some(self.state)
+            && level.set_block(host, pos, self.state, flags) != Ok(true) { return Err(()); }
+        if let Some(data) = &self.data {
+            let be = host.block_entity(level, pos).ok_or(())?;
+            let mut payload = data.clone();
+            for (axis, n) in ["x", "y", "z"].into_iter().zip(pos) {
+                if payload.contains_key(&axis.into()) { payload.insert(axis.into(), Tag::Int(n)); }
+            }
+            if !be.replace_data(host, payload.clone()).map_err(|_| ())?
+                && be.data(host) != Some(payload) { return Err(()); }
+        }
+        if level.block_state(host, pos) != Some(self.state) { return Err(()); }
+        Ok(())
     }
 }
+
+struct Change { level: LevelRef, pos: Pos, before: Image, after: Image }
+// A cross-level teleport can report success after a cancellation, while a
+// parked level cannot resolve the new handle. Refuse occupied regions.
+fn clear_box(host: &dyn Host, level: LevelRef, min: Pos, size: Pos) -> bool {
+    let max = std::array::from_fn(|i| f64::from(min[i]+size[i]));
+    level.entities_in(host, min.map(f64::from), max).is_some_and(|list| list.is_empty())
+}
+
+#[derive(Default)]
+struct Swap {
+    changes: Vec<Change>,
+    written: usize,
+}
+
+impl Swap {
+    fn plan(host: &mut dyn ServerHost, a: LevelRef, lo: Pos,
+            b: LevelRef, origin: Pos, size: Pos, frame: BlockState, fresh: bool) -> Option<Self> {
+        let mut plan = Self::default();
+        for pos in shell(origin.map(|v| v-1), std::array::from_fn(|i| origin[i]+size[i])) {
+            let before = Image::read(host, b, pos)?;
+            if before.state == frame { continue; }
+            if !host.block_states().is_air(before.state)? { return None; }
+            plan.changes.push(Change { level: b, pos, before, after: Image { state: frame, data: None } });
+        }
+        for x in 0..size[0] { for y in 0..size[1] { for z in 0..size[2] {
+            let delta = [x,y,z];
+            let pa = std::array::from_fn(|i| lo[i]+delta[i]);
+            let pb = std::array::from_fn(|i| origin[i]+delta[i]);
+            let left = Image::read(host, a, pa)?;
+            let right = Image::read(host, b, pb)?;
+            if fresh && !host.block_states().is_air(right.state)? { return None; }
+            if left.state == right.state && left.data == right.data { continue; }
+            if [left.state, right.state].into_iter().any(|s|
+                s == frame || host.block_states().destroy_speed(s).is_none_or(|v| v < 0.)) { return None; }
+            plan.changes.push(Change { level: a, pos: pa, before: left.clone(), after: right.clone() });
+            plan.changes.push(Change { level: b, pos: pb, before: right, after: left });
+        }}}
+        Some(plan)
+    }
+
+    fn apply(&mut self, host: &mut dyn ServerHost) -> Result<(), ()> {
+        for c in &self.changes {
+            self.written += 1;
+            c.after.put(host, c.level, c.pos)?;
+        }
+        Ok(())
+    }
+
+    fn rollback(&self, host: &mut dyn ServerHost) -> bool {
+        let mut ok = true;
+        for c in self.changes[..self.written].iter().rev() {
+            ok &= c.before.put(host, c.level, c.pos).is_ok();
+        }
+        ok
+    }
+
+    fn notify(&self, host: &mut dyn ServerHost) {
+        for c in &self.changes[..self.written] {
+            if let Some(state) = c.level.block_state(host,c.pos) {
+                let _ = c.level.update_neighbors(host,c.pos,state,NeighbourUpdate::Neighbours);
+            }
+        }
+    }
+}
+
 
 // --- Spatial Anchor ---------------------------------------------------------
 
@@ -488,24 +750,35 @@ pub(crate) fn anchor_tick(host: &mut dyn ServerHost, level: LevelRef) {
             let mut chunks: Vec<[i32; 2]> = grid.nodes.iter().map(|p| [p[0].div_euclid(16), p[2].div_euclid(16)]).collect();
             chunks.sort_unstable(); chunks.dedup(); chunks
         }).unwrap_or_default();
-        for chunk in held.iter().filter(|c| !wanted.contains(c)) {
-            if let Some(c) = level.chunk_ref(host, *chunk) { c.set_forced(host, false); }
+        let Some(&tickets)=TICKETS.get() else {return;};
+        let key = (dimension.clone(),pos);
+        let owner = TicketOwner::Block(pos);
+        let Some(existing) = level.mod_forced_chunks(host,tickets) else {continue;};
+        let previous:Vec<_> = existing.into_iter().filter_map(|(id,c,_)| (id==owner).then_some(c)).collect();
+        let mut owned=Vec::new();
+        for chunk in wanted {
+            if previous.contains(&chunk) || level.chunk_ref(host,chunk).is_some_and(|c|
+                c.set_mod_forced(host,tickets,owner,true,false)) { owned.push(chunk); }
         }
-        for chunk in wanted.iter().filter(|c| !held.contains(c)) {
-            if let Some(c) = level.chunk_ref(host, *chunk) { c.set_forced(host, true); }
+        for &chunk in previous.iter().filter(|c| !owned.contains(c)) {
+            if let Some(c)=level.chunk_ref(host,chunk) { c.set_mod_forced(host,tickets,owner,false,false); }
         }
-        HELD.lock().unwrap().insert((dimension.clone(), pos), wanted.clone());
-        ANCHOR_UPDATES.lock().unwrap().insert((dimension.clone(), pos), wanted);
+        HELD.lock().unwrap().insert(key.clone(), owned.clone());
+        if held != owned { ANCHOR_UPDATES.lock().unwrap().insert(key,owned); }
     }
     // A broken anchor lets its chunks go (`SpatialAnchorBlockEntity.setRemoved`).
     if level.game_time(host).is_some_and(|t| t % 40 == 0) {
         let mine: Vec<_> = HELD.lock().unwrap().iter().filter(|((d, _), _)| *d == dimension).map(|(k, v)| (k.clone(), v.clone())).collect();
         for ((_, pos), chunks) in mine {
             if crate::storage::block_is(host, level, pos, ANCHOR) { continue; }
+            let key = (dimension.clone(), pos);
+            HELD.lock().unwrap().remove(&key);
+            ANCHOR_UPDATES.lock().unwrap().remove(&key);
             for chunk in chunks {
-                if let Some(c) = level.chunk_ref(host, chunk) { c.set_forced(host, false); }
+                if let (Some(&tickets), Some(c))=(TICKETS.get(),level.chunk_ref(host,chunk)) {
+                    c.set_mod_forced(host,tickets,TicketOwner::Block(pos),false,false);
+                }
             }
-            HELD.lock().unwrap().remove(&(dimension.clone(), pos));
         }
     }
 }
@@ -618,6 +891,7 @@ pub(crate) fn region(clusters: &[Cluster]) -> Option<Region> {
         valid = valid && near(c.min, c.max) && near(c.max, c.min);
     }
     let [x, y, z]: [i32; 3] = std::array::from_fn(|i| max[i] - min[i]);
+    if [x,y,z].iter().any(|&extent| extent > MAX_SIZE + 1) { return None; }
     let required = 6.max((x * z + x * y + y * z) * 3 / 8);
     let efficiency = (f64::from(blocks) / f64::from(required)).clamp(0.0, 1.0);
     let min_power = f64::from(x) * f64::from(y) * f64::from(z) * POWER_MULTIPLIER;
@@ -658,6 +932,31 @@ mod tests {
         assert!(!region(&clusters(&bad)).unwrap().valid);
         // A single pylon is unformed.
         assert!(clusters(&[[9, 9, 9]]).is_empty());
+    }
+
+    #[test]
+    fn untrusted_cells_cannot_claim_plots_or_replace_dimensions() {
+        let mut table = Compound::new();
+        let size = [2,2,2];
+        assert_eq!(select_plot(&table, None, size), Some(0));
+        assert_eq!(select_plot(&table, Some((0,size)), size), None);
+        table.insert("0".into(), Tag::IntArray(size.to_vec()));
+        table.insert("next".into(), Tag::Int(0));
+        assert_eq!(select_plot(&table, None, size), None);
+        assert_eq!(select_plot(&table, Some((0,size)), [1,2,2]), None);
+        assert_eq!(select_plot(&table, Some((0,[1,2,2])), [1,2,2]), None);
+        assert_eq!(select_plot(&table, Some((0,size)), size), Some(0));
+        table.insert("next".into(), Tag::Int(-1));
+        assert_eq!(select_plot(&table, None, size), None);
+    }
+
+    #[test]
+    fn transition_bounds_are_checked_before_writes() {
+        assert!(fits([16;3],16));
+        assert!(fits([128,4,8],128));
+        assert!(!fits([128;3],128));
+        assert!(!fits([2,2,3],2));
+        assert!(!fits([0,2,2],16));
     }
 
     #[test]

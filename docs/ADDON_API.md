@@ -28,7 +28,7 @@ version. The names follow AE2's `appeng.api` (v26.3.3), without the inheritance.
 
 ```toml
 [dependencies]
-ae2_horizon = { version = ">=0.8.7-preview.8", reason = "Uses the ae2_horizon add-on API" }
+ae2_horizon = { version = ">=0.8.7-preview.9", reason = "Uses the ae2_horizon add-on API" }
 ```
 
 `Cargo.toml` (both crates must use the same SDK copy, so point `horizon-mod-api` at the AE2 checkout's):
@@ -62,7 +62,7 @@ from that build. A working example is
 - Server side only. Call it after the level tick (`Hooks::level_tick_post`), as the port's own buses do: a block
   entity is out of the world during its own tick.
 - `MeNetwork` is a snapshot of the network's shape: take a new one each time you work.
-- Moves happen in your `host.transaction`. A short answer means abort rather than commit half a move.
+- Moves happen in your `host.transaction`. The network and interface methods return `Result<i64, TransferError>`. `Ok(0)` means nothing moved. An energy or persistence failure rolls back the internal transaction before returning `Err`. Abort your outer transaction on a short move when you require the full amount. Each move is bounded by `u32::MAX`. The stock query uses the full `i64` count.
 - WebAssembly add-ons only. Horizon refuses a native mod that depends on a WebAssembly one (and the other way round),
   so a native add-on can't link this crate yet; see `API_GAPS.md`.
 - Registrations (`register_*`) belong in `Hooks::register`.
@@ -80,3 +80,19 @@ Para usar: declare `ae2_horizon` em `[dependencies]` do `horizon-mod.toml`, adic
 (com o mesmo SDK do checkout do AE2) e rode `cargo horizon-mod build --wasm` no add-on; instale os dois .hmod
 desse build. Regras: só no servidor, depois do tick do nível; pegue um `MeNetwork` novo a cada trabalho; mova
 dentro da sua transação; só add-ons WebAssembly por enquanto (o Horizon recusa misturar nativo e WebAssembly).
+
+### Transferências na prévia 9
+
+A primeira versão pública da API difere da proposta do PR #9. Os métodos `insert` e `extract` da rede e das interfaces retornam `Result<i64, TransferError>`. Use `?` para propagar erros. `Ok(0)` significa que a operação não moveu recursos. Em caso de falha de energia ou persistência, a transação interna desfaz os débitos e as gravações. Se a operação exigir uma quantidade exata, aborte também a transação externa quando o total for insuficiente. A consulta `amount` preserva o total em 64 bits. Cada movimento continua limitado a `u32::MAX` unidades.
+
+Exemplo de retirada com quantidade exata. O chamador deve inserir o recurso no destino dentro da mesma transação e propagar o erro se o destino recusar.
+
+```rust
+host.transaction(|h, tx| {
+    let moved = network.extract(h, tx, &key, 64, api::Actionable::Modulate)
+        .map_err(|_| ())?;
+    if moved != 64 { return Err(()); }
+    insert_into_destination(h, tx, &key, moved)?;
+    Ok(())
+})
+```

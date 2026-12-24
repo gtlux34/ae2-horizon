@@ -1,6 +1,6 @@
 # Horizon API gaps
 
-Preview 8 targets SDK `ee172b7` (Nightly 2026-12-24, Minecraft 26.4.1).
+Preview 9 targets SDK `ee172b7` (Nightly 2026-12-24, Minecraft 26.4.1).
 Earlier feature notes below were first checked with `c666da0`.
 
 ## SDK changes used by preview 8
@@ -55,16 +55,17 @@ Earlier feature notes below were first checked with `c666da0`.
 - **Charged Staff and Entropy Manipulator** (`ChargedStaffItem`, `EntropyManipulatorItem`): `ItemPart::hurt_enemy`,
   `EntityRef::hurt`, `set_remaining_fire_ticks`, `pick_with_fluids`, `LevelRef::recipe_for` (smelting) and
   `block_drops` cover them.
-- **Spatial IO** (`SpatialIOPortBlockEntity`, `SpatialStorageHelper`, `SpatialStoragePlotManager`): the storage level
-  is `Registrar::register_dimension` with an empty flat generator; `LevelRef::chunk_ref` plus `ChunkRef::set_forced`
-  and `loaded` replace `loadEntityChunksSynchronously` (the move waits a few ticks for the chunks instead of loading
-  them on the spot); blocks move with `remove_block_entity`, `set_block` (`SKIP_BLOCK_ENTITY_SIDE_EFFECTS`) and
-  `BlockEntityRef::replace_data`; entities with `EntityRef::teleport_to_level`. The plot list is a level attachment of
-  the storage level, written only from that level's own tick. Scheduled block ticks in the moved region are not
-  carried over (AE2's `CachedPlane` moves them); minor, not filed.
-- **Spatial Anchor** (`SpatialAnchorBlockEntity`): `ChunkRef::set_forced` holds the grid's chunks. It is the
-  world's `/forceload` state rather than a ticket the mod owns, so the port releases the chunks itself when the
-  anchor goes offline or is broken. The anchor's overlay and statistics screen are not ported.
+- **Spatial IO** uses `ae2_horizon:spatial_storage`. Horizon prefixes dimensions with the mod ID.
+  Block writes and entity lookups require the level in place. The transfer preflights both regions,
+  stages the plot on its tick, verifies the snapshots, then commits the source, power and inventory
+  on the source tick. Block writes are manually reversible. The undo list is in memory and survives
+  a failed operation during play, but cannot recover through a process crash. Occupied boxes are
+  rejected because a cross-level teleport can report true on cancellation and replaces the handle.
+  Pending block ticks are not copied. Transfers are bounded to 4,096 positions in this preview.
+- **Spatial Anchor** uses per-block `TicketOwner` entries on AE2's registered ticket controller.
+  Temporary spatial operations request transient tickets. A newly created dimension may need a
+  bootstrap through the server's fixed `execute in` command. Only a bootstrap reservation created
+  by this request is released. The anchor overlay and statistics screen remain pending.
 - **Tiny TNT** uses a stationary block entity for the fuse in preview 8. The new SDK includes
   `general_entity_tick`. A moving primed entity would also need collision, rendering and a save/load
   test for a partially spent fuse.

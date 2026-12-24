@@ -11,5 +11,5 @@ The release archive includes the Rust source, lockfile, data, visual assets and 
 After building the package, run `pwsh -File scripts/smoke.ps1` with the pinned Nightly installed.
 Use `-Runtime` for another installation directory or `-Package` for a different build.
 The test launches the client offscreen, loads the package alone, checks both sky stone
-chests and the Tiny TNT fuse, and quits. It leaves a temporary game directory with logs
+chests, the Tiny TNT fuse, rejection of a protected block and a spatial storage round trip, then quits. It leaves a temporary game directory with logs
 at the path printed on startup. No existing worlds or launcher settings are used.

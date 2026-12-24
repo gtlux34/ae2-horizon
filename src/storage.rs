@@ -337,6 +337,16 @@ impl MeStorage for CreativeCell {
     fn as_any(&mut self)->&mut dyn std::any::Any {self}
 }
 #[test]
+fn amounts_span_multiple_creative_cells_without_u32_truncation() {
+    let key = AeKey::item("minecraft:stone", "", 0, 0);
+    let mut storage = Storage { cells: Vec::new(), external: Vec::new(), network: NetworkStorage::new() };
+    for i in 0..3 {
+        storage.network.mount(i,0,Box::new(CreativeCell(vec![key.clone()])));
+    }
+    assert_eq!(storage.amount(&key), 3 * i64::from(i32::MAX));
+}
+
+#[test]
 fn creative_supplies_only_configured_resources() {
     let key=AeKey::item("minecraft:stone","",0,0);
     let mut cell=CreativeCell(vec![key.clone()]);
@@ -628,6 +638,10 @@ impl Storage {
 
     pub(crate) fn has_cells(&self) -> bool {
         !self.cells.is_empty() || !self.external.is_empty()
+    }
+
+    pub(crate) fn amount(&mut self, key: &AeKey) -> i64 {
+        self.network.contents().get(key)
     }
 
     pub(crate) fn entries(&mut self) -> Vec<(AeKey, i64)> {
