@@ -1,8 +1,31 @@
 # Onde paramos no AE2 Horizon
 
-## Prévia 8 em validação · 23/12/2026
+## Prévia 8 instalada · 24/12/2026
 
-Base NeoForge 26.4.1-alpha no Horizon Nightly c666da0. Os 80 testes Rust passaram. Esta etapa inclui Célula Criativa, baús, Prensa de Nomes, Guia, TNT pequena, Aplicador de Cores, Canhão de Matéria e 32 tintas. A validação no jogo inclui versões locais do Jade 0.1.3 e JEI 0.4.9 recompiladas para o SDK do perfil. A instalação anterior continua intacta durante os testes.
+O alvo é `0.8.7-preview.8`, [Horizon ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84), Minecraft 26.4.1. Launcher local 0.2.124. Use o [SDK correspondente](https://github.com/horizon-rust/horizon/releases/tag/sdk-ee172b7b26ebc080a62d0914363e5e3c4de68c84) e Rust 1.99.1. A referência é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). A publicação 26.1.16-beta é mais recente por data, mas pertence à linha 26.1.
+
+O [README](README.md) descreve o Guia de dez capítulos, as ferramentas, cartões, 32 tintas, Prensa de Nomes, Célula Criativa, baús e TNT pequena. A migração trocou o campo de orientação dos buffers por `block_energy_facing`, adaptou as posições dos slots, usou `slot_highlight_draw` e `compute_hand_fov` e incluiu o ícone da célula criativa na lista de mods. Leia [BUILD.md](BUILD.md) antes de compilar. Rode o teste no cliente além dos testes Rust.
+
+### Pacote e testes
+
+O [código dcf935d](https://github.com/gtlux34/ae2-horizon/commit/dcf935d6cca7bd27c73c33e692dbcf771a4d298c) gerou `ae2_horizon-0.8.7-preview.8.hmod` (6.573.640 bytes, SHA-256 `c0b0f09c09ed8b6e45ac4144c8235ef77d5f10506eda86c893bb1abd0ea87ed0`). O perfil do Horizon ficou com uma única versão do AE2 habilitada. A cópia em `outputs` e o pacote instalado têm o mesmo hash do teste. O backup da 7 está em `2026-12-22/c/work/installed-before-preview8` no workspace local. A atualização foi enviada à main, sem nova release ou pedido ao catálogo.
+
+- Passaram 80 testes Rust, a leitura do pacote, `cargo horizon-mod check` e `scripts/smoke.ps1` com o AE2 sozinho. Os 164 JSON alterados na primeira etapa da prévia são válidos. Das 39 receitas, 37 têm o mesmo caminho na referência e correspondem após substituir tags de ferro, corantes e pó de pedra luminosa pelos ingredientes vanilla. Há duas receitas adaptadas da prensa, uma por faca.
+- Em um mundo descartável PT-BR na Nightly ee172b7, o Jade 0.1.3 original identificou o Baú de Pedra do Céu e a tinta luminosa. O botão + do JEI 0.4.9 original transferiu duas tábuas para o Terminal de Fabricação ME e a saída mostrou quatro gravetos. Nenhum desses mods foi substituído. O teste também abriu os dois baús e o capítulo Pintura do Manual e mostrou o novo destaque no primeiro slot do baú.
+- A célula criativa forneceu 64 esmeraldas e manteve a oferta. Duas prensas deram o nome “Rede Azul” a um diamante. O Aplicador pintou lã de vermelho por 100 AE. O Canhão quebrou vidro e aplicou tinta luminosa ciano em disparos separados de 1.600 AE. A TNT ativada por redstone destruiu o vidro vizinho.
+- Após fechar e reabrir o mundo, continuaram presentes as três maçãs no último slot do baú, o filtro da célula, a oferta de esmeraldas, o diamante renomeado, a lã, a tinta e o Canhão com dois cartões de Energia, dois de Aceleração, quatro bolas e 198.400 AE. O Carregador transformou um livro em Manual. Os logs não mostraram erros do mod. Houve um aviso de desconexão do Horizon ao encerrar o segundo cliente.
+
+### Revisão de contribuições de @thomasxd24
+
+Obrigado a @thomasxd24 pelo diagnóstico da inicialização e pelas propostas. Os PRs abaixo foram lidos sem merge. A revisão de código não substitui testes das branches na nova Nightly.
+
+- [#8](https://github.com/gtlux34/ae2-horizon/pull/8) — registro duplicado dos dois baús e da TNT. Na main a lógica de colocação/interação ficou em tipos separados da entidade de bloco. O PR elimina o registro explícito. Evite aplicar as duas estratégias juntas.
+- [#7](https://github.com/gtlux34/ae2-horizon/pull/7) — base para o armazenamento espacial da prévia 9. Em `src/spatial.rs` a cobrança e a passagem da célula à saída são confirmadas antes da gravação de PLOTS e da troca. Há falhas ignoradas na alteração de blocos, dados e teleporte. Antes de integrar, validar origem e destino, implementar recuperação de troca parcial e testar interrupção e recarga com inventários e entidades. Medir a duração da operação de 128³ blocos.
+- [#9](https://github.com/gtlux34/ae2-horizon/pull/9) e [issue #1](https://github.com/gtlux34/ae2-horizon/issues/1) — API para ME Requester, ExtendedAE e Applied Mekanistics. Em `src/api.rs`, separar falha de gravação de quantidade zero em `finish`. Testar reversão da cobrança se o add-on falhar ao persistir a célula. A consulta `amount` usa extração simulada limitada a `u32::MAX` apesar do retorno `i64`. Conferir a contagem numa rede maior e testar o add-on de exemplo no SDK atual.
+
+### Próxima sessão
+
+Atualize a main antes de continuar. Em dcf935d a simulação de merge dos PRs #7 e #9 indicou conflito em `docs/API_GAPS.md`, e a do #8 em `src/guide.rs` e `src/tiny_tnt.rs`. Revise as mudanças de SDK ao atualizar as branches. Seguem pendentes o teste em multiplayer, o guia completo, a animação das tampas, a TNT móvel e o disparo por ejetores. A API nova inclui `general_entity_tick`. As instruções das versões anteriores abaixo são históricas.
 
 ## Prévia 7 instalada · 23/12/2026
 
