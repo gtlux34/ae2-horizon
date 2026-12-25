@@ -149,8 +149,7 @@ fn read_stack(h: &dyn Host, c: &Compound, k: &str) -> Option<ItemStack> {
     let item = ItemStack::from_nbt(h, s)?;
     (item.count() == 1 && max_region(&item.item().id(h)).is_some()).then_some(item)
 }
-fn normalized(i: &Image, p: Pos) -> Image {
-    let mut result = i.clone();
+fn normalized(mut result: Image, p: Pos) -> Image {
     if let Some(data) = &mut result.data {
         for (key, v) in ["x", "y", "z"].into_iter().zip(p) {
             if data.contains_key(&key.into()) {
@@ -164,7 +163,14 @@ pub(super) fn matches(h: &dyn Host, c: &Change, after: bool) -> bool {
     let Some(found) = Image::read(h, c.level, c.pos) else {
         return false;
     };
-    normalized(&found, c.pos) == normalized(if after { &c.after } else { &c.before }, c.pos)
+    let expected = if after { &c.after } else { &c.before };
+    if found.state != expected.state {
+        return false;
+    }
+    found.data == expected.data
+        || (found.data.is_some()
+            && expected.data.is_some()
+            && normalized(found, c.pos) == normalized(expected.clone(), c.pos))
 }
 pub(super) fn batch(h: &mut dyn ServerHost, swap: &mut Swap) -> Result<bool, ()> {
     let end = (swap.written + BATCH).min(swap.changes.len());
@@ -250,6 +256,15 @@ fn recover(h: &mut dyn ServerHost, l: LevelRef, c: &Compound) -> Option<bool> {
         Some(Tag::Compound(v)) => Some(v.clone()),
         _ => return None,
     };
+    if with_plot(input.clone(), id, size).as_ref() != Some(&output)
+        || match &table {
+            Some(old) => select_plot(old, None, size) != Some(id) || plot_info(&input).is_some(),
+            None => plot_info(&input) != Some((id, size)),
+        }
+    {
+        status(&request, "recovery_conflict");
+        return None;
+    }
     let slots = (port.item_slot(h, 0).ok()?, port.item_slot(h, 1).ok()?);
     let phase = match slots {
         (Some(s), None) if s == input => Phase::Recover(false),
@@ -290,6 +305,48 @@ fn recover(h: &mut dyn ServerHost, l: LevelRef, c: &Compound) -> Option<bool> {
         phase,
     });
     Some(true)
+}
+
+// A fresh cell changes exactly two registry entries. Checking only the plot
+// size could discard allocations created after the journal was written.
+pub(super) fn registry_matches(
+    current: &Compound,
+    original: Option<&Compound>,
+    id: i32,
+    size: Pos,
+    committed: bool,
+) -> bool {
+    let Some(old) = original else {
+        return select_plot(current, Some((id, size)), size) == Some(id);
+    };
+    if select_plot(old, None, size) != Some(id) {
+        return false;
+    }
+    if !committed && current == old {
+        return true;
+    }
+    let mut expected = old.clone();
+    expected.insert(id.to_string().as_str().into(), Tag::IntArray(size.to_vec()));
+    expected.insert("next".into(), Tag::Int(id + 1));
+    current == &expected
+}
+
+#[test]
+fn recovery_preserves_unrelated_allocations() {
+    let old = Compound::new();
+    let size = [2, 2, 2];
+    assert!(registry_matches(&old, Some(&old), 0, size, false));
+    assert!(!registry_matches(&old, Some(&old), 0, size, true));
+    let mut staged = old.clone();
+    staged.insert("0".into(), Tag::IntArray(size.to_vec()));
+    staged.insert("next".into(), Tag::Int(1));
+    assert!(registry_matches(&staged, Some(&old), 0, size, true));
+    assert!(registry_matches(&staged, Some(&old), 0, size, false));
+    staged.insert("1".into(), Tag::IntArray(size.to_vec()));
+    staged.insert("next".into(), Tag::Int(2));
+    assert!(!registry_matches(&staged, Some(&old), 0, size, false));
+    assert!(!registry_matches(&staged, Some(&old), 0, size, true));
+    assert!(registry_matches(&staged, None, 0, size, true));
 }
 
 pub(super) fn ready(h: &mut dyn ServerHost, l: LevelRef) -> bool {

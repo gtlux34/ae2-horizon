@@ -566,7 +566,7 @@ impl Storage {
         let mut holders=std::collections::HashSet::new();
         for &link in &access.links {
             if let Some((far,remote))=crate::quantum::remote(host,link){
-                for p in remote {
+                for &p in remote.iter() {
                     if !holders.contains(&(far,p)) && far.block_state(host,p).is_some_and(|s|
                         matches!(s.block().id(host).as_str(),crate::DRIVE|crate::devices::CHEST)
                         &&s.property(&host.block_states(),"powered").ok().flatten()==Some("true")){
@@ -577,7 +577,7 @@ impl Storage {
         }
         let mut storage=Self {cells:Vec::new(),external:Vec::new(),network:NetworkStorage::new()};
         Self::mount_drives(&mut storage,host,holders);
-        storage.entries()
+        storage.unsorted_entries()
     }
 
     fn mount_drives(storage:&mut Self,host:&mut dyn ServerHost,holders:impl IntoIterator<Item=(LevelRef,[i32;3])>){
@@ -683,8 +683,12 @@ impl Storage {
         self.network.contents().get(key)
     }
 
+    pub(crate) fn unsorted_entries(&mut self) -> Vec<(AeKey, i64)> {
+        self.network.contents().iter().map(|(key, count)| (key.clone(), count)).collect()
+    }
+
     pub(crate) fn entries(&mut self) -> Vec<(AeKey, i64)> {
-        let mut entries: Vec<_> = self.network.contents().iter().map(|(key, count)| (key.clone(), count)).collect();
+        let mut entries = self.unsorted_entries();
         entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         entries
     }

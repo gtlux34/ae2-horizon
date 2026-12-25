@@ -460,6 +460,13 @@ struct Transition {
     phase: Phase,
 }
 
+impl Transition {
+    fn undo_plot(&self, host: &mut dyn ServerHost) -> bool {
+        self.plot.rollback(host) && self.original_table.as_ref().is_none_or(|table|
+            PLOTS.set(host,Holder::Level,table.clone()).is_ok())
+    }
+}
+
 enum Phase { Plot, Source, UndoSource, UndoPlot, Recover(bool) }
 
 fn advance(host: &mut dyn ServerHost, current: LevelRef) {
@@ -479,15 +486,21 @@ fn advance(host: &mut dyn ServerHost, current: LevelRef) {
                 let restored=job.source.changes.iter().all(|c|journal::matches(host,c,committed));
                 let safe=job.plot.changes.iter().all(|c|journal::matches(host,c,true)||(!committed&&journal::matches(host,c,false)));
                 let Some((id,size))=plot_info(&job.output) else{journal::conflict(host,r);return;};
-                let table_ok=plots(host).is_some_and(|t|plot_size(&t,id)==Some(size)||(!committed&&Some(&t)==job.original_table.as_ref()));
+                let table_ok=plots(host).is_some_and(|t|journal::registry_matches(&t,job.original_table.as_ref(),id,size,committed));
                 if !(valid&&restored&&safe&&table_ok&&clear_box(host,current,plot_origin(id),size)){
                     journal::conflict(host,r);return;
                 }
                 if committed {
                     status(r,"recovered_commit");journal::finish(host,r);release(host,r);keep=false;
                 }else{
+                    // Revalidate the input and source on each retry, on the same tick as the undo.
                     job.plot.written=job.plot.changes.len();
-                    job.phase=Phase::UndoPlot;
+                    if job.undo_plot(host) {
+                        status(r,"rolled_back");
+                        journal::finish(host,r);
+                        release(host,r);
+                        keep=false;
+                    }
                 }
             }
         }
@@ -545,11 +558,12 @@ fn advance(host: &mut dyn ServerHost, current: LevelRef) {
             if job.source.rollback(host) { job.phase=Phase::UndoPlot; }
         }
         Phase::UndoPlot if host.dimension() == LEVEL => {
-            if !job.plot.changes[..job.plot.written].iter().all(|c|journal::matches(host,c,true)||journal::matches(host,c,false)){
+            let Some((id,size))=plot_info(&job.output) else{journal::conflict(host,r);return;};
+            if !plots(host).is_some_and(|t|journal::registry_matches(&t,job.original_table.as_ref(),id,size,false))
+                || !job.plot.changes[..job.plot.written].iter().all(|c|journal::matches(host,c,true)||journal::matches(host,c,false)){
                 journal::conflict(host,r);return;
             }
-            if job.plot.rollback(host) && job.original_table.as_ref().is_none_or(|table|
-                PLOTS.set(host,Holder::Level,table.clone()).is_ok()) {
+            if job.undo_plot(host) {
                 status(r,"rolled_back");
                 journal::finish(host,r);
                 release(host,&r);

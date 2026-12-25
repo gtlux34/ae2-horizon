@@ -9,7 +9,7 @@
 
 use mod_api::*;
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 type Pos = [i32; 3];
 
@@ -93,7 +93,7 @@ pub(crate) fn connects(host: &dyn Host, level: LevelRef, pos: Pos, side: Directi
 
 type Endpoint = (&'static str, Pos);
 type BridgeMap = HashMap<&'static str, HashMap<Pos, Bridge>>;
-type Exports = HashMap<Endpoint, Vec<Pos>>;
+type Exports = HashMap<Endpoint, Arc<[Pos]>>;
 static ONLINE: LazyLock<Mutex<Exports>> = LazyLock::new(Default::default);
 
 fn twin(all: &BridgeMap, dim: &str, pos: Pos) -> Option<Endpoint> {
@@ -118,7 +118,7 @@ pub(crate) fn partner(dimension: &str, pos: Pos) -> Option<Pos> {
 pub(crate) fn begin_power(dim: &str) {
     ONLINE.lock().unwrap().retain(|(d, _), _| *d != dim);
 }
-pub(crate) fn export(dim: &'static str, center: Pos, drives: Vec<Pos>) {
+pub(crate) fn export(dim: &'static str, center: Pos, drives: Arc<[Pos]>) {
     ONLINE.lock().unwrap().insert((dim, center), drives);
 }
 fn live(h: &dyn Host, dim: &str, center: Pos, bridge: &Bridge) -> Option<LevelRef> {
@@ -136,7 +136,7 @@ fn live(h: &dyn Host, dim: &str, center: Pos, bridge: &Bridge) -> Option<LevelRe
         && frequency(&stack) == Some(bridge.frequency))
     .then_some(level)
 }
-pub(crate) fn remote(h: &dyn Host, center: Pos) -> Option<(LevelRef, Vec<Pos>)> {
+pub(crate) fn remote(h: &dyn Host, center: Pos) -> Option<(LevelRef, Arc<[Pos]>)> {
     let dim = h.dimension();
     let (target, local, other) = {
         let all = BRIDGES.lock().unwrap();
@@ -469,7 +469,7 @@ impl BlockEntityPart for Chamber {
         } else if let Some((d, p)) = target {
             let online = ONLINE.lock().unwrap();
             let local = online.contains_key(&(dim, e.pos));
-            let other = online.get(&(d, p)).map(Vec::len);
+            let other = online.get(&(d, p)).map(|list| list.len());
             drop(online);
             if !local {
                 (3, 0)

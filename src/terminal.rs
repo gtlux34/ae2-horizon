@@ -486,17 +486,68 @@ impl Session {
     }
 }
 
+// Keep the local count from the same sample used to sort and filter the page.
+// Reopening NetworkStorage::contents per icon clones the entire local index.
+fn merge_remote(
+    stock: &mut HashMap<AeKey, i64>,
+    entries: impl IntoIterator<Item = (AeKey, i64)>,
+) -> HashMap<AeKey, (i64, i64)> {
+    let mut remote = HashMap::new();
+    for (key, amount) in entries {
+        if amount <= 0 { continue; }
+        let local = stock.get(&key).copied().unwrap_or(0);
+        if local == 0 { stock.insert(key.clone(), amount); }
+        remote.insert(key, (amount, local));
+    }
+    remote
+}
+
+#[test]
+fn quantum_counts_preserve_local_quantities_and_variants() {
+    let local = AeKey::item("minecraft:diamond", "", 0, 0);
+    let other = AeKey::item("minecraft:diamond", "named", 0, 0);
+    let empty = AeKey::item("minecraft:coal", "", 0, 0);
+    let mut stock = HashMap::from([(local.clone(), 3)]);
+    let remote = merge_remote(&mut stock, [(local.clone(), 9), (other.clone(), 7), (empty.clone(), 0)]);
+    assert_eq!(remote[&local], (9, 3));
+    assert_eq!(stock[&local], 3);
+    assert_eq!(remote[&other], (7, 0));
+    assert_eq!(stock[&other], 7);
+    assert!(!stock.contains_key(&empty));
+}
+
+#[test]
+fn remote_page_counts_match_repeated_local_samples() {
+    use crate::core::KeyCounter;
+    use std::time::Instant;
+    let mut totals = KeyCounter::new();
+    let keys: Vec<_> = (0..2000).map(|n| AeKey::item("minecraft:stone", &format!("v{n}"), 0, 0)).collect();
+    for (i,k) in keys.iter().enumerate() { totals.add(k, 1+i as i64); }
+    let page = &keys[..36];
+    let sample = || {
+        let mut snapshot = totals.clone();
+        snapshot.remove_zeros();
+        snapshot
+    };
+    // Compare the count lookup work only. No timing threshold on CI.
+    let start = Instant::now();
+    let old = page.iter().map(|k| sample().get(k)).collect::<Vec<_>>();
+    let before = start.elapsed();
+    let mut stock = totals.iter().map(|(k,v)| (k.clone(),v)).collect();
+    let start = Instant::now();
+    let remote = merge_remote(&mut stock, page.iter().cloned().map(|k| (k,7)));
+    let current = page.iter().map(|k| remote[k].1).collect::<Vec<_>>();
+    eprintln!("36 remote rows / 2000 local variants, repeated snapshots {before:?}, merged counts {:?}", start.elapsed());
+    assert_eq!(old, current);
+}
+
 pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], viewer:Option<u128>, access: Option<&PoweredStorage>,
     query: &Query, slots: usize, view: &mut View, previous: &[Option<AeKey>],
 ) -> (Vec<Option<ItemStack>>, Vec<Option<AeKey>>) {
     let mut storage = access.map(|network| Storage::from_network(host, level, network));
-    let mut stock: HashMap<_, _> = storage.as_mut().map_or_else(Vec::new, Storage::entries).into_iter().collect();
+    let mut stock: HashMap<_, _> = storage.as_mut().map_or_else(Vec::new, Storage::unsorted_entries).into_iter().collect();
     let craftable: HashSet<_> = access.into_iter().flat_map(|network| crate::autocrafting::craftables(host, level, network)).collect();
-    let remote: HashMap<_,_> = access.into_iter().flat_map(|net| Storage::remote_stock(host,net))
-        .filter(|(_,n)| *n > 0).collect();
-    for (key,&amount) in &remote {
-        stock.entry(key.clone()).or_insert(amount);
-    }
+    let remote = merge_remote(&mut stock, access.into_iter().flat_map(|net| Storage::remote_stock(host,net)));
     for key in &craftable { stock.entry(key.clone()).or_insert(0); }
     let filters=viewer.map(|player| crate::view_cell::filters(host,player)).unwrap_or_default();
     view.active_filters=filters.len() as u8;
@@ -507,7 +558,7 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
         terminal_view::StockFilter::Craftable => craftable.contains(key),
     });
     stock.retain(|key,_|match query.resource_filter{1=>key.key_type()==crate::core::KeyType::Items,2=>key.key_type()==crate::core::KeyType::Fluids,_=>true});
-    let mut entries = arrange(host, stock.into_iter().collect(), query);
+    let mut entries = arrange(host, stock, query);
     if query.pin_craftable { entries.sort_by_key(|e| !craftable.contains(&e.key)); }
     view.sequence = query.sequence;
     view.filter = query.filter;
@@ -541,8 +592,7 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
         let Some(entry) = entry else { continue; };
         let can_craft = craftable.contains(&entry.key);
         let fluid=entry.key.key_type()==crate::core::KeyType::Fluids;
-        let far = remote.get(&entry.key).copied().unwrap_or_default();
-        let local = if far>0 {storage.as_mut().map_or(0, |s| s.amount(&entry.key))} else {entry.count};
+        let (far, local) = remote.get(&entry.key).copied().unwrap_or((0, entry.count));
         let mut stack = if fluid || matches!(entry.key.key_type(),crate::core::KeyType::Custom(_)) { entry.stack } else {display_stack(host, entry.stack, local, can_craft)};
         if far>0 {
             let mut lore=stack.lore(host);
@@ -576,11 +626,13 @@ struct Entry {
     localized_rank: usize,
 }
 
-fn arrange(host: &dyn ServerHost, entries: Vec<(AeKey, i64)>, query: &Query) -> Vec<Entry> {
+fn arrange(host: &dyn ServerHost, entries: HashMap<AeKey, i64>, query: &Query) -> Vec<Entry> {
     let search = query.search.trim().to_lowercase();
     let aliases: HashSet<_> = query.matching_ids.iter().copied().collect();
     let ranks: HashMap<_, _> = query.localized_order.iter().enumerate().map(|(rank, &id)| (id, rank)).collect();
     let mut shown: Vec<_> = entries.into_iter().filter_map(|(key, count)| {
+        if let Some(namespace) = search.strip_prefix('@')
+            && !terminal_view::namespace(key.id()).contains(namespace) { return None; }
         let stack = if matches!(key.key_type(),crate::core::KeyType::Custom(_)){
             crate::api::custom_icon(host,&key,count)?
         }else if key.key_type()==crate::core::KeyType::Fluids {
@@ -590,9 +642,7 @@ fn arrange(host: &dyn ServerHost, entries: Vec<(AeKey, i64)>, query: &Query) -> 
             .map_or_else(|| terminal_view::default_name(key.id(), |key| host.translate(key)), |text| text.render(host))
             .to_lowercase();
         let protocol_id = if aliases.is_empty() && ranks.is_empty() { None } else { terminal_view::item_registry_id(host, key.id()) };
-        let matches = if let Some(namespace) = search.strip_prefix('@') {
-            terminal_view::namespace(key.id()).contains(namespace)
-        } else {
+        let matches = search.starts_with('@') || {
             name.contains(&search) || key.id().contains(&search)
                 || matches!(key.key_type(),crate::core::KeyType::Custom(kind) if kind.contains(&search)||crate::api::resource_type(kind).is_some_and(|t|t.unit.to_lowercase().contains(&search)))
                 || key.id().replace('_', " ").contains(&search)

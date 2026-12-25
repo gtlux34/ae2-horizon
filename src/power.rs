@@ -820,14 +820,8 @@ fn distribute(
     };
 
     grid.update_cells(host);
-    if powered {
-        for (&pos,&kind) in nodes {
-            if kind==Kind::Quantum && channels.active(pos) && crate::storage::block_is(host,level,pos,crate::quantum::LINK) {
-                let drives=nodes.iter().filter_map(|(&p,&k)|(matches!(k,Kind::Drive|Kind::Chest)&&channels.active(p)).then_some(p)).collect();
-                crate::quantum::export(host.dimension(),pos,drives);
-            }
-        }
-    }
+    // Lazily share one drive list across every active link on this grid.
+    let mut quantum_drives: Option<std::sync::Arc<[Pos]>> = None;
     let room = grid.room(host) > 0;
     let mut tunnels = Vec::new();
     let mut spatial_valid: Option<bool> = None;
@@ -838,6 +832,11 @@ fn distribute(
         }
         let online = powered && channels.active(pos);
         match kind {
+            Kind::Quantum if online && crate::storage::block_is(host,level,pos,crate::quantum::LINK) => {
+                let drives = quantum_drives.get_or_insert_with(|| nodes.iter().filter_map(|(&p,&k)|
+                    (matches!(k,Kind::Drive|Kind::Chest) && channels.active(p)).then_some(p)).collect());
+                crate::quantum::export(host.dimension(),pos,drives.clone());
+            }
             Kind::Controller => {
                 let state = if !powered { "offline" } else if channels.grid.controller_state == grid::ControllerState::ControllerConflict { "conflicted" } else { "online" };
                 set_property(host, pos, "state", state);

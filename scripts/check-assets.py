@@ -1,0 +1,98 @@
+"""Check model and texture references using the game's prepared resource directory."""
+import json
+import os
+import re
+from pathlib import Path
+import struct
+
+root = Path(__file__).resolve().parents[1] / "assets"
+vanilla = Path(os.environ["AE2_TEST_RESOURCES"]) / "assets"
+ae2 = root / "ae2"
+
+
+def read(file):
+    return json.loads(file.read_text(encoding="utf8"))
+
+
+def asset(folder, key, ext=".json"):
+    ns, sep, name = key.partition(":")
+    if not sep:
+        ns, name = "minecraft", ns
+    return (vanilla if ns == "minecraft" else root) / ns / folder / (name + ext)
+
+
+def references(value):
+    if isinstance(value, list):
+        for child in value:
+            yield from references(child)
+    elif isinstance(value, dict):
+        for k, child in value.items():
+            if k == "model" and isinstance(child, str):
+                yield child
+            yield from references(child)
+
+
+def check_model(key):
+    seen = set()
+    textures = {}
+    elements = None
+    while key and key != "builtin/generated":
+        path = asset("models", key)
+        assert path not in seen, path
+        seen.add(path)
+        model = read(path)
+        textures = {**model.get("textures", {}), **textures}
+        if elements is None:
+            elements = model.get("elements")
+        key = model.get("parent")
+    used = [face["texture"] for part in elements or [] for face in part["faces"].values()]
+    for texture in used + list(textures.values()):
+        aliases = set()
+        while texture.startswith("#"):
+            assert texture not in aliases and texture[1:] in textures, texture
+            aliases.add(texture)
+            texture = textures[texture[1:]]
+        assert asset("textures", texture, ".png").is_file(), texture
+
+
+models = set()
+for folder in ("items", "blockstates"):
+    for file in (ae2 / folder).glob("*.json"):
+        models.update(references(read(file)))
+# Standalone models include parts rendered from Rust. Base templates only
+# receive their texture slots from children, so resolve them through those.
+files = list((ae2 / "models").rglob("*.json"))
+parents = {read(file).get("parent") for file in files}
+for file in files:
+    key = "ae2:" + file.relative_to(ae2 / "models").with_suffix("").as_posix()
+    if key not in parents:
+        models.add(key)
+errors = []
+for key in sorted(models):
+    try:
+        check_model(key)
+    except (AssertionError, FileNotFoundError, KeyError) as error:
+        errors.append((key, str(error)))
+assert not errors, errors
+
+gui = set()
+for file in (root.parent / "src").rglob("*.rs"):
+    gui.update(re.findall(r'"(ae2:gui/[a-z0-9_./-]+)"', file.read_text(encoding="utf8")))
+for key in gui:
+    assert asset("textures", key, ".png").is_file(), key
+
+pngs = list((ae2 / "textures").rglob("*.png"))
+for file in pngs:
+    width, height = struct.unpack(">II", file.read_bytes()[16:24])
+    meta = file.with_suffix(".png.mcmeta")
+    if file.relative_to(ae2 / "textures").parts[0] in ("item", "block") and width != height:
+        assert meta.is_file(), file
+    if meta.is_file():
+        anim = read(meta)["animation"]
+        side = min(width, height)
+        w, h = anim.get("width", side), anim.get("height", side)
+        assert width % w == height % h == 0, file
+        for frame in anim.get("frames", []):
+            index = frame if isinstance(frame, int) else frame["index"]
+            assert 0 <= index < width // w * (height // h), file
+print(f"PASS - {len(models)} models, {len(gui)} GUI references, {len(pngs)} texture headers and animation metadata")

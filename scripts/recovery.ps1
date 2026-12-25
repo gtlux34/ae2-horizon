@@ -125,6 +125,25 @@ try {
         Invoke-HorizonControl quit | Out-Null
         if ($process -and !$process.WaitForExit(20000)) { throw 'Game failed to shut down' }
     }
+    # This record predates the restore. Its cell still matches, its two regions do not.
+    Copy-Item -LiteralPath "$run/record.nbt" -Destination $path
+    $launch = Invoke-HorizonControl launch --game $client --world AE2Smoke --creative --seed 17 --wait --offscreen `
+        --resources $resources --game-dir $game --home $game --render-distance 3 --width 1280 --height 720
+    try {
+        Invoke-HorizonControl wait 125 | Out-Null
+        $port = (Invoke-HorizonControl command data get block -2 140 0).chat -join ' '
+        if ($port -notmatch 'recovery_conflict' -or $port -notmatch 'Slot: 1b' -or !(Test-Path -LiteralPath $path)) {
+            throw "A stale record must be retained for investigation. $port"
+        }
+        Assert-SpatialChest
+        $block = (Invoke-HorizonControl command execute if block 2 141 2 minecraft:diamond_block run say AE2-INTACT).chat -join ' '
+        if ($block -notmatch 'AE2-INTACT') { throw 'Stale recovery changed the restored region' }
+        Write-Host 'PASS - stale record blocked without overwriting the restored region'
+    } finally {
+        $process = Get-Process -Id $launch.launch.pid -ErrorAction SilentlyContinue
+        Invoke-HorizonControl quit | Out-Null
+        if ($process -and !$process.WaitForExit(20000)) { throw 'Game failed to shut down' }
+    }
 } finally {
     $env:HORIZON_HOME = $oldHome
     $env:HORIZON_NO_AUDIO = $oldAudio
