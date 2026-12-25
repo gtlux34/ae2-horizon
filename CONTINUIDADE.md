@@ -1,8 +1,36 @@
 # Onde paramos no AE2 Horizon
 
-## Prévia 11 · 24/12/2026
+## Prévia 12 · 25/12/2026
 
-**Comece aqui.** Faça `git pull --ff-only origin main`. A versão é `0.8.7-preview.11` para o Horizon Nightly `ee172b7`, Minecraft 26.4.1. A referência continua sendo [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). A versão 26.1.16-beta é mais recente por data e atende outra linha do Minecraft. O pedido de atualização do catálogo da prévia 11 ainda não foi enviado. Aguarde o pedido do usuário para enviá-lo. Ele não quer acompanhamento de PRs do catálogo após o envio.
+**Comece aqui.** Execute `git pull --ff-only origin main`. Projeto na versão `0.8.7-preview.12`. A [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12 continua no Minecraft 26.4.1. A referência é o [AE2 para NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O 26.1.16-beta é mais recente por data e serve ao Minecraft 26.1.2. A prévia 12 foi preparada para a `main`. O pedido de atualização do catálogo do Horizon permanece pendente. Aguarde o pedido específico e não fique monitorando o PR após postar.
+
+### O que mudou
+
+- A ponte quântica pareia duas câmaras pela frequência e pela combinação de dimensão e posição. Uma terceira ponta impede a conexão. Na mesma dimensão continua unindo redes. Entre dimensões, apenas consulta de unidades e baús ME ativos. O terminal indica `R` e o detalhe remoto aparece na descrição. Uma transferência de teste entre níveis não gravou a célula remota. Os mesmos cliques no armazenamento local funcionaram. Não inclua os itens remotos na rede gravável nem nos planos de fabricação até haver uma transação segura.
+- Painel da âncora com mapa 11×11, nós, chunks e AE/t. Use a mão vazia, ou agache-se ao usar para ver os cantos. O menu da câmara indica o estado das pontas. Traduções em inglês e português brasileiro.
+- Registro de recuperação por mundo em `horizon-mod-data/ae2_horizon/spatial-transition.nbt`, até 8 MiB. O destino recebe até 128 mudanças por tick. A origem continua em uma etapa com revalidação da célula, da energia e das áreas. A recuperação confirma uma operação concluída ou tenta desfazer a preparação quando a origem segue intacta. Conflitos bloqueiam novas trocas. Preserve o registro. Não há garantia contra gravações parciais do mundo. Continuam o limite de 4.096 posições e as recusas de entidades e blocos protegidos.
+- [API 0.4](docs/API_04.md) com a extensão `ae2:grid_status` na Interface ME inteira. Contrato independente em [status.rs](src/api/status.rs). Energia, capacidade, canais e quantidade de itens simples. A API de escrita e fabricação permanece vinculada. O exemplo independente compilou só com o SDK. Ainda falta verificar a comunicação com um addon nativo em execução.
+
+### Ambiente e instalação local
+
+- SDK `0342a42bd8279d6d5ba4b06ef6f3271b797f5667`, Rust 1.99.1, API de pacotes Horizon 0.2. Veja [BUILD.md](BUILD.md). ME Requester Lite 0.1.0 de Thomas Tse, fonte `6535c29` com dependência local da prévia 12. Recompile ambos juntos a cada alteração do módulo. O verificador de hash não basta. Foi necessário eliminar uma referência cruzada a uma função interna de Vec entre os módulos. Teste o carregamento real do par.
+- O empacotador de grupos omite `uses.json`. Usamos o scanner do Horizon com `surface.json` do SDK de 25/12 e incluímos as tabelas de cada projeto, com 2.298 e 200 entradas. O script confere os arquivos de origem e preserva os módulos. Não use a saída intermediária do empacotador para instalar.
+- Diretório local a partir de Documents/Codex em `2026-12-22/c`. Pacotes finais em `outputs/preview12`. SHA-256 do AE2 de 7.039.793 bytes `db322e7d91494695085491dec8368d1b3158ee64f1a4e82d669e5ebbf09efa61` e do Requester de 4.091.912 bytes `2c72030681518dfe54c8e1b54eabaf2a73dc897f016bedfde8f58a0d34165320`. Instalação em `%APPDATA%/horizon/horizon-mods`, preservando os registros do catálogo e as escolhas de ativação.
+- Conferência em 25/12/2026 após a instalação. O launcher 0.2.128 indica que o jogo de 25/12 está atualizado, com Minecraft 26.4.1 selecionado. AE2, ME Requester Lite 0.1.0, Jade 0.1.4 e JEI 0.4.9 estão ativados e aparecem como **Pronto**. O aviso de exclusão dos dois mods visto antes da troca dos pacotes não apareceu nesta conferência.
+- **Não use “Atualizar tudo” para este perfil enquanto o catálogo oferecer a prévia 10.** A lista ainda mostra o AE2 como prévia 9. O manifesto e o SHA-256 do arquivo instalado confirmam a prévia 12. A oferta do catálogo substituiria a compilação local por uma versão anterior e poderia quebrar o vínculo com o Requester. Para confirmar o par no Windows, execute `python scripts/check-addons.py "$env:APPDATA/horizon/horizon-mods/ae2_horizon.hmod" "$env:APPDATA/horizon/horizon-mods/me_requester_lite.hmod"` no PowerShell, na raiz do repositório.
+- Os testes usaram `horizon-prepare` com a cópia local e `AE2_TEST_RESOURCES` apontando para `work/p12/official-resources/26.4.1`. Cópias locais em `work/installed-before-preview12` e `work/world-before-preview12`. O mundo pessoal não foi aberto.
+
+### Testes e próximos passos
+
+- 106 testes da biblioteca e três testes do ME Requester Lite. No Windows, use um manifesto temporário com `rlib` para os testes Rust do Requester. O limite de símbolos da DLL do Windows impede testar com o `cdylib` de depuração. Os módulos do jogo foram compilados pelo empacotador de grupo para WebAssembly. Passaram a checagem de dados, a de cada pacote e a verificação do vínculo.
+- Em mundos de teste da Nightly 0342a42, `scripts/bridge.ps1` confirmou terminais e unidades nas mesmas coordenadas em dimensões diferentes, consulta sem retirar as sete esmeraldas remotas, depósito de três diamantes na unidade local, desconexão, menu da câmara e painel da âncora. A abertura do painel foi automatizada. Falta revisão visual em escalas diferentes.
+- `scripts/requester.ps1 -WithInstalled` carregou os quatro módulos com Jade e JEI. O Requester consumiu dois dos três troncos, atingiu oito tábuas e reabriu com a meta mantida sem novo pedido.
+- `scripts/smoke.ps1` verificou baús, TNT em queda, recusa de bloco protegido, troca espacial, CPU, avanço, bancada e reações na água. `scripts/recovery.ps1` reapresentou um registro real após fechar o cliente, confirmou a conclusão e devolveu uma vez o bloco de diamante e o baú com 17 esmeraldas. Logs finais em `work/p12/*-final.log` e `work/p12/requester-rust.log`.
+- A seguir, simule interrupção no meio de um lote de escrita e conflitos de edição antes de ampliar a região. Teste duas pessoas simultâneas, um consumidor nativo de `MeGridStatus` e queda da TNT com recarga. A física contínua da TNT, transporte de entidades, integração de químicos e categorias especiais do JEI permanecem pendentes. Não prometa uma rede quântica completa entre dimensões.
+
+## Histórico da prévia 11 · 24/12/2026
+
+A versão era `0.8.7-preview.11` para o Horizon Nightly `ee172b7`, Minecraft 26.4.1. A referência continua sendo [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). A versão 26.1.16-beta é mais recente por data e atende outra linha do Minecraft. O pedido de atualização do catálogo da prévia 11 ainda não foi enviado. Aguarde o pedido do usuário para enviá-lo. Ele não quer acompanhamento de PRs do catálogo após o envio.
 
 ### O que mudou
 

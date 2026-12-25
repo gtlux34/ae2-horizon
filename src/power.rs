@@ -246,6 +246,7 @@ impl Power {
             return;
         }
         let dimension = host.dimension();
+        crate::quantum::begin_power(dimension);
         crate::p2p::begin(dimension);
         let Some(previous) = self.0.lock().unwrap().remove(dimension) else { crate::p2p::commit(dimension); return };
         let mut next = DimensionPower::default();
@@ -463,6 +464,7 @@ fn powered_storage(host: &mut dyn ServerHost, level: LevelRef, nodes: &BTreeMap<
             state.finish()
         },
         addons: nodes.iter().filter_map(|(&pos,&kind)| (matches!(kind,Kind::Addon(_)) && channels.active(pos)).then(||(pos,kind.id()))).collect(),
+        links:nodes.iter().filter_map(|(&p,&k)|(k==Kind::Quantum&&channels.active(p)&&crate::storage::block_is(host,level,p,crate::quantum::LINK)).then_some(p)).collect(),
         drives: nodes.iter().filter_map(|(&pos, &kind)| (matches!(kind,Kind::Drive|Kind::Chest) && channels.active(pos)).then_some(pos)).collect(),
         emitters:nodes.iter().filter_map(|(&pos,&kind)|(kind==Kind::Emitter&&channels.active(pos)).then(||crate::devices::emitable(host,level,pos)).flatten()).collect(),
         providers: nodes.iter().filter_map(|(&pos, &kind)| (((kind == Kind::Provider || matches!(kind,Kind::Addon(_)) && crate::api::provider(kind.id()).is_some()) && channels.active(pos)) || (kind.mounted()&&cables::part_face(host,level,pos,buses::Kind::Provider).is_some_and(|side|channels.mounts(pos)&(1<<side as u8)!=0))).then_some(pos)).collect(),
@@ -818,6 +820,14 @@ fn distribute(
     };
 
     grid.update_cells(host);
+    if powered {
+        for (&pos,&kind) in nodes {
+            if kind==Kind::Quantum && channels.active(pos) && crate::storage::block_is(host,level,pos,crate::quantum::LINK) {
+                let drives=nodes.iter().filter_map(|(&p,&k)|(matches!(k,Kind::Drive|Kind::Chest)&&channels.active(p)).then_some(p)).collect();
+                crate::quantum::export(host.dimension(),pos,drives);
+            }
+        }
+    }
     let room = grid.room(host) > 0;
     let mut tunnels = Vec::new();
     let mut spatial_valid: Option<bool> = None;
@@ -1003,6 +1013,7 @@ pub(crate) struct PoweredStorage {
     pub(crate) topology:u64,
     pub(crate) addons: Vec<(Pos,&'static str)>,
     pub(crate) drives: Vec<Pos>,
+    pub(crate) links: Vec<Pos>,
     pub(crate) providers: Vec<Pos>, pub(crate) emitters:Vec<crate::core::AeKey>,
     pub(crate) interfaces: Vec<Pos>,
     pub(crate) cpus: Vec<autocrafting::Cluster>,
@@ -1016,12 +1027,12 @@ impl PoweredStorage {
     /// main hand, powered by that item's own battery. `Storage::from_network`
     /// mounts the held cell instead of any drive.
     pub(crate) fn portable(player: u128) -> Self {
-        Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), channels:0, topology:0, addons:Vec::new(), drives: Vec::new(),
+        Self { grid: GridPower { held: Some(player), ..GridPower::default() }, anchor: Pos::default(), channels:0, topology:0, addons:Vec::new(), drives: Vec::new(),links:Vec::new(),
             providers: Vec::new(), emitters: Vec::new(), interfaces: Vec::new(), cpus: Vec::new(), buses: HashMap::new(), portable: Some(player) }
     }
     pub(crate) fn capacity_ae(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.capacity(host)/1000}}
     pub(crate) fn energy(&self,host:&mut dyn ServerHost)->i64{if self.grid.creative{i64::MAX}else{self.grid.stored(host)/1000}}
-    pub(crate) fn chest_only(&mut self,pos:Pos){self.addons.clear();self.drives.retain(|&p|p==pos);self.buses.clear();self.providers.clear();self.emitters.clear();self.cpus.clear();}
+    pub(crate) fn chest_only(&mut self,pos:Pos){self.addons.clear();self.links.clear();self.drives.retain(|&p|p==pos);self.buses.clear();self.providers.clear();self.emitters.clear();self.cpus.clear();}
     pub(crate) fn move_ae(&self,h:&mut dyn ServerHost,tx:&Transaction,wanted:u32,inject:bool)->Option<u32>{
         if self.grid.creative{return Some(if inject{0}else{wanted});}
         let room=if inject{self.grid.room(h)}else{self.grid.available(h)};

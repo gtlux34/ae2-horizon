@@ -2,13 +2,14 @@
 # Launch a disposable local world without changing the player's mod list, options or saves.
 param(
     [string] $Package = "$PSScriptRoot/../target/horizon-mod/ae2_horizon.hmod",
-    [string] $Runtime = "$env:APPDATA/horizon-launcher/versions/nightly-2026-12-24-ee172b7",
+    [string] $Runtime = "$env:APPDATA/horizon-launcher/versions/nightly-2026-12-25-0342a42",
     [string] $Minecraft = '26.4.1'
 )
 $ErrorActionPreference = 'Stop'
 $client = (Resolve-Path -LiteralPath "$Runtime/horizon-client.exe").Path
 $ctl = (Resolve-Path -LiteralPath "$Runtime/horizon-ctl.exe").Path
 $resources = (Resolve-Path -LiteralPath "$Runtime/.local/horizon-client/$Minecraft").Path
+if ($env:AE2_TEST_RESOURCES) { $resources = (Resolve-Path -LiteralPath $env:AE2_TEST_RESOURCES).Path }
 $source = (Resolve-Path -LiteralPath $Package).Path
 $run = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "ae2-$([guid]::NewGuid().ToString('N'))")
 $game = Join-Path $run.FullName game
@@ -125,14 +126,22 @@ try {
             throw "Expected $Id in slot $Slot. Menu $actual"
         }
         function Invoke-PreviewGrid([string]$Base, [string]$Part, [string]$Result) {
+            # Allow the previous menu to return its remainder before clearing the player.
+            Invoke-HorizonControl wait 12 | Out-Null
             Invoke-HorizonControl command clear '@p' | Out-Null
+            Invoke-HorizonControl wait 5 | Out-Null
             Invoke-HorizonControl give $Base 1 | Out-Null
             Invoke-HorizonControl give $Part 1 | Out-Null
             Invoke-HorizonControl select 9 | Out-Null
             Invoke-HorizonControl wait 8 | Out-Null
             Invoke-HorizonControl interact 6 140 2 | Out-Null
             Invoke-HorizonControl wait 6 | Out-Null
-            foreach($slot in 0,100,1,101){Invoke-HorizonControl click-slot $slot | Out-Null}
+            Assert-PreviewSlot 0 $Base
+            Assert-PreviewSlot 1 $Part
+            foreach($slot in 0,100,1,101){
+                Invoke-HorizonControl click-slot $slot | Out-Null
+                Invoke-HorizonControl wait 3 | Out-Null
+            }
             Invoke-HorizonControl wait 5 | Out-Null
             Assert-PreviewSlot 200 $Result
             Invoke-HorizonControl click-slot 200 | Out-Null

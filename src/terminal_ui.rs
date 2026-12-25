@@ -703,12 +703,13 @@ impl TerminalUi {
             let top = y+18.0+(slot/COLUMNS) as f32*18.0;
             if count.fluid && let Some(menu)=host.screen_menu() && let Some(stack)=menu.slot(host,slot).flatten() && let Some((key,_))=crate::storage::displayed_fluid(&stack){draw.fill([left,top,16.0,16.0],if dark(){0xff303443}else{0xffaaadbf});draw.fluid(key.id(),[left,top],16.0);}
             let craftable = view.craftable.iter().any(|entry| usize::from(entry.slot)==slot);
+            if count.remote_only {stock_label(draw,"R",[left-11.,top-11.]);}
             if craftable && (view.filter == StockFilter::Craftable || count.amount == 0) {
                 stock_label(draw,"+",[left,top]);
             } else if count.amount > 0 {
                 let label=if count.fluid {crate::core::KeyType::Fluids.format_amount(count.amount,crate::core::AmountFormat::Slot)} else {short_count(count.amount)};
                 stock_label(draw,&label,[left,top]);
-                if craftable { stock_label(draw,"+",[left-11.0,top-11.0]); }
+                if craftable && !count.remote_only { stock_label(draw,"+",[left-11.0,top-11.0]); }
             }
         }
         // Outline only the slot under the pointer so fluid icons and quantities

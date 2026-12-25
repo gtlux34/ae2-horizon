@@ -1,6 +1,6 @@
 # Building AE2 Horizon
 
-This preview targets Nightly 2026-12-24 (Minecraft 26.4.1) and uses the Horizon SDK for `ee172b7b26ebc080a62d0914363e5e3c4de68c84` and Rust `1.99.1` (`58cf8f9c35b355199727627d07ae34a4e2846d67`). The packaged `Cargo.toml` points to the SDK's local API path.
+This preview targets Nightly 2026-12-25 (Minecraft 26.4.1) and uses the Horizon SDK for `0342a42bd8279d6d5ba4b06ef6f3271b797f5667` and Rust `1.99.1` (`58cf8f9c35b355199727627d07ae34a4e2846d67`). The packaged `Cargo.toml` points to the SDK's local API path.
 
 The SDK build is pinned under `[package.metadata.horizon]`. From a clean checkout run `cargo horizon-mod build --wasm` to fetch it and build the package. Run `cargo test --locked --lib` after the SDK is present.
 
@@ -32,3 +32,43 @@ pwsh -File scripts/requester.ps1 -Packages $packages
 The script checks the exact Wasm links before starting a disposable offscreen world. It encodes a pattern for oak planks, inserts three logs, configures the requested quantity, verifies eight planks and one remaining log, then reloads the world to check persistence. Use `-WithInstalled` to include Jade and JEI from their default catalog filenames. Add `-Lab` when the **same build** of AE2, ME Requester Lite and the [lab example](examples/ae2_lab) are present in the package folder. This also tests the card effect, monitor interaction and persistence of 25 cobblestone in an add-on cell.
 
 When building a combined test group, generate the lab first. In the test copy of the requester add `ae2_lab = { package = "ae2-lab", path = "../ae2_lab" }` under Cargo dependencies and `ae2_lab = { version = ">=0.1.0", reason = "Multi-addon regression test" }` under the Horizon dependencies, then build the requester again. Distribute a clean pair build for users who do not install the lab. The checker rejects missing or mismatched dependencies.
+
+## Preview 12 checks
+
+Run the following with the same pair of packages you plan to install. Each client starts
+in a new temporary folder. If your launcher has not registered its resources yet, use
+`horizon-prepare --prepare` as described in the game's PLAY.txt with your own installed
+copy. Point `AE2_TEST_RESOURCES` to its output directory for 26.4.1.
+
+```powershell
+python scripts/check-preview11.py
+pwsh -File scripts/smoke.ps1 -Package "$pair/ae2_horizon.hmod"
+pwsh -File scripts/bridge.ps1 -Package "$pair/ae2_horizon.hmod"
+pwsh -File scripts/recovery.ps1 -Package "$pair/ae2_horizon.hmod"
+pwsh -File scripts/requester.ps1 -Packages $pair -WithInstalled
+```
+
+The recovery fixture restores an actual transition record after a clean shutdown. It checks
+a completed transaction followed by one restore. This simulates a leftover record. It
+does not test a power loss or torn region files.
+
+### Compatibility data for local group builds
+
+The group packer in [0342a42](https://github.com/horizon-rust/horizon/blob/0342a42bd8279d6d5ba4b06ef6f3271b797f5667/crates/cargo-horizon-mod/src/wasm/group.rs#L828)
+omits `uses.json`. For this local build we ran the Horizon source scanner separately
+on each package. Use the SDK release's verified `surface.json`. Build
+`scripts/scan-uses.rs.in` as a standalone Cargo binary with path dependencies
+`horizon-mod-source` and `horizon-mod-surface` from the Horizon source tree.
+The two crates export `mod_source` and `mod_surface`. The scanner accepts only
+ordinary mods without game code. The SDK commit must match the project pin.
+
+```powershell
+$pin = "0342a42bd8279d6d5ba4b06ef6f3271b797f5667"
+& $scanner $surface $project $table $pin
+python scripts/package-uses.py $unsignedPackage $table $newPackage $project
+cargo horizon-mod check $newPackage
+```
+
+Repeat for the Requester and run `scripts/check-addons.py` on the new pair. Keep the
+originals separate. The packaging script verifies the sources, manifests and original
+archive entries. Never apply it to signed downloads or copy a scan from another build.

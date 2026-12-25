@@ -13,6 +13,6 @@ horizon-mod-api = { path = "../../.horizon/sdk/api/crates/horizon-mod-api" }
 ae2_horizon = { package = "ae2-horizon-drive", path = "../.." }
 
 [package.metadata.horizon]
-sdk = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
+sdk = "0342a42bd8279d6d5ba4b06ef6f3271b797f5667"
 
 [workspace]

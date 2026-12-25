@@ -183,6 +183,7 @@ impl Hooks for Mod {
         self.toolbox.register(registrar);
         self.workbenches.register(registrar);
         self.interfaces.register(registrar);
+        api::register_grid_status(registrar);
         fluid_tank::register(registrar);
         self.numbers.register(registrar);
         autocrafting::register(registrar);
@@ -275,6 +276,7 @@ impl Hooks for Mod {
         self.terminal_ui.background(host, event.draw, event.screen);
         buses::background(host, event.draw, event.screen);
         guide::draw(host,event.draw,event.screen);
+        spatial::panel::draw(host,event.draw,event.screen);
         self.network_status.background(event.draw, event.screen);
         self.toolbox.draw(host, event.draw, event.screen);
         workbench::background(host, event.draw, event.screen);
@@ -369,6 +371,7 @@ impl Hooks for Mod {
     }
 
     fn menu_closed(&self, _: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+        spatial::panel::close(event.uuid,event.window);
         devices::close(event.uuid,event.window);
         self.terminals.close(event.uuid, event.window);
         self.buses.close(event.uuid, event.window);
@@ -418,7 +421,7 @@ impl Hooks for Mod {
             return Flow::Cancel;
         }
         if event.phase == phase && let HostSide::Server(host) = host
-            && let Some(result) = spatial::anchor_status(host,event.click).or_else(||autocrafting::modify_cpu(host,event.click)).or_else(||ammo::interact(host,event.click)).or_else(||memory::interact(host,event.click))
+            && let Some(result) = autocrafting::modify_cpu(host,event.click).or_else(||ammo::interact(host,event.click)).or_else(||memory::interact(host,event.click))
                 .or_else(|| self.network_status.interact(&self.power, host, event.click))
                 .or_else(|| devices::interact(self,host,event.click))
                 .or_else(|| cables::interact(self,host,event.click))
@@ -438,6 +441,7 @@ impl Hooks for Mod {
             devices::tick(host,event.level);
             spatial::tick(host, event.level);
             spatial::anchor_tick(host, event.level);
+            spatial::panel::tick(host,event.level);
             tiny_tnt::fall(host,event.level);
             autocrafting::level_tick(host, event.level);
             self.numbers.tick(host,&self.buses,&self.interfaces,&self.pattern_terminals);
@@ -490,6 +494,7 @@ impl Hooks for Mod {
         quantum::reset();
         fixtures::reset();
         spatial::reset();
+        spatial::panel::reset();
         tiny_tnt::reset();
         api::clear_parts();
         api::clear_services();

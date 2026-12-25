@@ -1,6 +1,6 @@
 # Horizon API gaps
 
-Preview 10 targets SDK `ee172b7` (Nightly 2026-12-24, Minecraft 26.4.1).
+Preview 12 targets SDK `0342a42` (Nightly 2026-12-25, Minecraft 26.4.1).
 Earlier feature notes below were first checked with `c666da0`.
 
 ## SDK changes used by preview 8
@@ -15,7 +15,7 @@ Earlier feature notes below were first checked with `c666da0`.
 
 | Feature (AE2) | What is missing | Workaround in this port | Issue |
 | --- | --- | --- | --- |
-| Add-ons on the other target (`appeng.api` used by Applied Mekanistics, which also needs native Mekanism) | A wasm mod can't depend on a native mod (refused at load: "mixed native and wasm dependencies aren't supported yet"), so an add-on can't use this wasm port and a native library together. | `ae2_horizon::api` serves wasm add-ons, which link this crate in one dependency group. | [horizon#27537](https://github.com/horizon-rust/horizon/issues/27537) |
+| Independent add-ons | The full Rust API requires a shared WebAssembly group. | SDK 0342a42 introduces cross-target extensions. The ME Interface exposes read-only [grid status](API_04.md). Transfers and jobs still use the linked API. | [horizon#27537](https://github.com/horizon-rust/horizon/issues/27537) |
 | `AECapabilities.ME_STORAGE` | The SDK exports block discovery as of [#25830](https://github.com/horizon-rust/horizon/pull/25830). A custom ME trait is still shared by the linked Rust group. | Charger and Inscriber use discoverable item providers. Dynamic multipart handlers keep per-face acquisition. Use `me_storage_on` and `register_me_access` for ME storage. | Tested on ee172b7 |
 
 ## Checked, not a gap
@@ -43,9 +43,12 @@ Earlier feature notes below were first checked with `c666da0`.
 - **Entangled singularities** (`TransformLogic`, explosion recipes): `Hooks::explosion_detonate` lists the item
   entities an explosion is about to hit, so the singularity and the ender pearl or dust can be swapped for the
   result and kept out of the blast. The explosion recipes run in Rust. Six water transformations ship as synchronized recipe data and run in Rust.
-- **Quantum Network Bridge** (`QuantumBridgeBlockEntity`): a link chamber's block entity tick finds its ring, and
-  `set_block_property_with` shows the `formed` state. Bridges in two different dimensions don't link yet, because
-  this port computes a grid one dimension at a time; that is this port's limit, not the API's.
+- **Quantum Network Bridge** pairs two loaded chambers by frequency across dimensions.
+  Same-level endpoints join the grid. Across levels, a terminal reads powered drives and ME
+  chests once per address. Both endpoints must be powered and the rings and singularities
+  are checked again before each read. On ee172b7 a cross-level slot write failed while the
+  same local transfer succeeded. Remote counts are isolated from planning, API stock,
+  automation, and writable storage. No items are queued between levels.
 - **Light Detecting Fixture** (`LightDetectorBlock`): `LevelRef::brightness` and `get_sky_darken` give
   `getMaxLocalRawBrightness`; `block_signal` and `update_neighbors` give the signal.
 - **AE2's own recipe types** (`ae2:entropy`, `ae2:transform`, `ae2:quartz_cutting`): Horizon has
@@ -58,14 +61,18 @@ Earlier feature notes below were first checked with `c666da0`.
 - **Spatial IO** uses `ae2_horizon:spatial_storage`. Horizon prefixes dimensions with the mod ID.
   Block writes and entity lookups require the level in place. The transfer preflights both regions,
   stages the plot on its tick, verifies the snapshots, then commits the source, power and inventory
-  on the source tick. Block writes are manually reversible. The undo list is in memory and survives
-  a failed operation during play, but cannot recover through a process crash. Occupied boxes are
+  on the source tick. Block writes are manually reversible. Preview 12 writes a per-world
+  NBT record before the first block change, up to 8 MiB. Plot writes run in batches of 128.
+  Recovery checks the port, plot table and both regions before undoing staging or accepting
+  a completed swap. Conflicts block subsequent requests. A missing port or unloaded source
+  can defer recovery. This does not provide atomic disk saves across levels. Occupied boxes are
   rejected because a cross-level teleport can report true on cancellation and replaces the handle.
   Pending block ticks are not copied. Transfers are bounded to 4,096 positions in this preview.
 - **Spatial Anchor** uses per-block `TicketOwner` entries on AE2's registered ticket controller.
   Temporary spatial operations request transient tickets. A newly created dimension may need a
   bootstrap through the server's fixed `execute in` command. Only a bootstrap reservation created
-  by this request is released. Use an empty hand to show nearby corners, chunk count and cost. A full statistics screen is still pending.
+  by this request is released. Use an empty hand to open the
+  11×11 map with chunk counts, node count and cost. Sneak-use shows nearby corners.
 - **Tiny TNT** falls one block through air every four ticks. The fuse stays in block entity NBT.
   Smooth movement, collisions with entities and horizontal knockback are still pending.
 - **Advancements** include 21 original inventory milestones, three channel thresholds checked on

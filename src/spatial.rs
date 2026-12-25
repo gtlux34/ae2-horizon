@@ -5,6 +5,8 @@
 //! The plot registry is a saved level attachment on the storage dimension.
 
 use mod_api::*;
+mod journal;
+pub(crate) mod panel;
 use std::sync::Mutex;
 
 /// `SpatialStorageDimensionIds.WORLD_ID`.
@@ -149,6 +151,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
     r.block_entity_part(&be, Port { cells: cells.clone() }).expect("register Spatial IO Port");
     r.menu_part(PORT, Port { cells });
     r.block_container(&port, ModContainer { slots: 2, faces: std::array::from_fn(|_| vec![0, 1]), inputs: vec![0], outputs: vec![1], menu: Some(PORT.into()) });
+    panel::register(r);
     let _=ANCHOR_FX.set(r.particle_key(crate::quartz_glass::PARTICLE));
     let anchor = r.block_entity_type(ANCHOR).blocks(&[ANCHOR]).build();
     r.block_entity_part(&anchor, Anchor).expect("register Spatial Anchor");
@@ -159,6 +162,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
 }
 
 pub(crate) fn reset() {
+    journal::reset();
     QUEUE.lock().unwrap().clear();
     *ACTIVE.lock().unwrap() = None;
     STATUS.lock().unwrap().clear();
@@ -173,6 +177,14 @@ struct Facing;
 
 #[mod_api::horizon_part]
 impl BlockPart for Facing {
+    fn use_without_item(&self, h:&mut dyn ServerHost, e:&mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+        anchor_status(h,e.click)
+    }
+
+    fn use_item_on(&self, h:&mut dyn ServerHost, e:&mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
+        anchor_status(h,e.click)
+    }
+
     /// `SpatialAnchorBlock`/`SpatialIOPortBlock`: face the player.
     fn state_for_placement(&self, level: &dyn LevelHost, e: &mut StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
         let side = crate::placement::drive_orientation(crate::placement::angles(e.context.source).0, 0.).0;
@@ -317,6 +329,12 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef) {
         }
         LAST.lock().unwrap().insert((dimension.clone(), pos), data);
     }
+    if !journal::ready(host,level){
+        for req in std::mem::take(&mut *QUEUE.lock().unwrap()){
+            status(&req,"journal_locked");release(host,&req);
+        }
+        return;
+    }
     advance(host,level);
     if dimension == LEVEL {
         run_queue(host, level);
@@ -442,13 +460,55 @@ struct Transition {
     phase: Phase,
 }
 
-enum Phase { Source, UndoSource, UndoPlot }
+enum Phase { Plot, Source, UndoSource, UndoPlot, Recover(bool) }
 
 fn advance(host: &mut dyn ServerHost, current: LevelRef) {
     let Some(mut job) = ACTIVE.lock().unwrap().take() else { return; };
     let r = &job.request;
     let mut keep = true;
     match job.phase {
+        Phase::Recover(committed) if host.dimension()==LEVEL=>{
+            if r.forced.iter().any(|(dim,p)|host.level(dim).and_then(|l|l.chunk_ref(host,*p)).is_none_or(|ch|!ch.loaded(host))){
+                job.request.age+=1;
+                if job.request.age>=WAIT{journal::conflict(host,&job.request);return;}
+            }else{
+                let valid=host.level(&r.dimension).and_then(|l|host.block_entity(l,r.pos)).is_some_and(|port|{
+                    let expected=if committed{(None,Some(job.output.clone()))}else{(Some(job.input.clone()),None)};
+                    (port.item_slot(host,0).ok(),port.item_slot(host,1).ok())==(Some(expected.0),Some(expected.1))
+                });
+                let restored=job.source.changes.iter().all(|c|journal::matches(host,c,committed));
+                let safe=job.plot.changes.iter().all(|c|journal::matches(host,c,true)||(!committed&&journal::matches(host,c,false)));
+                let Some((id,size))=plot_info(&job.output) else{journal::conflict(host,r);return;};
+                let table_ok=plots(host).is_some_and(|t|plot_size(&t,id)==Some(size)||(!committed&&Some(&t)==job.original_table.as_ref()));
+                if !(valid&&restored&&safe&&table_ok&&clear_box(host,current,plot_origin(id),size)){
+                    journal::conflict(host,r);return;
+                }
+                if committed {
+                    status(r,"recovered_commit");journal::finish(host,r);release(host,r);keep=false;
+                }else{
+                    job.plot.written=job.plot.changes.len();
+                    job.phase=Phase::UndoPlot;
+                }
+            }
+        }
+        Phase::Plot if host.dimension()==LEVEL=>{
+            let staged=host.transaction(|host,_|{
+                let (id,size)=plot_info(&job.output).ok_or(())?;
+                if !clear_box(host,current,plot_origin(id),size){return Err(());}
+                if !journal::batch(host,&mut job.plot)?{return Ok(false);}
+                if let Some(mut table)=job.original_table.clone(){
+                    table.insert(id.to_string().as_str().into(),Tag::IntArray(size.to_vec()));
+                    table.insert("next".into(),Tag::Int(id.checked_add(1).ok_or(())?));
+                    PLOTS.set(host,Holder::Level,table).map_err(|_|())?;
+                }
+                Ok(true)
+            });
+            match staged{
+                Ok(true)=>{status(r,"checking_source");job.phase=Phase::Source;}
+                Ok(false)=>status(r,"writing_plot"),
+                Err(())=>job.phase=Phase::UndoPlot,
+            }
+        }
         Phase::Source if host.dimension() == r.dimension => {
             let result = host.transaction(|host,tx| {
                 let port = host.block_entity(current,r.pos).ok_or(())?;
@@ -471,6 +531,7 @@ fn advance(host: &mut dyn ServerHost, current: LevelRef) {
             });
             if result.is_ok() {
                 status(r,"complete");
+                journal::finish(host,r);
                 job.source.notify(host);
                 release(host,&r);
                 keep=false;
@@ -484,8 +545,13 @@ fn advance(host: &mut dyn ServerHost, current: LevelRef) {
             if job.source.rollback(host) { job.phase=Phase::UndoPlot; }
         }
         Phase::UndoPlot if host.dimension() == LEVEL => {
+            if !job.plot.changes[..job.plot.written].iter().all(|c|journal::matches(host,c,true)||journal::matches(host,c,false)){
+                journal::conflict(host,r);return;
+            }
             if job.plot.rollback(host) && job.original_table.as_ref().is_none_or(|table|
                 PLOTS.set(host,Holder::Level,table.clone()).is_ok()) {
+                status(r,"rolled_back");
+                journal::finish(host,r);
                 release(host,&r);
                 keep=false;
             }
@@ -500,7 +566,7 @@ impl Swap {
         self.changes.iter().all(|c| Image::read(host,c.level,c.pos).as_ref()==Some(&c.before))
     }
     fn matches_after(&self,host:&dyn Host)->bool {
-        self.changes.iter().all(|c| Image::read(host,c.level,c.pos).as_ref()==Some(&c.after))
+        self.changes.iter().all(|c|journal::matches(host,c,true))
     }
 }
 
@@ -519,7 +585,7 @@ fn step(host: &mut dyn ServerHost, storage: LevelRef, request: &mut Request) -> 
     status(request,"cell_size");
     if !fits(size, max) || request.dimension == LEVEL || cell.count() != 1 { return Step::Done; }
     status(request,"plot_registry");
-    let Some(mut table) = plots(host) else { return Step::Done };
+    let Some(table) = plots(host) else { return Step::Done };
     let known = plot_info(&cell);
     if known.is_none() && crate::wireless::data(&cell).contains_key(&PLOT.into()) { return Step::Done; }
     let Some(id) = select_plot(&table,known,size) else { return Step::Done };
@@ -551,23 +617,13 @@ fn step(host: &mut dyn ServerHost, storage: LevelRef, request: &mut Request) -> 
     let mut source = Swap::default();
     (source.changes,swap.changes) = swap.changes.into_iter().partition(|c| c.level==level);
     let original_table = known.is_none().then(||table.clone());
+    let job=Transition{request:request.clone(),input:cell,output,original_table,plot:swap,source,phase:Phase::Plot};
+    if journal::prepare(host,&job).is_none(){
+        status(request,"journal_unavailable");
+        return Step::Done;
+    }
     status(request,"writing_plot");
-    let staged: Result<(), ()> = host.transaction(|host,_| {
-        swap.apply(host)?;
-        if known.is_none() {
-            status(request,"saving_plot");
-            table.insert(id.to_string().as_str().into(), Tag::IntArray(size.to_vec()));
-            table.insert("next".into(), Tag::Int(id + 1));
-            PLOTS.set(host, Holder::Level, table).map_err(|_| ())?;
-        }
-        Ok(())
-    });
-    let phase = if staged.is_ok() { status(request,"checking_source"); Phase::Source }
-        else if swap.rollback(host) { return Step::Done; }
-        else { Phase::UndoPlot };
-    *ACTIVE.lock().unwrap() = Some(Transition {
-        request: request.clone(), input:cell, output, original_table, plot:swap, source, phase,
-    });
+    *ACTIVE.lock().unwrap()=Some(job);
     Step::Staged
 }
 
@@ -741,6 +797,9 @@ pub(crate) fn anchor_status(h:&mut dyn ServerHost,c:&BlockClick<'_>)->Option<Int
     let l=player.level(h)?;
     if !crate::storage::block_is(h,l,c.pos,ANCHOR){return None;}
     let chunks=held_chunks(&h.block_entity(l,c.pos)?.data(h)?);
+    if player.is_secondary_use_active(h)!=Some(true) {
+        return panel::open(h,c,l,&chunks);
+    }
     let count=chunks.len() as u32;
     let _=player.action_bar(h,Text::translate("gui.ae2.horizon.anchor",vec![
         Text::literal(count.to_string()),Text::literal(anchor_cost(count).to_string())]));

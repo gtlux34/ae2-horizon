@@ -271,3 +271,42 @@ mod tests {
         assert_eq!(changes(Some(&new), None), [Change::Offline]);
     }
 }
+
+struct GridStatus(BlockSide);
+
+impl GridStatus {
+    fn current(&self, host: &mut dyn ServerHost) -> Option<MeNetwork> {
+        let at = self.0;
+        if host.level(host.dimension()) != Some(at.level)
+            || !storage::block_is(host, at.level, at.pos, crate::interface::BLOCK)
+        {
+            return None;
+        }
+        network_at(host, at.level, at.pos)
+    }
+}
+
+impl MeGridStatus for GridStatus {
+    fn grid(&self, host: &mut dyn ServerHost) -> Option<[i64; 3]> {
+        let net = self.current(host)?;
+        Some([
+            net.stored_energy(host),
+            net.energy_capacity(host),
+            i64::from(net.network.channels),
+        ])
+    }
+
+    fn item_count(&self, host: &mut dyn ServerHost, id: &str) -> Option<i64> {
+        if id.len() > 256 || !id.contains(':') || host.item_key(&Identifier::parse(id).ok()?).is_none() {
+            return None;
+        }
+        Some(self.current(host)?.amount(host, &AeKey::item(id, "", 0, 0)))
+    }
+}
+
+pub(crate) fn register_grid_status(r: &mut dyn Registrar) {
+    let block = r.block_key(crate::interface::BLOCK);
+    r.block_capability(&ME_GRID_STATUS, &block, |_, at, _, be| {
+        be.map(|_| Box::new(GridStatus(at)) as Box<dyn MeGridStatus>)
+    });
+}

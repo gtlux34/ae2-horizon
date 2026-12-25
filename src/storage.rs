@@ -559,6 +559,48 @@ pub(crate) struct Storage {
 }
 
 impl Storage {
+    // Parked levels support reads, but refuse transactional slot writes.
+    // Return only counts: no writable mount may escape into a crafting plan.
+    pub(crate) fn remote_stock(host:&mut dyn ServerHost, access:&crate::power::PoweredStorage) -> Vec<(AeKey,i64)> {
+        if access.links.is_empty(){return Vec::new();}
+        let mut holders=std::collections::HashSet::new();
+        for &link in &access.links {
+            if let Some((far,remote))=crate::quantum::remote(host,link){
+                for p in remote {
+                    if !holders.contains(&(far,p)) && far.block_state(host,p).is_some_and(|s|
+                        matches!(s.block().id(host).as_str(),crate::DRIVE|crate::devices::CHEST)
+                        &&s.property(&host.block_states(),"powered").ok().flatten()==Some("true")){
+                        holders.insert((far,p));
+                    }
+                }
+            }
+        }
+        let mut storage=Self {cells:Vec::new(),external:Vec::new(),network:NetworkStorage::new()};
+        Self::mount_drives(&mut storage,host,holders);
+        storage.entries()
+    }
+
+    fn mount_drives(storage:&mut Self,host:&mut dyn ServerHost,holders:impl IntoIterator<Item=(LevelRef,[i32;3])>){
+        for (level,pos) in holders {
+            let Some(drive) = host.block_entity(level, pos) else { continue };
+            let priority=crate::devices::priority(host,drive);
+            for slot in 0..if block_is(host,level,pos,crate::devices::CHEST){1}else{DRIVE_SLOTS as u32} {
+                let Ok(Some(stack)) = drive.item_slot(host, slot) else { continue };
+                let cell:Box<dyn MeStorage> = if stack.item().id(host)==CREATIVE {
+                    let mut keys=Vec::new();
+                    for key in cell_settings(&stack).filters.into_iter().flatten() {
+                        if !keys.contains(&key) { keys.push(key); }
+                    }
+                    Box::new(CreativeCell(keys))
+                } else if let Some(inv)=read_inventory(host,&stack) { Box::new(inv) }
+                else if let Some(cell)=crate::api::cell_handler(&stack).and_then(|handler|handler.open(host,&stack)) { Box::new(crate::api::AddonCell(cell)) }
+                else { continue };
+                storage.network.mount(storage.cells.len() as u64, priority, cell);
+                storage.cells.push(MountedCell { drive: Some(drive), slot, hand: None, stack });
+            }
+        }
+    }
+
     pub(crate) fn from_network(host: &mut dyn ServerHost, level: LevelRef, access: &crate::power::PoweredStorage) -> Self {
         Self::from_network_inner(host,level,access,&mut std::collections::HashSet::new(),&mut std::collections::HashSet::new(),0)
     }
@@ -577,24 +619,7 @@ impl Storage {
             return storage;
         }
         if depth>=16 || !visited.insert(access.anchor) {return storage;}
-        for &pos in &access.drives {
-            let Some(drive) = host.block_entity(level, pos) else { continue };
-            let priority=crate::devices::priority(host,drive);
-            for slot in 0..if block_is(host,level,pos,crate::devices::CHEST){1}else{DRIVE_SLOTS as u32} {
-                let Ok(Some(stack)) = drive.item_slot(host, slot) else { continue };
-                let cell:Box<dyn MeStorage> = if stack.item().id(host)==CREATIVE {
-                    let mut keys=Vec::new();
-                    for key in cell_settings(&stack).filters.into_iter().flatten() {
-                        if !keys.contains(&key) { keys.push(key); }
-                    }
-                    Box::new(CreativeCell(keys))
-                } else if let Some(inv)=read_inventory(host,&stack) { Box::new(inv) }
-                else if let Some(cell)=crate::api::cell_handler(&stack).and_then(|handler|handler.open(host,&stack)) { Box::new(crate::api::AddonCell(cell)) }
-                else { continue };
-                storage.network.mount(storage.cells.len() as u64, priority, cell);
-                storage.cells.push(MountedCell { drive: Some(drive), slot, hand: None, stack });
-            }
-        }
+        Self::mount_drives(&mut storage,host,access.drives.iter().map(|&p|(level,p)));
         for &(pos,block) in &access.addons {
             if let Some((priority,inventory))=crate::api::external(block).and_then(|open|open(host,level,pos)){
                 let id=(storage.cells.len()+storage.external.len())as u64;
@@ -721,6 +746,8 @@ impl Storage {
                 continue;
             }
             let Some(drive) = cell.drive else { continue };
+            let current=drive.item_slot(host,cell.slot).ok().flatten().ok_or(())?;
+            if current!=previous{return Err(());}
             if !drive.set_item_slot(host, tx, cell.slot, Some(cell.stack.clone())).map_err(|_| ())? {
                 return Err(());
             }

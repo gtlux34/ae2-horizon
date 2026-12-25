@@ -1,6 +1,6 @@
 [package]
 name = "ae2-horizon-drive"
-version = "0.8.7-preview.11"
+version = "0.8.7-preview.12"
 edition = "2024"
 license = "LGPL-3.0-or-later"
 publish = false
@@ -15,4 +15,4 @@ horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api", features = ["testing"] }
 
 [package.metadata.horizon]
-sdk = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
+sdk = "0342a42bd8279d6d5ba4b06ef6f3271b797f5667"

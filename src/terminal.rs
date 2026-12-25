@@ -492,6 +492,11 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
     let mut storage = access.map(|network| Storage::from_network(host, level, network));
     let mut stock: HashMap<_, _> = storage.as_mut().map_or_else(Vec::new, Storage::entries).into_iter().collect();
     let craftable: HashSet<_> = access.into_iter().flat_map(|network| crate::autocrafting::craftables(host, level, network)).collect();
+    let remote: HashMap<_,_> = access.into_iter().flat_map(|net| Storage::remote_stock(host,net))
+        .filter(|(_,n)| *n > 0).collect();
+    for (key,&amount) in &remote {
+        stock.entry(key.clone()).or_insert(amount);
+    }
     for key in &craftable { stock.entry(key.clone()).or_insert(0); }
     let filters=viewer.map(|player| crate::view_cell::filters(host,player)).unwrap_or_default();
     view.active_filters=filters.len() as u8;
@@ -512,7 +517,7 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
     view.results = entries.len() as i32;
     view.last_row = entries.len().div_ceil(COLUMNS).saturating_sub(slots / COLUMNS) as i32;
     view.row = view.row.clamp(0, view.last_row);
-    view.status = match (access.is_some(), storage.as_ref().is_some_and(Storage::has_cells), entries.is_empty()) {
+    view.status = match (access.is_some(), !remote.is_empty() || storage.as_ref().is_some_and(Storage::has_cells), entries.is_empty()) {
         (false, _, _) if level.block_state(host, pos).is_some_and(|state| {
             state.property(&host.block_states(), "powered").ok().flatten() == Some("true")
                 && state.property(&host.block_states(), "with_channel").ok().flatten() == Some("false")
@@ -536,8 +541,16 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
         let Some(entry) = entry else { continue; };
         let can_craft = craftable.contains(&entry.key);
         let fluid=entry.key.key_type()==crate::core::KeyType::Fluids;
-        let stack = if fluid || matches!(entry.key.key_type(),crate::core::KeyType::Custom(_)) { entry.stack } else {display_stack(host, entry.stack, entry.count, can_craft)};
-        view.counts.push(Count { slot: slot as u8, amount: entry.count, fluid });
+        let far = remote.get(&entry.key).copied().unwrap_or_default();
+        let local = if far>0 {storage.as_mut().map_or(0, |s| s.amount(&entry.key))} else {entry.count};
+        let mut stack = if fluid || matches!(entry.key.key_type(),crate::core::KeyType::Custom(_)) { entry.stack } else {display_stack(host, entry.stack, local, can_craft)};
+        if far>0 {
+            let mut lore=stack.lore(host);
+            let name=stack.display_name(host);
+            lore.push(Text::translate("gui.ae2.horizon.link.stock",vec![Text::literal(far.to_string())]));
+            let _=stack.set_display(host,name.as_ref(),&lore);
+        }
+        view.counts.push(Count { slot: slot as u8, amount: if can_craft { local } else { entry.count }, fluid, remote_only: far>0 && local==0 });
         if can_craft { view.craftable.push(terminal_view::Craftable { slot: slot as u8, fingerprint: terminal_view::fingerprint(&entry.key) }); }
         items[slot] = Some(stack);
         displayed[slot] = Some(entry.key);

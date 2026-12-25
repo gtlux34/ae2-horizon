@@ -170,6 +170,7 @@ pub(crate) struct Count {
     pub slot: u8,
     pub amount: i64,
     pub fluid: bool,
+    pub remote_only: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq, PayloadCodec)]

@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([Parameter(Mandatory)][string]$Packages,
-[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-24-ee172b7",
+[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-25-0342a42",
 [switch]$WithInstalled, [switch]$Lab)
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-requester-"+[guid]::NewGuid().ToString('N')))
@@ -33,6 +33,7 @@ $env:HORIZON_HOME = $game
 $env:HORIZON_NO_AUDIO = '1'
 $env:HORIZON_TICK_SCRIPT = Join-Path $run 'clicks.json'
 $resources = Join-Path $actual '.local/horizon-client/26.4.1'
+if ($env:AE2_TEST_RESOURCES) { $resources = (Resolve-Path -LiteralPath $env:AE2_TEST_RESOURCES).Path }
 $socket = Join-Path $run 'horizon.json'
 $log = Join-Path $run 'commands.log'
 $world = if ($ReadyWorld) { $ReadyWorld } else { 'AE2Auto-' + [guid]::NewGuid().ToString('N').Substring(0, 8) }

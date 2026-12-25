@@ -1,0 +1,30 @@
+use mod_surface::{
+    Surface,
+    uses::{ManifestFacts, uses_contained},
+};
+use std::{fs, path::Path};
+fn main() {
+    let entry = mod_surface::child::child_entry();
+    let a: Vec<_> = std::env::args().collect();
+    let surface = Surface::read(&fs::read(&a[1]).unwrap()).unwrap();
+    let input = mod_source::mod_uses::read(Path::new(&a[2])).unwrap();
+    assert_eq!(input.game_code, Default::default());
+    let manifest = ManifestFacts {
+        names: input.manifest_names,
+        hook_versions: Default::default(),
+    };
+    let uses = uses_contained(
+        entry,
+        input.sources.iter().map(|(p, t)| (p.as_str(), t.as_str())),
+        &manifest,
+        &surface,
+    )
+    .unwrap();
+    println!(
+        "{} source files, {} uses",
+        input.sources.len(),
+        uses.items.len()
+    );
+    assert!(!uses.items.is_empty());
+    fs::write(&a[3], uses.table(&a[4]).to_json()).unwrap();
+}

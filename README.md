@@ -1,8 +1,14 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.11` para Horizon [Nightly ee172b7](https://github.com/horizon-rust/horizon/commit/ee172b7b26ebc080a62d0914363e5e3c4de68c84) de 24/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.12` para Horizon [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
 
-## Como usar a prévia 11
+## Como usar a prévia 12
+
+- **Ponte quântica** — monte dois anéis de 3×3, com oito blocos e uma câmara no centro de cada um. Coloque uma singularidade do mesmo par em cada câmara. Mantenha as duas pontas carregadas e energizadas. Uma terceira ponta com a mesma frequência impede o pareamento.
+- **Consulta entre dimensões** — passe o mouse sobre um item no terminal para ver o estoque das unidades e dos baús ME da outra ponta. O indicador **R** identifica itens disponíveis apenas na rede remota. Quando as duas redes têm o mesmo item, o número no ícone corresponde à rede local. Apenas o estoque local pode ser movimentado ou usado em pedidos entre dimensões. Na mesma dimensão, a ponte continua unindo as redes.
+- **Âncora espacial** — use a mão vazia para abrir o mapa de 11×11 chunks. O centro dourado marca a âncora e os quadrados verdes mostram os chunks mantidos carregados ao redor. O painel informa o total de chunks, os nós e o consumo. Agache-se ao usar para destacar os cantos no mundo.
+
+### Recursos da prévia 11
 
 - **CPU de fabricação** — com a CPU ociosa, use um componente de célula de 1k a 256k, um processador de engenharia ou um monitor de armazenamento. Troque a peça com outro componente. Agache e clique com a mão vazia para retirar a melhoria. Reserve espaço no inventário.
 - **Certus** — jogue um cristal carregado na água com pó de Certus para obter dois cristais. Com um bloco de quartzo do AE2, faça um bloco germinante danificado. Repita com o bloco danificado e depois com o lascado até chegar ao imperfeito.
@@ -12,9 +18,9 @@ Prévia `0.8.7-preview.11` para Horizon [Nightly ee172b7](https://github.com/hor
 - **Progresso** — as metas de 8, 128 e 2.048 canais são verificadas ao abrir o terminal ou consultar a ferramenta de rede. Há 25 avanços principais e 381 desbloqueios de receitas.
 - **Âncora e TNT** — use a mão vazia na âncora para ver chunks e gasto por tick. A TNT acesa desce um bloco a cada quatro ticks se houver ar embaixo.
 
-Ao atualizar um mundo, escolha a opção de backup quando o Horizon avisar da mudança de versão. Para extensões, consulte as mudanças da [API 0.3](docs/API_03.md).
+Ao atualizar um mundo, escolha a opção de backup quando o Horizon avisar da mudança de versão. Para extensões, consulte as mudanças da [API 0.4](docs/API_04.md).
 
-A API 0.3.0 permite acompanhar estoque, energia e pedidos de fabricação, escolher uma CPU e criar células, cartões e barramentos. Há um [exemplo completo](examples/ae2_lab) e um [guia em português e inglês](docs/ADDON_API.md).
+A [API 0.4.0](docs/API_04.md) acrescenta uma consulta de energia, canais e estoque de itens simples pela Interface ME para addons independentes. A API vinculada permite acompanhar estoque, energia e pedidos de fabricação, escolher uma CPU e criar células, cartões e barramentos. Há um [exemplo completo](examples/ae2_lab) e um [guia em português e inglês](docs/ADDON_API.md).
 
 **Se usar o ME Requester Lite**, instale o pacote compilado junto com esta versão do AE2. Um pacote de outra compilação pode ser recusado mesmo com a versão correta no nome. Coloque o bloco `me_requester_lite:requester` na rede ME com energia e um canal disponível. Clique com o botão direito segurando a quantidade desejada de um item. Com a mão vazia, clique de novo para consultar o estado. Para testar, configure oito tábuas de carvalho e guarde três troncos na rede. Com o padrão, provedor, montador e CPU disponíveis, devem sobrar um tronco e oito tábuas. O exemplo é um mod separado de [Thomas Tse](https://github.com/thomasxd24/ae2-horizon-me-requester-lite).
 
@@ -25,7 +31,9 @@ A API 0.3.0 permite acompanhar estoque, energia e pedidos de fabricação, escol
 3. Coloque uma Célula de Armazenamento Espacial de capacidade suficiente na entrada. Deixe a saída livre e aplique um pulso de redstone. Aguarde o carregamento dos chunks. A célula formatada sai com o número de série e as dimensões.
 4. Para recuperar a construção, use a célula na entrada de uma estrutura com as mesmas dimensões internas e aplique outro pulso. **A operação troca os dois volumes**. O que estiver na área de destino passa para a célula.
 
-As células 2³, 16³ e 128³ indicam o comprimento máximo de cada eixo. Nesta prévia o limite adicional é de **4.096 posições por operação**, incluindo ar. Uma área de 128×4×8 cabe no limite. A de 128×128×128 excede o que o port processa de uma vez. Antes de acionar a Porta, saia da região e retire criaturas, veículos, itens soltos e blocos indestrutíveis. A transferência de entidades fica desativada porque o Horizon só permite confirmar a posição de uma entidade na dimensão em processamento. A prévia recusa regiões que incluam a própria rede de alimentação. Faça backup antes de usar em construções importantes. Os ticks agendados de blocos não acompanham a troca. A recuperação automática de uma gravação recusada funciona durante a sessão. Uma interrupção abrupta do processo entre as duas gravações ainda exige conferir o mundo e o backup.
+As células 2³, 16³ e 128³ indicam o comprimento máximo de cada eixo. Nesta prévia o limite adicional é de **4.096 posições por operação**, incluindo ar. Uma área de 128×4×8 cabe no limite. A de 128×128×128 excede o que o port processa de uma vez. Antes de acionar a Porta, saia da região e retire criaturas, veículos, itens soltos e blocos indestrutíveis. A transferência de entidades fica desativada porque o Horizon só permite confirmar a posição de uma entidade na dimensão em processamento. A prévia recusa regiões que incluam a própria rede de alimentação. Faça backup antes de usar em construções importantes. Os ticks agendados de blocos não acompanham a troca.
+
+Antes de alterar os blocos, o mod grava um registro por mundo em `spatial-transition.nbt`. Ao reabrir o mundo, mantenha a porta carregada e a célula no lugar. O mod pode reconhecer uma troca já concluída ou desfazer a preparação do destino quando a origem continua intacta. Se os blocos ou a célula divergirem, novas operações ficam bloqueadas para evitar sobrescrever dados. Preserve o registro e faça uma cópia do mundo antes de investigar. O registro não garante recuperação de uma gravação parcial do mundo.
 
 A **Âncora Espacial** mantém carregados os chunks da rede enquanto estiver ativa. Ela gasta energia de acordo com o número de chunks e solta os que reservou quando fica offline ou é removida.
 
@@ -134,4 +142,4 @@ No Inscritor, coloque uma prensa em uma das ranhuras externas e o material de im
 
 O `.hmod` contém o mod WebAssembly, os recursos e o código-fonte. Use a build indicada, coloque o pacote na pasta `horizon-mods` da instância e ative `mod.ae2_horizon:true` no arquivo `horizon-mods.txt` da instância. A aba Applied Energistics 2 do modo criativo oferece o gabinete e as células.
 
-Para compilar a partir do código-fonte, use o SDK da build `ee172b7b26ebc080a62d0914363e5e3c4de68c84` com o Rust 1.99.1 e execute `cargo horizon-mod build --wasm`. `cargo test --locked` executa os testes unitários. Os avisos e créditos estão em `NOTICE`.
+Para compilar a partir do código-fonte, use o SDK da build `0342a42bd8279d6d5ba4b06ef6f3271b797f5667` com o Rust 1.99.1 e execute `cargo horizon-mod build --wasm`. `cargo test --locked` executa os testes unitários. Os avisos e créditos estão em `NOTICE`.
