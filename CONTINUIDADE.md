@@ -2,7 +2,7 @@
 
 ## Prévia 12 · 25/12/2026
 
-**Comece aqui.** Execute `git pull --ff-only origin main`. Projeto na versão `0.8.7-preview.12`. A [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12 continua no Minecraft 26.4.1. A referência é o [AE2 para NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O 26.1.16-beta é mais recente por data e serve ao Minecraft 26.1.2. A [prévia 12](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-preview.12) inclui a revisão de desempenho, recuperação e texturas. Não monitore o PR do catálogo depois de enviá-lo.
+**Comece aqui.** Execute `git pull --ff-only origin main`. Projeto na versão `0.8.7-preview.12`. A [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12 continua no Minecraft 26.4.1. A referência é o [AE2 para NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). O 26.1.16-beta é mais recente por data e serve ao Minecraft 26.1.2. A [prévia 12](https://github.com/gtlux34/ae2-horizon/releases/tag/v0.8.7-preview.12) inclui a revisão de desempenho, recuperação e texturas. O [pedido de atualização #4083](https://github.com/horizon-rust/horizon-mods/pull/4083) foi enviado ao catálogo do Horizon. A revisão local apontou uma única nova versão. O verificador do catálogo aprovou o pacote baixado do GitHub com o mesmo SHA-256 do instalado. Não monitore o pedido após o envio. A publicação no catálogo depende do aceite pelo Horizon.
 
 ### Revisão final
 
