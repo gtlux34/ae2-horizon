@@ -14,7 +14,6 @@ pub(crate) const IMPORT: &str = "ae2:import_bus";
 pub(crate) const EXPORT: &str = "ae2:export_bus";
 pub(crate) const STORAGE: &str = "ae2:storage_bus";
 const FILTER: &str = "ae2_filter";
-const HEIGHT: f32 = 253.0;
 const FILTERS: usize = 63;
 const FILTER_START: usize = 0;
 const CARD_START: usize = FILTER_START + FILTERS;
@@ -414,13 +413,17 @@ fn set_card(host: &mut dyn ServerHost, source: &ItemPlace, entity: BlockEntityRe
     success
 }
 
-fn position(index: usize) -> [f32; 2] {
+fn storage_button(height: f32) -> [f32; 2] {
+    [153., if height < 253. { 2. } else { -4. }]
+}
+
+fn position(index: usize, height: f32) -> [f32; 2] {
     match index {
         STORAGE_FILTER => [-18.0, 47.0], STORAGE_PARTITION => [-18.0, 67.0], STORAGE_VISIBLE => [-18.0, 87.0],
         REDSTONE => [-18.0, 7.0], FUZZY => [-18.0, 27.0], CRAFTING => [-18.0, 47.0],
         CARD_START..FUZZY => upgrades::upgrade_slot(index - CARD_START),
-        TOOLBOX_START..SLOTS => upgrades::virtual_slot(HEIGHT, index - TOOLBOX_START),
-        _ => [8.0 + ((index - FILTER_START) % 9) as f32 * 18.0, 29.0 + ((index - FILTER_START) / 9) as f32 * 18.0],
+        TOOLBOX_START..SLOTS => upgrades::virtual_slot(height, index - TOOLBOX_START),
+        _ => [8.0 + ((index - FILTER_START) % 9) as f32 * 18.0, upgrades::filter_top(height) + ((index - FILTER_START) / 9) as f32 * 18.0],
     }
 }
 
@@ -437,9 +440,10 @@ struct BusScreen { kind: Kind }
 
 #[mod_api::horizon_part]
 impl MenuPart for BusScreen {
-    fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
+    fn menu_screen(&self, host: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
+        let height = upgrades::filter_height(host);
         Some(Screen {
-            width: 176.0, height: HEIGHT, slots: (0..self.kind.slots()).map(|slot| crate::screen_slot(if self.kind == Kind::Storage && slot == CRAFTING { [153.0,-4.0] } else { position(slot) })).collect(), inventory_y: HEIGHT - 84.0, inventory_x: 8.0,
+            width: 176.0, height, slots: (0..self.kind.slots()).map(|slot| crate::screen_slot(if self.kind == Kind::Storage && slot == CRAFTING { storage_button(height) } else { position(slot, height) })).collect(), inventory_y: height - 84.0, inventory_x: 8.0,
             own_labels: true, own_background: true, ..Screen::default()
         })
     }
@@ -640,15 +644,15 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
         Some(crate::parts::FORMATION) => (Kind::Formation.title(), "Formation Plane"),
         _ => return,
     };
-    let [x, y, _, _] = screen.rect;
-    draw.sprite("ae2:gui/ae2_storagebus", [0.0, 0.0, 176.0, HEIGHT], [x, y, 176.0, HEIGHT], None);
+    let [x, y, _, height] = screen.rect;
+    upgrades::filter_sheet(draw, "ae2:gui/ae2_storagebus", screen.rect);
     draw.text(&host.translate(title.0).unwrap_or_else(|| title.1.to_owned()), [x + 8.0, y + 6.0], 0xff404040, false);
     draw.text(&host.translate("container.inventory").unwrap_or_else(|| "Inventory".to_owned()),
-        [x + 8.0, y + HEIGHT - 95.0], 0xff404040, false);
+        [x + 8.0, y + height - 95.0], 0xff404040, false);
     upgrades::draw_slots(host, draw, [x, y], CARD_START, UPGRADE_SLOTS);
     if screen.menu == Some(STORAGE) {
         for slot in [REDSTONE, STORAGE_FILTER, STORAGE_PARTITION, STORAGE_VISIBLE, CRAFTING] {
-            let [left, top] = if slot == CRAFTING { [153.0,-4.0] } else { position(slot) };
+            let [left, top] = if slot == CRAFTING { storage_button(height) } else { position(slot, height) };
             draw.sprite("ae2:gui/ae2_states", [176.0,128.0,18.0,20.0], [x+left-1.0,y+top-2.0,18.0,20.0], None);
         }
     }
@@ -657,12 +661,12 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
     }).collect();
     let available = (18 + 9 * cards.iter().filter(|&&card| card == Card::Capacity).count()).min(FILTERS);
     for slot in 18..available {
-        let [left, top] = position(FILTER_START + slot);
+        let [left, top] = position(FILTER_START + slot, height);
         upgrades::draw_filter_slot(draw, [x + left, y + top]);
     }
     for (index, card) in [(FUZZY, Card::Fuzzy), (REDSTONE, Card::Redstone), (CRAFTING, Card::Crafting)] {
         if !cards.contains(&card) { continue }
-        let [left, top] = position(index);
+        let [left, top] = position(index, height);
         draw.sprite("ae2:gui/ae2_states", [176.0, 128.0, 18.0, 20.0], [x + left - 1.0, y + top - 2.0, 18.0, 20.0], None);
     }
 }
@@ -670,7 +674,7 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
 pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
     if !matches!(screen.menu, Some(IMPORT | EXPORT | STORAGE | crate::parts::FORMATION)) { return; }
     let Some(menu) = host.screen_menu() else { return; };
-    let [x, y, _, _] = screen.rect;
+    let [x, y, _, height] = screen.rect;
     if screen.menu==Some(STORAGE) {
         for (slot,default) in [(CRAFTING,[144.0,64.0]),(REDSTONE,[32.0,144.0]),(STORAGE_FILTER,[160.0,48.0]),
             (STORAGE_PARTITION,[32.0,64.0]),(STORAGE_VISIBLE,[80.0,48.0])] {
@@ -683,19 +687,20 @@ pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
                 (STORAGE_VISIBLE,"Show inaccessible items")=>[96.0,48.0],
                 _=>default,
             };
-            let [left,top]=if slot==CRAFTING {[153.0,-4.0]} else {position(slot)};
+            let [left,top]=if slot==CRAFTING {storage_button(height)} else {position(slot, height)};
             upgrades::draw_setting_button(draw,[x+left,y+top],uv);
         }
     }
     let [mx, my] = [screen.mouse[0] - x, screen.mouse[1] - y];
-    if (8.0..170.0).contains(&mx) && (29.0..155.0).contains(&my) {
-        let row = ((my - 29.0) / 18.0) as usize;
+    let first = upgrades::filter_top(height);
+    if (8.0..170.0).contains(&mx) && (first..first + 126.0).contains(&my) {
+        let row = ((my - first) / 18.0) as usize;
         let column = ((mx - 8.0) / 18.0) as usize;
         let slot = row * 9 + column;
         let capacity = (CARD_START..FUZZY).filter(|&slot| menu.slot(host, slot).flatten().is_some_and(|stack| Card::of(host, &stack) == Some(Card::Capacity))).count();
         if slot >= (18 + capacity * 9).min(FILTERS) {
-            let [left, top] = position(slot);
-            draw.sprite("ae2:gui/ae2_storagebus", [left, top, 16.0, 16.0], [x + left, y + top, 16.0, 16.0], None);
+            let [left, top] = position(slot, height);
+            draw.sprite("ae2:gui/ae2_storagebus", [left, top + 29.0 - first, 16.0, 16.0], [x + left, y + top, 16.0, 16.0], None);
         }
     }
     for (slot, choices) in [
@@ -706,7 +711,7 @@ pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
         let Some(stack) = menu.slot(host, slot).flatten() else { continue; };
         let Some(name) = crate::terminal_view::display_component(host, &stack).and_then(|text| host.text_string(&text).ok()) else { continue; };
         let Some((_, uv)) = choices.iter().find(|(key, _)| host.translate(&format!("gui.ae2.horizon.{key}")).as_deref() == Some(name.as_str())) else { continue; };
-        let [left, top] = position(slot);
+        let [left, top] = position(slot, height);
         upgrades::draw_setting_button(draw, [x + left, y + top], *uv);
     }
 }

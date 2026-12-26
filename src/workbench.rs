@@ -12,7 +12,6 @@ const FUZZY: usize = CARD_START + 4;
 const PARTITION: usize = FUZZY + 1;
 pub(crate) const TOOLBOX_START: usize = PARTITION + 1;
 const SLOTS: usize = TOOLBOX_START + upgrades::TOOLBOX_SIZE;
-const HEIGHT: f32 = 253.0;
 
 #[derive(Default)]
 pub(crate) struct Workbenches(Mutex<HashMap<u128, Session>>);
@@ -206,12 +205,12 @@ fn sync(host: &mut dyn ServerHost, player: u128, session: Session) {
     let _ = host.menu_set_items(player, session.window, slots);
 }
 
-fn position(index: usize) -> [f32; 2] {
+fn position(index: usize, height: f32) -> [f32; 2] {
     match index {
-        CELL => [152.0, 8.0],
-        FILTER_START..CARD_START => [8.0 + ((index - FILTER_START) % 9) as f32 * 18.0, 29.0 + ((index - FILTER_START) / 9) as f32 * 18.0],
+        CELL => [152., if height < 253. { 4. } else { 8. }],
+        FILTER_START..CARD_START => [8.0 + ((index - FILTER_START) % 9) as f32 * 18.0, upgrades::filter_top(height) + ((index - FILTER_START) / 9) as f32 * 18.0],
         FUZZY => [-18.0, 7.0], PARTITION => [-18.0, 27.0],
-        TOOLBOX_START..SLOTS => upgrades::virtual_slot(HEIGHT, index - TOOLBOX_START),
+        TOOLBOX_START..SLOTS => upgrades::virtual_slot(height, index - TOOLBOX_START),
         _ => upgrades::upgrade_slot(index - CARD_START),
     }
 }
@@ -232,11 +231,11 @@ pub(crate) fn inactive_slot(host:&dyn ClientHost,slot:usize)->bool {
 
 pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
     if screen.menu != Some(BLOCK) { return }
-    let [x, y, w, h] = screen.rect;
-    draw.sprite("ae2:gui/cellworkbench", [0.0, 0.0, w, h], [x, y, w, h], None);
+    let [x, y, _, height] = screen.rect;
+    upgrades::filter_sheet(draw, "ae2:gui/cellworkbench", screen.rect);
     upgrades::label(host, draw, "block.ae2.cell_workbench", [x + 8.0, y + 6.0]);
-    upgrades::label(host, draw, "container.inventory", [x + 8.0, y + HEIGHT - 95.0]);
-    upgrades::empty_slot_icon(host, draw, CELL, [x + 152.0, y + 8.0], [240.0, 0.0]);
+    upgrades::label(host, draw, "container.inventory", [x + 8.0, y + height - 95.0]);
+    upgrades::empty_slot_icon(host, draw, CELL, [x + 152., y + position(CELL, height)[1]], [240.0, 0.0]);
     let Some(stack) = host.screen_menu().and_then(|menu| menu.slot(host, CELL).flatten()) else{return;};
     let kind=storage::cell_type(&stack.item().id(host));
     if !is_cell(host,&stack) {return;}
@@ -245,12 +244,12 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
     let slots=if id==storage::CREATIVE||crate::ammo::slots(&id)>0{crate::ammo::slots(&id)}else{kind.map_or(2,|c|c.upgrade_slots())};
     upgrades::draw_slots(host, draw, [x, y], CARD_START, slots);
     for slot in FILTER_START..FILTER_START+kind.map_or(63,|c|c.total_types as usize) {
-        let [left, top] = position(slot);
+        let [left, top] = position(slot, height);
         upgrades::draw_filter_slot(draw, [x + left, y + top]);
     }
     for (index, icon) in [(FUZZY, [[64.0, 96.0], [48.0, 96.0], [32.0, 96.0], [16.0, 96.0], [0.0, 96.0]][settings.mode]), (PARTITION, [32.0, 64.0])] {
         if index == FUZZY && !settings.cards.contains(&Some(Card::Fuzzy)) { continue }
-        let [left, top] = position(index);
+        let [left, top] = position(index, height);
         upgrades::draw_setting_button(draw, [x + left, y + top], icon);
     }
     upgrades::draw_setting_button(draw, [x - 18.0, y + 47.0], [96.0, 0.0]);
@@ -266,13 +265,14 @@ pub(crate) fn clear_click(host: &dyn ClientHost, screen: &ScreenView<'_>) -> Opt
 
 pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
     if screen.menu != Some(BLOCK) { return; }
-    let [x, y, _, _] = screen.rect;
+    let [x, y, _, height] = screen.rect;
     let [mx, my] = [screen.mouse[0] - x, screen.mouse[1] - y];
     if host.screen_menu().and_then(|menu| menu.slot(host, CELL)).flatten().is_none() {
-        if (8.0..170.0).contains(&mx) && (29.0..155.0).contains(&my) {
-            let slot = FILTER_START + ((my - 29.0) / 18.0) as usize * 9 + ((mx - 8.0) / 18.0) as usize;
-            let [left, top] = position(slot);
-            draw.sprite("ae2:gui/cellworkbench", [left, top, 16.0, 16.0], [x + left, y + top, 16.0, 16.0], None);
+        let first = upgrades::filter_top(height);
+        if (8.0..170.0).contains(&mx) && (first..first + 126.0).contains(&my) {
+            let slot = FILTER_START + ((my - first) / 18.0) as usize * 9 + ((mx - 8.0) / 18.0) as usize;
+            let [left, top] = position(slot, height);
+            draw.sprite("ae2:gui/cellworkbench", [left, top + 29.0 - first, 16.0, 16.0], [x + left, y + top, 16.0, 16.0], None);
         }
         return;
     }
@@ -281,8 +281,9 @@ pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
         else { return; };
     let label = host.translate(key).unwrap_or_else(|| key.to_owned());
     let width = draw.text_width(&label) + 8.0;
-    draw.fill([screen.mouse[0] - width - 4.0, screen.mouse[1] + 4.0, width, 16.0], 0xf0100010);
-    draw.text(&label, [screen.mouse[0] - width, screen.mouse[1] + 8.0], 0xffffffff, true);
+    let left = (screen.mouse[0] - width - 4.).max(2.);
+    draw.fill([left, screen.mouse[1] + 4.0, width, 16.0], 0xf0100010);
+    draw.text(&label, [left + 4., screen.mouse[1] + 8.0], 0xffffffff, true);
 }
 
 struct Bench(Arc<Workbenches>);
@@ -309,9 +310,10 @@ struct BenchScreen;
 
 #[mod_api::horizon_part]
 impl MenuPart for BenchScreen {
-    fn menu_screen(&self, _: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
-        Some(Screen { width: 176.0, height: HEIGHT, inventory_y: HEIGHT - 84.0, own_background: true, own_labels: true,
-            slots: (0..SLOTS).map(|index| crate::screen_slot(position(index))).collect(), ..Screen::default() })
+    fn menu_screen(&self, host: &dyn ClientHost, _: &mut MenuScreenEvent<'_>) -> Option<Screen> {
+        let height = upgrades::filter_height(host);
+        Some(Screen { width: 176.0, height, inventory_y: height - 84.0, own_background: true, own_labels: true,
+            slots: (0..SLOTS).map(|index| crate::screen_slot(position(index, height))).collect(), ..Screen::default() })
     }
 
 }

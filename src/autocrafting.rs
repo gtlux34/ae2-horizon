@@ -34,7 +34,6 @@ pub(crate) fn provider_slots(host:&dyn Host,level:LevelRef,pos:Pos)->Vec<u32>{
     (base..base+PATTERNS as u32).collect()
 }
 const CPU_FRAME: f32 = 185.0;
-const CPU_HEIGHT: f32 = CPU_FRAME + 94.0;
 const CPU_DETAIL_SIZE: usize = 7;
 const CPU_PAGE_SIZE: usize = 18;
 const CPU_DATA_SLOTS: usize = 10 + CPU_PAGE_SIZE * CPU_DETAIL_SIZE;
@@ -745,9 +744,11 @@ impl BlockEntityPart for Machine {
                 .chain([crate::screen_slot([126.0, 16.0]), crate::screen_slot([126.0, 49.0])]).chain((0..UPGRADES).map(|slot| crate::screen_slot(upgrades::upgrade_slot(slot)))).collect(),
             Self::Cpu => vec![None],
         };
-        let height = if matches!(self, Self::Cpu) { CPU_HEIGHT } else { height };
-        Some(Screen { width, height, slots, inventory_x: if matches!(self, Self::Cpu) { 39.0 } else { 8.0 },
-            inventory_y: height - 84.0, own_background: true, own_labels: true, ..Screen::default() })
+        // AE2's crafting_cpu.json has the status table only. As in the
+        // network report, keep Horizon's player slots outside the screen.
+        let inventory_y = if matches!(self, Self::Cpu) { 2048.0 } else { height - 84.0 };
+        Some(Screen { width, height, slots, inventory_x: 8.0, inventory_y,
+            own_background: true, own_labels: true, ..Screen::default() })
     }
 
     fn screen_click(&self, host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
@@ -925,13 +926,6 @@ fn draw_cpu(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>, width: f32) 
         let label = left + (50.0 - event.draw.text_width(&text)) / 2.0;
         event.draw.text(&text, [x + label, y + 166.0], if tasks == 0 { 0xff696b80 } else { 0xff404040 }, false);
     }
-    event.draw.fill([x + 1.0, y + CPU_FRAME - 1.0, width - 2.0, CPU_HEIGHT - CPU_FRAME], 0xffc7c8d0);
-    for slot in 0..36 {
-        let sx = x + 39.0 + (slot % 9) as f32 * 18.0;
-        let sy = y + CPU_HEIGHT - 84.0 + (slot / 9) as f32 * 18.0 + if slot >= 27 { 4.0 } else { 0.0 };
-        upgrades::draw_filter_slot(event.draw, [sx, sy]);
-    }
-    upgrades::label(host, event.draw, "container.inventory", [x + 39.0, y + CPU_HEIGHT - 95.0]);
 }
 
 fn cpu_amount(amount: u32) -> String {

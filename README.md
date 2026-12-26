@@ -1,6 +1,12 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.12` para Horizon [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.12.1` para Horizon [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+
+## Correções da prévia 12.1
+
+A tela da CPU segue a grade de seis linhas do AE2. Em janelas pequenas, reabra a bancada ou o barramento após ajustar a escala para aplicar o novo espaçamento. Os terminais de fabricação e de padrões usam a altura compacta quando necessário. Esta revisão também habilita a tela do Condensador e corrige o piso sob os baús de pedra do céu, a ponte quântica e a TNT pequena.
+
+O jogo fornece a textura de base dos três pós. O pacote define as cores e os pontos coloridos do pó de pedra do céu. Recompile os addons vinculados para esta revisão.
 
 ## Como usar a prévia 12
 

@@ -1,6 +1,7 @@
 {
   "template": "minecraft:white_wool",
   "properties": {
+    "occludes": false,
     "hardness": 0.0,
     "explosion_resistance": 0.0
   }

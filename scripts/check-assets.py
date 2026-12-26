@@ -81,6 +81,15 @@ for file in (root.parent / "src").rglob("*.rs"):
 for key in gui:
     assert asset("textures", key, ".png").is_file(), key
 
+# Resolve powder silhouettes from the player's game. Never redistribute the
+# former recoloured sprites (Horizon catalogue review #4083).
+for name in ("sky_dust", "ender_dust", "certus_quartz_dust"):
+    assert not (ae2 / "textures/item" / f"{name}.png").exists(), name
+    textures = read(ae2 / "models/item" / f"{name}.json")["textures"]
+    assert textures["layer0"] in {"minecraft:item/gunpowder", "minecraft:item/sugar"}, name
+    tints = read(ae2 / "items" / f"{name}.json")["model"]["tints"]
+    assert tints[0]["type"] == "minecraft:constant" and tints[0]["value"] != -1, name
+
 pngs = list((ae2 / "textures").rglob("*.png"))
 for file in pngs:
     width, height = struct.unpack(">II", file.read_bytes()[16:24])

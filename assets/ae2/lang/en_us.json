@@ -610,6 +610,7 @@
   "gui.ae2.horizon.fluid_amount": "Select Amount (mB)",
   "gui.ae2.Save": "Save",
   "block.ae2.me_chest": "ME Chest",
+  "gui.ae2.horizon.io_title": "ME IO Port",
   "block.ae2.io_port": "ME IO Port",
   "block.ae2.wireless_access_point": "ME Wireless Access Point",
   "block.ae2.level_emitter": "ME Level Emitter",

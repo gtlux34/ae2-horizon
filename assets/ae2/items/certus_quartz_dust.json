@@ -1,6 +1,12 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "ae2:item/certus_quartz_dust"
+    "model": "ae2:item/certus_quartz_dust",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -5511937
+      }
+    ]
   }
 }

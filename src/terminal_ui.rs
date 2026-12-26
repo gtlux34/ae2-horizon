@@ -549,6 +549,12 @@ impl TerminalUi {
         let last_row = view.last_row;
         let ClientState {pane,preferences,..}=&mut *state;
         let pane = pane.get_or_insert_with(|| Pane::new(host, [x, y], compact(screen), if is_pattern(screen) || is_crafting(screen) { rows(screen) as u8 } else { 0 },preferences.clone()));
+        // Use the existing server-synchronised compact layout. Cropping the
+        // texture alone would leave invisible, clickable stock slots.
+        if (is_pattern(screen) || is_crafting(screen)) && y < 0.0 && pane.pattern_rows > 2 {
+            pane.pattern_rows = 2;
+            pane.change(host, true);
+        }
         if pane.amount.is_some() { return; }
         let crafting = is_crafting(screen);
         let pattern = is_pattern(screen);
@@ -905,8 +911,10 @@ impl TerminalUi {
         }
         if contains(size_box(screen), screen.mouse) {
             if event.button == 0 {
-                if is_pattern(screen) || is_crafting(screen) { pane.pattern_rows = if pane.pattern_rows == 4 { 2 } else { pane.pattern_rows + 1 }; }
-                else { pane.compact = !pane.compact; }
+                if is_pattern(screen) || is_crafting(screen) {
+                    let next = pane.pattern_rows + 1;
+                    pane.pattern_rows = if next > 4 || screen.rect[1] < 9.0 { 2 } else { next };
+                } else { pane.compact = !pane.compact; }
                 pane.change(host, true);
             }
             return Flow::Cancel;

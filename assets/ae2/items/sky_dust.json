@@ -1,6 +1,16 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "ae2:item/sky_dust"
+    "model": "ae2:item/sky_dust",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -7759731
+      },
+      {
+        "type": "minecraft:constant",
+        "value": -1
+      }
+    ]
   }
 }

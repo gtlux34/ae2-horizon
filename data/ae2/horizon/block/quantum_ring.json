@@ -1,6 +1,7 @@
 {
   "template": "minecraft:iron_block",
   "properties": {
+    "occludes": false,
     "hardness": 2.2,
     "explosion_resistance": 11.0,
     "sounds": "minecraft:iron_block",

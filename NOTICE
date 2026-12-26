@@ -27,3 +27,6 @@ Compass pointer frames, menus and block models are adapted to Horizon's renderer
 Upstream text and translations are distributed under CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
 https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/v26.3.3-alpha/README.md#license
+
+The dust models use built-in item sprites by resource ID at runtime.
+The replacement sky_dust_specks overlay is original to this port (CC BY-NC-SA 3.0).

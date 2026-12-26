@@ -175,7 +175,7 @@ impl BlockEntityPart for Device{
             AP=>[crate::screen_slot([80.,47.]),crate::screen_slot([179.,6.]),crate::screen_slot([179.,64.])].into_iter().collect(),
             EMITTER=>vec![crate::screen_slot(upgrades::upgrade_slot(0))],_=>vec![None],
         };
-        Some(Screen{width:176.,height:h,slots,inventory_x:8.,inventory_y:h-84.,own_background:true,own_labels:self.id==AP,..Screen::default()})
+        Some(Screen{width:176.,height:h,slots,inventory_x:8.,inventory_y:h-84.,own_background:true,own_labels:matches!(self.id,AP|IO),..Screen::default()})
     }
     fn screen_click(&self,host:&dyn ClientHost,e:&mut ScreenClickEvent<'_>)->Option<i32>{
         let p=e.at;
@@ -230,6 +230,8 @@ impl BlockEntityPart for Device{
         match self.id{
             CHEST=>{draw_priority(d,x,y);upgrades::empty_slot_icon(host,d,0,[x+80.,y+37.],[240.,0.]);}
             IO=>{
+                upgrades::label(host,d,"gui.ae2.horizon.io_title",[x+8.,y+6.]);
+                upgrades::label(host,d,"container.inventory",[x+8.,y+h-95.]);
                 upgrades::draw_slots(host,d,[x,y],12,3);
                 button(d,x+58.,y+16.,60.,&label(host,if field(0)==0{"drain"}else{"fill"}));
                 button(d,x+58.,y+38.,60.,&label(host,["done","empty","full"][field(1).clamp(0,2)as usize]));

@@ -269,6 +269,35 @@ pub(crate) fn machine_click(host: &mut dyn ServerHost, event: &mut MenuButtonEve
     true
 }
 
+/// Both seven-row filters use the same 253px AE2 sheet. On short windows
+/// remove unused margins only. The grid, inventory and hotbar stay at 1:1.
+pub(crate) fn filter_height(host: &dyn ClientHost) -> f32 {
+    let scale = host.gui_scale().unwrap_or(1).max(1);
+    if host.window_size().is_some_and(|[_, h]| h.div_ceil(scale) < 265) { 240. } else { 253. }
+}
+
+pub(crate) fn filter_top(height: f32) -> f32 {
+    if height < 253. { 20. } else { 29. }
+}
+
+pub(crate) fn filter_sheet(draw: &mut dyn DrawContext, texture: &str, [x,y,w,h]: [f32;4]) {
+    if h >= 253. {
+        draw.sprite(texture, [0.,0.,w,h], [x,y,w,h], None);
+        return;
+    }
+    // Preserve the cell socket and the storage bus border when splicing.
+    let cuts = if texture == "ae2:gui/cellworkbench" {
+        [(0., 2.), (6., 19.), (34., 219.)]
+    } else {
+        [(0., 17.), (26., 129.), (159., 94.)]
+    };
+    let mut top = y;
+    for (v, length) in cuts {
+        draw.sprite(texture, [0.,v,w,length], [x,top,w,length], None);
+        top += length;
+    }
+}
+
 pub(crate) fn virtual_slot(height: f32, index: usize) -> [f32; 2] { panel_slot([178.0, height - 90.0, 59.0, 66.0], index) }
 
 /// Keep the side inventory inaccessible when no Network Tool is carried.
