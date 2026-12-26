@@ -297,11 +297,15 @@ fn detach(
     }else{host.item_key(&Identifier::parse(kind.id()).ok()?)?};
     let mut stack = ItemStack::new(item, 1)?;
     if matches!(kind,Kind::Interface|Kind::Provider) { crate::interface::retain_mount_config(&mut stack,&data,face); } else {buses::retain_settings(&mut stack, &data, Some(face));}
+            if kind==Kind::Annihilation {crate::parts::retain_enchants(&data,face,&mut stack);}
     data.remove(&mount_key(face).into());
+    data.remove(&crate::parts::plane_key(face).as_str().into());
     buses::clear_settings(&mut data, Some(face));
+    data.remove(&buses::placer_key(Some(face)).as_str().into());
     if matches!(kind,Kind::Interface|Kind::Provider) {
         if !crate::interface::take_mount_storage(host,level,pos,entity,face,player) {return Some(InteractionResult::Fail);}
         data=entity.data(host)?;
+        if kind==Kind::Provider {crate::provider::detached(&mut data);}
         data.remove(&mount_key(face).into());
         crate::interface::clear_mount_config(&mut data,face);
     }
@@ -337,7 +341,12 @@ fn attach(host: &mut dyn ServerHost, click: &BlockClick<'_>, level: LevelRef, st
     let mounted = cable_state(host, level, click.pos, mask, powered, &original, false)?;
     let mut data = Compound::new();
     data.insert(mount_key(face).into(), Tag::Byte(kind.index() as i8 + 1));
+    if kind==Kind::Storage {buses::remember_placer(&mut data,Some(face),click.player);}
     let held_id=held_stack.item().id(host);
+    if kind==Kind::Annihilation && let Some(patch)=held_stack.components().map(Compound::from)
+        && let Some(levels)=patch.get(&"minecraft:enchantments".into()){
+        data.insert(crate::parts::plane_key(face).as_str().into(),levels.clone());
+    }
     if kind==Kind::Import && crate::api::part(&held_id).is_some(){
         data.insert(crate::api::part_key(face).into(),Tag::String(held_id.as_str().into()));
     }
@@ -384,6 +393,7 @@ pub(crate) fn add_drops(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, 
             && let Some(mut stack) = ItemStack::new(item, 1)
         {
             if matches!(kind,Kind::Interface|Kind::Provider) { crate::interface::retain_mount_config(&mut stack,&data,face); } else {buses::retain_settings(&mut stack, &data, Some(face));}
+            if kind==Kind::Annihilation {crate::parts::retain_enchants(&data,face,&mut stack);}
             let mut drop = example.clone();
             drop.stack = stack;
             event.drops.push(drop);
@@ -420,6 +430,9 @@ impl BlockEntityPart for MountedCable {
         *event.reply = BlockEntityTickReply::Unchanged;
         let Some(level) = host.level(host.dimension()) else { return };
         if Direction::ALL.into_iter().any(|f|installed(&event.entity.nbt,f)==Some(Kind::Acceptor)){self.power.sample(host.dimension(),event.pos,0);}
+        if crate::provider::mode(&event.entity.nbt)==1 && crate::provider::observe(&mut event.entity.nbt,level.has_neighbor_signal(host,event.pos)){
+            *event.reply=BlockEntityTickReply::Changed;
+        }
         crate::p2p::tick(host, level, event.pos, &event.entity.nbt);
         crate::parts::tick(host, level, event.pos, &event.entity.nbt);
         let _source = CableTickGuard::enter(level,event.pos,&event.entity.nbt);

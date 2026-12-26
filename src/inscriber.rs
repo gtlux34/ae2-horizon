@@ -550,7 +550,7 @@ impl BlockEntityPart for Machine {
 
     fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         let [x, y] = event.origin;
-        event.draw.sprite(TEXTURE, [0.0, 0.0, 176.0, 178.0], [x, y, 176.0, 178.0], None);
+        event.draw.sprite(TEXTURE, [0.0, 0.0, 176.0, 178.0], [x, y, 176.0, 178.0], crate::terminal_ui::tint());
         upgrades::draw_slots(host, event.draw, [x, y], UPGRADE_START, UPGRADES);
         let data = |index| event.data.get(index).copied().unwrap_or(0);
         let mask = data(4);

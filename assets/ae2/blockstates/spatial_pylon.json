@@ -1,10 +1,104 @@
 {
   "variants": {
-    "powered_on=false": {
-      "model": "ae2:block/spatial_pylon"
+    "powered_on=false,section=single": {
+      "model": "ae2:block/spatial_pylon",
+      "x": 0,
+      "y": 0
     },
-    "powered_on=true": {
-      "model": "ae2:block/spatial_pylon_on"
+    "powered_on=false,section=bottom": {
+      "model": "ae2:block/spatial_pylon_end",
+      "x": 0,
+      "y": 0
+    },
+    "powered_on=false,section=vertical": {
+      "model": "ae2:block/spatial_pylon_span",
+      "x": 0,
+      "y": 0
+    },
+    "powered_on=false,section=top": {
+      "model": "ae2:block/spatial_pylon_end",
+      "x": 180,
+      "y": 0
+    },
+    "powered_on=false,section=west": {
+      "model": "ae2:block/spatial_pylon_end",
+      "x": 90,
+      "y": 270
+    },
+    "powered_on=false,section=horizontal": {
+      "model": "ae2:block/spatial_pylon_span",
+      "x": 90,
+      "y": 270
+    },
+    "powered_on=false,section=east": {
+      "model": "ae2:block/spatial_pylon_end",
+      "x": 90,
+      "y": 90
+    },
+    "powered_on=false,section=north": {
+      "model": "ae2:block/spatial_pylon_end",
+      "x": 90,
+      "y": 0
+    },
+    "powered_on=false,section=depth": {
+      "model": "ae2:block/spatial_pylon_span",
+      "x": 90,
+      "y": 0
+    },
+    "powered_on=false,section=south": {
+      "model": "ae2:block/spatial_pylon_end",
+      "x": 90,
+      "y": 180
+    },
+    "powered_on=true,section=single": {
+      "model": "ae2:block/spatial_pylon_on",
+      "x": 0,
+      "y": 0
+    },
+    "powered_on=true,section=bottom": {
+      "model": "ae2:block/spatial_pylon_on_end",
+      "x": 0,
+      "y": 0
+    },
+    "powered_on=true,section=vertical": {
+      "model": "ae2:block/spatial_pylon_on_span",
+      "x": 0,
+      "y": 0
+    },
+    "powered_on=true,section=top": {
+      "model": "ae2:block/spatial_pylon_on_end",
+      "x": 180,
+      "y": 0
+    },
+    "powered_on=true,section=west": {
+      "model": "ae2:block/spatial_pylon_on_end",
+      "x": 90,
+      "y": 270
+    },
+    "powered_on=true,section=horizontal": {
+      "model": "ae2:block/spatial_pylon_on_span",
+      "x": 90,
+      "y": 270
+    },
+    "powered_on=true,section=east": {
+      "model": "ae2:block/spatial_pylon_on_end",
+      "x": 90,
+      "y": 90
+    },
+    "powered_on=true,section=north": {
+      "model": "ae2:block/spatial_pylon_on_end",
+      "x": 90,
+      "y": 0
+    },
+    "powered_on=true,section=depth": {
+      "model": "ae2:block/spatial_pylon_on_span",
+      "x": 90,
+      "y": 0
+    },
+    "powered_on=true,section=south": {
+      "model": "ae2:block/spatial_pylon_on_end",
+      "x": 90,
+      "y": 180
     }
   }
 }

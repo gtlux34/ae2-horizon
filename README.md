@@ -1,20 +1,29 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.12.1` para Horizon [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.13` para Horizon [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+
+## Novidades da prévia 13
+
+- **Provedor de Padrões** — o bloqueio por ingredientes e a trava de fabricação são independentes. Alterne entre sem trava, novo pulso, sinal alto, sinal baixo e retorno do resultado principal. Devolva o produto pelo provedor que enviou os ingredientes. A trava aguarda a quantidade inteira. Clique direito para voltar um modo.
+- **Acesso a Padrões** — alterne entre visíveis, com espaço ou todos. O provedor que recebe o último padrão permanece na sessão. A busca inclui nomes traduzidos conforme o idioma disponível ao servidor. O cache pertence à sessão e distingue os componentes do padrão.
+- **Ferramentas** — use uma faca de quartzo, digite um nome, selecione uma barra do inventário e retire a prensa. O Plano de Aniquilação conserva encantamentos por face. O Canhão de Matéria também funciona em ejetores. A tinta colore ovelhas sem causar dano. A munição comum pode atravessar vários blocos conforme a resistência.
+- **Aparência** — os pilares espaciais distinguem eixos, pontas e centro. As tampas dos baús de pedra do céu se movem. O aplicador mostra a tinta e o cartão de memória mostra a frequência P2P. O ícone da fachada reconhece 346 materiais e usa pedra nos demais. A bancada e os barramentos reposicionam os slots ao mudar a escala.
+- **Mundos** — a TNT pequena acelera ao cair e conserva o pavio. O armazenamento espacial aceita até 8.192 posições com até 4.096 pares diferentes. Preserve o registro de recuperação. Entidades e escrita quântica entre dimensões continuam desativadas. O avanço de exploração exige entrada real na dimensão espacial.
+- **Compatibilidade** — instale o ME Requester Lite recompilado junto com o AE2. O launcher 0.2.134 usa o mesmo jogo e SDK 0342a42. Ainda não há `ITEM_STORAGE` nesse SDK.
 
 ## Correções da prévia 12.1
 
-A tela da CPU segue a grade de seis linhas do AE2. Em janelas pequenas, reabra a bancada ou o barramento após ajustar a escala para aplicar o novo espaçamento. Os terminais de fabricação e de padrões usam a altura compacta quando necessário. Esta revisão também habilita a tela do Condensador e corrige o piso sob os baús de pedra do céu, a ponte quântica e a TNT pequena.
+A tela da CPU segue a grade de seis linhas do AE2. Os terminais de fabricação e de padrões usam a altura compacta quando necessário. Esta revisão também habilita a tela do Condensador e corrige o piso sob os baús de pedra do céu, a ponte quântica e a TNT pequena.
 
 O jogo fornece a textura de base dos três pós. O pacote define as cores e os pontos coloridos do pó de pedra do céu. Recompile os addons vinculados para esta revisão.
 
-## Como usar a prévia 12
+## Como usar a ponte quântica
 
 - **Ponte quântica** — monte dois anéis de 3×3, com oito blocos e uma câmara no centro de cada um. Coloque uma singularidade do mesmo par em cada câmara. Mantenha as duas pontas carregadas e energizadas. Uma terceira ponta com a mesma frequência impede o pareamento.
 - **Consulta entre dimensões** — passe o mouse sobre um item no terminal para ver o estoque das unidades e dos baús ME da outra ponta. O indicador **R** identifica itens disponíveis apenas na rede remota. Quando as duas redes têm o mesmo item, o número no ícone corresponde à rede local. Apenas o estoque local pode ser movimentado ou usado em pedidos entre dimensões. Na mesma dimensão, a ponte continua unindo as redes.
 - **Âncora espacial** — use a mão vazia para abrir o mapa de 11×11 chunks. O centro dourado marca a âncora e os quadrados verdes mostram os chunks mantidos carregados ao redor. O painel informa o total de chunks, os nós e o consumo. Agache-se ao usar para destacar os cantos no mundo.
 
-### Recursos da prévia 11
+## Outros recursos
 
 - **CPU de fabricação** — com a CPU ociosa, use um componente de célula de 1k a 256k, um processador de engenharia ou um monitor de armazenamento. Troque a peça com outro componente. Agache e clique com a mão vazia para retirar a melhoria. Reserve espaço no inventário.
 - **Certus** — jogue um cristal carregado na água com pó de Certus para obter dois cristais. Com um bloco de quartzo do AE2, faça um bloco germinante danificado. Repita com o bloco danificado e depois com o lascado até chegar ao imperfeito.
@@ -37,7 +46,7 @@ A [API 0.4.0](docs/API_04.md) acrescenta uma consulta de energia, canais e estoq
 3. Coloque uma Célula de Armazenamento Espacial de capacidade suficiente na entrada. Deixe a saída livre e aplique um pulso de redstone. Aguarde o carregamento dos chunks. A célula formatada sai com o número de série e as dimensões.
 4. Para recuperar a construção, use a célula na entrada de uma estrutura com as mesmas dimensões internas e aplique outro pulso. **A operação troca os dois volumes**. O que estiver na área de destino passa para a célula.
 
-As células 2³, 16³ e 128³ indicam o comprimento máximo de cada eixo. Nesta prévia o limite adicional é de **4.096 posições por operação**, incluindo ar. Uma área de 128×4×8 cabe no limite. A de 128×128×128 excede o que o port processa de uma vez. Antes de acionar a Porta, saia da região e retire criaturas, veículos, itens soltos e blocos indestrutíveis. A transferência de entidades fica desativada porque o Horizon só permite confirmar a posição de uma entidade na dimensão em processamento. A prévia recusa regiões que incluam a própria rede de alimentação. Faça backup antes de usar em construções importantes. Os ticks agendados de blocos não acompanham a troca.
+As células 2³, 16³ e 128³ indicam o comprimento máximo de cada eixo. Nesta prévia o limite adicional é de **8.192 posições por operação**, incluindo ar, com no máximo 4.096 pares diferentes entre a origem e o destino. Uma área de 128×8×8 pouco preenchida cabe no limite. A de 128×128×128 excede o que o port processa de uma vez. Antes de acionar a Porta, saia da região e retire criaturas, veículos, itens soltos e blocos indestrutíveis. A transferência de entidades fica desativada porque o Horizon só permite confirmar a posição de uma entidade na dimensão em processamento. A prévia recusa regiões que incluam a própria rede de alimentação. Faça backup antes de usar em construções importantes. Os ticks agendados de blocos não acompanham a troca.
 
 Antes de alterar os blocos, o mod grava um registro por mundo em `spatial-transition.nbt`. Ao reabrir o mundo, mantenha a porta carregada e a célula no lugar. O mod pode reconhecer uma troca já concluída ou desfazer a preparação do destino quando a origem continua intacta. Se os blocos ou a célula divergirem, novas operações ficam bloqueadas para evitar sobrescrever dados. Preserve o registro e faça uma cópia do mundo antes de investigar. O registro não garante recuperação de uma gravação parcial do mundo.
 
@@ -53,10 +62,10 @@ A [API de add-ons](docs/ADDON_API.md) permite registrar dispositivos, cartões e
 - **Aplicador de Cor e Canhão de Matéria** — carregue com energia e use Shift + botão direito para inserir munição do inventário. A Porta de E/S ME também pode abastecer as ferramentas. O Aplicador alterna a tinta ao usar no ar. Use no bloco para pintar por 100 AE. Há 16 cores comuns e 16 luminosas. O Canhão aceita bolas de matéria, pepitas de ferro, ouro ou cobre e bolas de tinta. Cada disparo custa 1.600 AE. As 68 regras em `data/ae2/recipe/matter_cannon` incluem 67 por tags de materiais. Só os materiais disponíveis no jogo podem ser carregados.
 - **Bancada de Células** — coloque a ferramenta para escolher os filtros e instalar os cartões. O Aplicador tem dois espaços e o Canhão tem quatro. A bancada destaca apenas os espaços disponíveis ao passar o mouse. As duas ferramentas ocupam menos espaço em primeira pessoa sem alterar o campo de visão do mundo.
 - **Célula de Armazenamento Criativa** — configure os recursos na Bancada de Células, depois coloque a célula no Gabinete ou Baú ME. As retiradas não esgotam os tipos selecionados. A Porta de E/S ignora a célula criativa para evitar transferências infinitas.
-- **Prensa Inscritora de Nome** — combine uma faca de corte de quartzo com um lingote de ferro e renomeie a prensa na bigorna. Use uma ou duas prensas nas entradas externas do Inscritor e o item no centro. Uma prensa em branco remove o nome.
+- **Prensa Inscritora de Nome** — use a tela da faca de quartzo ou a receita anterior com ferro e bigorna. Use uma ou duas prensas nas entradas externas do Inscritor e o item no centro. Uma prensa em branco remove o nome.
 - **Baús de Pedra do Céu** — as versões comum e lisa guardam 36 pilhas cada. A **TNT Minúscula** aceita redstone, pederneira e carga de fogo. O pavio dura 80 ticks quando a ativação é direta.
 
-O guia é um resumo próprio do port. Os baús têm modelos estáticos, a TNT fica no lugar durante a contagem e o Canhão atinge um alvo por vez. A integração do Canhão com ejetores está pendente.
+O guia é um resumo próprio do port. A prévia 13 amplia o guia para 25 capítulos em português e inglês.
 
 ## Como usar as novidades da prévia 7
 

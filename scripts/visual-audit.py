@@ -12,7 +12,7 @@ MENUS = ROOT / "data/ae2/horizon/menu"
 BLOCKS = ROOT / "data/ae2/horizon/block"
 SPECIAL = {"anchor_status": "spatial_anchor", "network_status": "controller"}
 MOUNTED = ("formation_plane", "cable_pattern_provider")
-HELD = ("guide", "network_tool", "portable_item_cell_1k", "portable_fluid_cell_1k",
+HELD = ("certus_quartz_cutting_knife", "nether_quartz_cutting_knife", "guide", "network_tool", "portable_item_cell_1k", "portable_fluid_cell_1k",
         "wireless_terminal", "wireless_crafting_terminal")
 
 
@@ -78,7 +78,7 @@ def main():
     game = out / "game"
     views = out / "views"
     runtime = args.runtime.resolve()
-    resources = Path(os.environ["AE2_TEST_RESOURCES"]).resolve(strict=True)
+    resources = Path(os.environ.get("AE2_TEST_RESOURCES", runtime / ".local/horizon-client/26.4.1")).resolve(strict=True)
     out.mkdir()
     views.mkdir()
     (game / "horizon-mods").mkdir(parents=True)

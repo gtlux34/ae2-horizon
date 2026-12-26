@@ -284,7 +284,7 @@ impl BlockEntityPart for Port {
     /// `SpatialIOPortScreen.updateBeforeRender`.
     fn screen_draw(&self, host: &dyn ClientHost, e: &mut ScreenDrawEvent<'_>) {
         let [x, y] = e.origin;
-        e.draw.sprite("ae2:gui/spatialio", [0.0, 0.0, 176.0, 199.0], [x, y, 176.0, 199.0], None);
+        e.draw.sprite("ae2:gui/spatialio", [0.0, 0.0, 176.0, 199.0], [x, y, 176.0, 199.0], crate::terminal_ui::tint());
         crate::upgrades::label(host, e.draw, "gui.ae2.SpatialIOPort", [x + 8.0, y + 6.0]);
         crate::upgrades::label(host, e.draw, "container.inventory", [x + 8.0, y + 105.0]);
         let d = |i: usize| e.data.get(i).copied().unwrap_or(0);
@@ -301,7 +301,7 @@ impl BlockEntityPart for Port {
             (83.0, fmt("gui.ae2.Efficiency", &[format!("{:.2}", f64::from(d(6)) / 100.0)])),
             (93.0, if d(7) > 0 { fmt("gui.ae2.SCSSize", &[d(7).to_string(), d(8).to_string(), d(9).to_string()]) } else { fmt("gui.ae2.SCSInvalid", &[]) }),
         ];
-        for (top, text) in lines { e.draw.text(&text, [x + 13.0, y + top], 0xff404040, false); }
+        for (top, text) in lines { e.draw.text(&text, [x + 13.0, y + top], crate::terminal_ui::ink(), false); }
     }
 }
 
@@ -653,7 +653,9 @@ pub(crate) fn shell(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 3]> {
 // The SDK journals energy, slots and block entity payloads, but not block states
 // or level changes. Read both sides before the first write and keep an undo list.
 type Pos = [i32; 3];
-const MAX_VOLUME: i32 = 4096;
+// Allow longer sparse regions without increasing the synchronous write budget.
+const MAX_VOLUME: i32 = 8192;
+const MAX_SWAPS: usize = 4096;
 
 fn outside(nodes: &[Pos], region: Region) -> bool {
     !nodes.iter().any(|p| (0..3).all(|i| region.min[i] < p[i] && p[i] < region.max[i]))
@@ -729,6 +731,7 @@ impl Swap {
     fn plan(host: &mut dyn ServerHost, a: LevelRef, lo: Pos,
             b: LevelRef, origin: Pos, size: Pos, frame: BlockState, fresh: bool) -> Option<Self> {
         let mut plan = Self::default();
+        let mut swaps=0;
         for pos in shell(origin.map(|v| v-1), std::array::from_fn(|i| origin[i]+size[i])) {
             let before = Image::read(host, b, pos)?;
             if before.state == frame { continue; }
@@ -745,6 +748,8 @@ impl Swap {
             if left.state == right.state && left.data == right.data { continue; }
             if [left.state, right.state].into_iter().any(|s|
                 s == frame || host.block_states().destroy_speed(s).is_none_or(|v| v < 0.)) { return None; }
+            swaps+=1;
+            if swaps>MAX_SWAPS{return None;}
             plan.changes.push(Change { level: a, pos: pa, before: left.clone(), after: right.clone() });
             plan.changes.push(Change { level: b, pos: pb, before: right, after: left });
         }}}
@@ -897,6 +902,15 @@ pub(crate) enum Axis { X, Y, Z, Unformed }
 pub(crate) struct Cluster { pub min: [i32; 3], pub max: [i32; 3] }
 
 impl Cluster {
+    pub(crate) fn section(self,pos:[i32;3])->&'static str {
+        let names = match self.axis() {
+            Axis::X=>["west","horizontal","east"],
+            Axis::Y=>["bottom","vertical","top"],
+            Axis::Z=>["north","depth","south"],
+            Axis::Unformed=>return "single",
+        };
+        names[if pos==self.min{0}else if pos==self.max{2}else{1}]
+    }
     pub(crate) fn axis(self) -> Axis {
         match (0..3).find(|&i| self.min[i] != self.max[i]) { Some(0) => Axis::X, Some(1) => Axis::Y, Some(2) => Axis::Z, _ => Axis::Unformed }
     }
@@ -1050,6 +1064,8 @@ mod tests {
     fn transition_bounds_are_checked_before_writes() {
         assert!(fits([16;3],16));
         assert!(fits([128,4,8],128));
+        assert!(fits([128,8,8],128));
+        assert!(!fits([128,8,9],128));
         assert!(!fits([128;3],128));
         assert!(!fits([2,2,3],2));
         assert!(!fits([0,2,2],16));

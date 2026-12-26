@@ -1,7 +1,7 @@
 id = "ae2_horizon"
 namespaces = ["ae2"]
 name = "Applied Energistics 2 (Horizon preview)"
-version = "0.8.7-preview.12.1"
+version = "0.8.7-preview.13"
 description = "ME storage, automation, wireless terminals, portable cells, P2P tunnels and quantum network bridges."
 authors = ["TeamAppliedEnergistics", "Joeypc6"]
 api = "0.2"
@@ -11,5 +11,5 @@ license = "LGPL-3.0-or-later AND CC-BY-NC-SA-3.0"
 credits = "Unofficial Horizon port based on Applied Energistics 2 by TeamAppliedEnergistics and AlgorithmX2 et al. and the Rust port by Joeypc6. Textures and models by Ridanisaurus Rid and AlgorithmX2 et al., including the Inscriber model by Sea_Kerman. See NOTICE."
 
 [wasm]
-sha512 = "40344983424d1d4a37a209bd3c49beb9b43618929e777a51c514a0bed5a11c0a25cd87c7eb05e9d18760ee48fee3517a8bfbd6fc7969383db7c2ee06f8201b51"
+sha512 = "41bbee826dcaa4c6f26f0c4c81fde25fb650f558f8c179fb6adea710f26b4d4d6ccf73bb4cea50e56a7a30e70095e8417c0f57d7f0bf67f4e914357a8f2eb961"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

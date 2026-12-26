@@ -1,6 +1,13 @@
-//! Small charge with block-step gravity. The fuse is saved with the block entity.
+//! Integrate primed TNT gravity in fixed point. Only commit movement across
+//! empty loaded cells after the fuse update has been persisted.
 use mod_api::*;
 const ID: &str = "ae2:tiny_tnt";
+const SPEED:&str="ae2_fall_v";
+const FRACTION:&str="ae2_fall_y";
+fn integrate(v:i32,y:i32)->(i32,i32){
+    let v=(v.clamp(0,20000)+400).min(20000);
+    (v*98/100,y.clamp(0,9999)+v)
+}
 const FUSE: &str = "ae2_fuse";
 struct Charge;
 struct Placement;
@@ -94,15 +101,22 @@ pub(crate) fn fall(h: &mut dyn ServerHost, l: LevelRef) {
         .extract_if(.., |(level, _, _)| *level == l)
         .collect();
     for (_, pos, time) in due {
-        let below = [pos[0], pos[1] - 1, pos[2]];
+        let Some(mut data)=h.block_entity(l,pos).and_then(|e|e.data(h)) else{continue;};
+        let y=crate::devices::int(&data,FRACTION);
+        let mut below=pos;
+        for _ in 0..(y/10000).clamp(0,2){
+            let next=[below[0],below[1]-1,below[2]];
+            if !crate::storage::block_is(h,l,next,"minecraft:air"){break;}
+            below=next;
+        }
+        if below==pos{continue;}
+        data.insert(FRACTION.into(),Tag::Int(y.rem_euclid(10000)));
         if !crate::storage::block_is(h, l, pos, ID)
             || !crate::storage::block_is(h, l, below, "minecraft:air")
         {
             continue;
         }
-        let Some(data) = h.block_entity(l, pos).and_then(|e| e.data(h)) else {
-            continue;
-        };
+
         if crate::devices::int(&data, FUSE) != time {
             continue;
         }
@@ -115,7 +129,7 @@ pub(crate) fn fall(h: &mut dyn ServerHost, l: LevelRef) {
         }
         if !h
             .block_entity(l, below)
-            .is_some_and(|be| be.merge_data(h, [(FUSE.into(), Tag::Int(time))].into()) == Ok(true))
+            .is_some_and(|be| be.merge_data(h,data) == Ok(true))
             || !l.remove_block(h, pos, false)
         {
             l.remove_block(h, below, false);
@@ -157,9 +171,12 @@ impl BlockEntityPart for Charge {
                 );
             }
             e.entity.nbt.insert(FUSE.into(), Tag::Int(ticks - 1));
-            if ticks % 4 == 0 {
-                FALL.lock().unwrap().push((l, pos, ticks - 1));
-            }
+            let (velocity,offset)=if crate::storage::block_is(h,l,[pos[0],pos[1]-1,pos[2]],"minecraft:air"){
+                integrate(crate::devices::int(&e.entity.nbt,SPEED),crate::devices::int(&e.entity.nbt,FRACTION))
+            }else{(0,0)};
+            e.entity.nbt.insert(SPEED.into(),Tag::Int(velocity));
+            e.entity.nbt.insert(FRACTION.into(),Tag::Int(offset));
+            if offset>=10000 {FALL.lock().unwrap().push((l,pos,ticks-1));}
             *e.reply = BlockEntityTickReply::Changed;
             return;
         }
@@ -225,4 +242,13 @@ fn tiny_blast_stays_local() {
     assert!(!breaks(2, 6.));
     assert!(!breaks(1, 1200.));
     assert!(!breaks(3, 0.));
+}
+
+#[test]
+fn tnt_gravity_accelerates_without_skipping_more_than_two_cells(){
+    let (mut v,mut y)=(0,0);
+    for _ in 0..6{(v,y)=integrate(v,y);}
+    assert!(y<10000);
+    assert!(integrate(v,y).1>=10000);
+    assert!(integrate(i32::MAX,i32::MAX).1<30000);
 }

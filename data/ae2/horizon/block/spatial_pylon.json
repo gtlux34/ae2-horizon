@@ -9,10 +9,26 @@
   "state_properties": {
     "powered_on": {
       "type": "boolean"
+    },
+    "section": {
+      "type": "enum",
+      "values": [
+        "single",
+        "bottom",
+        "vertical",
+        "top",
+        "west",
+        "horizontal",
+        "east",
+        "north",
+        "depth",
+        "south"
+      ]
     }
   },
   "default_state": {
-    "powered_on": "false"
+    "powered_on": "false",
+    "section": "single"
   },
   "state_light": {
     "properties": [

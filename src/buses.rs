@@ -510,6 +510,10 @@ pub(crate) fn tick_mounts(host: &mut dyn ServerHost, level: LevelRef, event: &mu
     }
 }
 
+pub fn placer_key(mount:Option<Direction>)->String{format!("{}_placed_by",settings_key(mount))}
+pub fn remember_placer(data:&mut Compound,mount:Option<Direction>,id:u128){
+    data.insert(placer_key(mount).as_str().into(),Tag::String(id.to_string().as_str().into()));
+}
 fn signal_key(mount: Option<Direction>) -> String { format!("{}_pulse", settings_key(mount)) }
 
 fn observe_signal(host: &dyn Host, level: LevelRef, event: &mut BlockEntityTickEvent<'_>, mount: Option<Direction>) {
@@ -530,7 +534,23 @@ fn observe_signal(host: &dyn Host, level: LevelRef, event: &mut BlockEntityTickE
 fn run(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEvent<'_>, network: &PoweredStorage,
     face: Direction, mount: Option<Direction>, kind: Kind, settings: &Settings, cycle: i64,
 ) {
-    if matches!(kind,Kind::Storage|Kind::Interface) { return; }
+    if kind==Kind::Storage {
+        let owner=placer_key(mount);
+        if let Some(Tag::String(id))=event.entity.nbt.get(&owner.as_str().into())
+            && let Ok(uuid)=id.to_string().unwrap_or_default().parse::<u128>(){
+            let target=crate::autocrafting::neighbor(event.pos,face);
+            if (crate::storage::block_is(host,level,target,crate::interface::BLOCK)
+                || crate::cables::part_face(host,level,target,Kind::Interface)==Some(face.opposite()))
+                && let Some(player)=host.player(uuid)
+                && let Ok(key)=Identifier::parse("ae2:main/recursive"){
+                let _=player.award_advancement(host,&key,Some("recursive"));
+                event.entity.nbt.remove(&owner.as_str().into());
+                *event.reply=BlockEntityTickReply::Changed;
+            }
+        }
+        return;
+    }
+    if kind==Kind::Interface {return;}
     if settings.has(Card::Redstone) {
         match settings.redstone {
             1 if level.has_neighbor_signal(host, event.pos) => return,
@@ -644,11 +664,14 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
         Some(crate::parts::FORMATION) => (Kind::Formation.title(), "Formation Plane"),
         _ => return,
     };
-    let [x, y, _, height] = screen.rect;
-    upgrades::filter_sheet(draw, "ae2:gui/ae2_storagebus", screen.rect);
-    draw.text(&host.translate(title.0).unwrap_or_else(|| title.1.to_owned()), [x + 8.0, y + 6.0], 0xff404040, false);
+    if let Some(kind)=screen.menu.and_then(Kind::from_id){
+        upgrades::arrange_filter(host,screen,kind.slots(),|slot,h|if kind==Kind::Storage&&slot==CRAFTING{storage_button(h)}else{position(slot,h)});
+    }
+    let [x, y, _, height] = upgrades::filter_rect(host,screen);
+    upgrades::filter_sheet(draw, "ae2:gui/ae2_storagebus", upgrades::filter_rect(host,screen));
+    draw.text(&host.translate(title.0).unwrap_or_else(|| title.1.to_owned()), [x + 8.0, y + 6.0], crate::terminal_ui::ink(), false);
     draw.text(&host.translate("container.inventory").unwrap_or_else(|| "Inventory".to_owned()),
-        [x + 8.0, y + height - 95.0], 0xff404040, false);
+        [x + 8.0, y + height - 95.0], crate::terminal_ui::ink(), false);
     upgrades::draw_slots(host, draw, [x, y], CARD_START, UPGRADE_SLOTS);
     if screen.menu == Some(STORAGE) {
         for slot in [REDSTONE, STORAGE_FILTER, STORAGE_PARTITION, STORAGE_VISIBLE, CRAFTING] {
@@ -674,7 +697,7 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
 pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
     if !matches!(screen.menu, Some(IMPORT | EXPORT | STORAGE | crate::parts::FORMATION)) { return; }
     let Some(menu) = host.screen_menu() else { return; };
-    let [x, y, _, height] = screen.rect;
+    let [x, y, _, height] = upgrades::filter_rect(host,screen);
     if screen.menu==Some(STORAGE) {
         for (slot,default) in [(CRAFTING,[144.0,64.0]),(REDSTONE,[32.0,144.0]),(STORAGE_FILTER,[160.0,48.0]),
             (STORAGE_PARTITION,[32.0,64.0]),(STORAGE_VISIBLE,[80.0,48.0])] {
@@ -773,6 +796,7 @@ impl ItemPart for BusItem {
         let Some(entity) = host.block_entity(level, event.pos) else { return };
         let mut data = Compound::new();
         move_settings(&item_settings(event.stack), None, &mut data, None);
+        if event.stack.item().id(host)==STORAGE && let Some(placer)=event.placer{remember_placer(&mut data,None,placer.uuid());}
         if !data.is_empty() { let _ = entity.merge_data(host, data); }
     }
 }

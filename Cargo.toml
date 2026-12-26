@@ -1,6 +1,6 @@
 [package]
 name = "ae2-horizon-drive"
-version = "0.8.7-preview.12.1"
+version = "0.8.7-preview.13"
 edition = "2024"
 license = "LGPL-3.0-or-later"
 publish = false

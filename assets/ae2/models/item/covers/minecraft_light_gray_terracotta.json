@@ -1,0 +1,6 @@
+{
+  "parent": "ae2:item/facade",
+  "textures": {
+    "surface": "minecraft:block/light_gray_terracotta"
+  }
+}

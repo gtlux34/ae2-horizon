@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $client = (Resolve-Path -LiteralPath "$Runtime/horizon-client.exe").Path
 $ctl = (Resolve-Path -LiteralPath "$Runtime/horizon-ctl.exe").Path
-$resources = (Resolve-Path -LiteralPath "$Runtime/.local/horizon-client/$Minecraft").Path
+$resources = Join-Path $Runtime ".local/horizon-client/$Minecraft"
 if ($env:AE2_TEST_RESOURCES) { $resources = (Resolve-Path -LiteralPath $env:AE2_TEST_RESOURCES).Path }
 $source = (Resolve-Path -LiteralPath $Package).Path
 $run = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "ae2-$([guid]::NewGuid().ToString('N'))")

@@ -1,0 +1,6 @@
+{
+  "parent": "ae2:item/facade",
+  "textures": {
+    "surface": "minecraft:block/deepslate_gold_ore"
+  }
+}

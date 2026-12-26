@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const GUIDE: &str = "ae2:guide";
 const CHESTS: [&str; 2] = ["ae2:sky_stone_chest", "ae2:smooth_sky_stone_chest"];
 static PAGE: AtomicUsize = AtomicUsize::new(0);
-const CHAPTERS: [&str; 20] = [
+const CHAPTERS: [&str; 25] = [
     "energy_cell",
     "drive",
     "crafting_terminal",
@@ -24,6 +24,12 @@ const CHAPTERS: [&str; 20] = [
     "tiny_tnt",
     "wireless_terminal",
     "quantum_link",
+    "pattern_provider",
+    "pattern_access_terminal",
+    "annihilation_plane",
+    "storage_bus",
+    "spatial_pylon",
+
 ];
 static SEARCH: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 static OFFSET: AtomicUsize = AtomicUsize::new(0);
@@ -112,6 +118,8 @@ pub fn register(r: &mut dyn Registrar) {
         );
     }
 }
+pub const LIDS:[&str;2]=["ae2:block/sky_stone_chest_lid","ae2:block/smooth_sky_stone_chest_lid"];
+const OPEN:&str="ae2_open";
 struct Chest;
 struct Placement;
 #[mod_api::horizon_part]
@@ -133,6 +141,37 @@ impl MenuPart for Chest {}
 impl BlockPart for Chest {}
 #[mod_api::horizon_part]
 impl BlockEntityPart for Chest {
+    fn block_entity_ticks(&self,_:&dyn Host,e:&mut BlockEntityTicksEvent<'_>){e.ticks=true;}
+    fn block_entity_tick(&self,h:&mut dyn ServerHost,e:&mut BlockEntityTickEvent<'_>){
+        *e.reply=BlockEntityTickReply::Unchanged;
+        let Some(level)=h.level(h.dimension()) else{return;};
+        let Some(be)=h.block_entity(level,e.pos) else{return;};
+        let open=be.viewers(h).is_some_and(|v|!v.is_empty());
+        let before=crate::devices::int(&e.entity.nbt,OPEN).clamp(0,10);
+        let next=(before+if open{1}else{-1}).clamp(0,10);
+        if next==before{return;}
+        e.entity.nbt.insert(OPEN.into(),Tag::Int(next));
+        e.entity.nbt.insert("ae2_prior".into(),Tag::Int(before));
+        *e.reply=BlockEntityTickReply::Changed;
+        h.block_entity_sync(e.pos);
+    }
+    fn block_entity_update_tag(&self,e:&mut BlockEntityUpdateTagEvent<'_>)->Option<Compound>{
+        Some([OPEN,"ae2_prior"].map(|key|(key.into(),Tag::Int(crate::devices::int(&e.entity.nbt,key)))).into())
+    }
+    fn block_entity_submit(&self,h:&dyn ClientHost,e:&mut BlockEntitySubmitEvent<'_>){
+        let id=LIDS[usize::from(e.block==CHESTS[1])];
+        let Some(model)=Identifier::parse(id).ok().and_then(|id|h.render_assets().model(&id).ok()) else{return;};
+        let n=crate::devices::int(&e.entity.nbt,OPEN).clamp(0,10) as f32;
+        let old=crate::devices::int(&e.entity.nbt,"ae2_prior").clamp(0,10) as f32;
+        let phase=if n==0.||n==10.{n}else{old+(n-old)*e.draw.partial()};
+        let angle=90.*(1.-(1.-phase*0.1).powi(3));
+        e.draw.push();
+        crate::machine_visuals::orient(h,e);
+        e.draw.rotate_about([1.,0.,0.],angle,[0.5,10./16.,15./16.]);
+        let _=e.draw.model(model,0xffffffff);
+        e.draw.pop();
+        if n==0.||n==10.{e.draw.keep();}
+    }
     fn screen(&self, _: &dyn Host, _: &mut ScreenEvent<'_>) -> Option<Screen> {
         Some(Screen {
             width: 176.,
@@ -150,15 +189,9 @@ impl BlockEntityPart for Chest {
     }
     fn screen_draw(&self, _: &dyn ClientHost, e: &mut ScreenDrawEvent<'_>) {
         let [x, y] = e.origin;
-        e.draw.fill([x, y, 176., 186.], 0xff252131);
-        e.draw.fill([x + 1., y + 1., 174., 184.], 0xffd4cfdf);
-        for row in [18., 36., 54., 72., 104., 122., 140., 162.] {
-            for n in 0..9 {
-                let a = x + 7. + n as f32 * 18.;
-                e.draw.fill([a, y + row - 1., 18., 18.], 0xfff4efff);
-                e.draw.fill([a, y + row - 1., 17., 17.], 0xff524d62);
-                e.draw.fill([a + 1., y + row, 16., 16.], 0xff928ba2);
-            }
+        crate::terminal_ui::window(e.draw,[x,y,176.,186.]);
+        for row in [18.,36.,54.,72.,104.,122.,140.,162.] {
+            for n in 0..9 {crate::terminal_ui::socket(e.draw,x+8.+n as f32*18.,y+row,false);}
         }
     }
 }

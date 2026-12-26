@@ -1,0 +1,19 @@
+mod status;
+use mod_api::*;
+#[derive(Default)]
+struct Mod;
+#[mod_api::horizon_mod]
+impl Hooks for Mod {
+    fn register(&self,_:&mut dyn Registrar,_:&RegistrationContext){}
+    fn level_tick_post(&self,side:HostSide<'_>,e:&mut LevelTickPostEvent){
+        let HostSide::Server(h)=side else{return};
+        let l=e.level;
+        if l.game_time(h).unwrap_or(1)%20!=0{return;}
+        let Some(port)=l.capability(h,&status::ME_GRID_STATUS,[0,140,1],None) else{return;};
+        let Some(grid)=port.grid(h) else{return;};
+        let Some(diamonds)=port.item_count(h,"minecraft:diamond") else{return;};
+        if let Ok(path)=ConfigPath::new("grid.txt"){
+            let _=h.world_data_files().write(&path,format!("{grid:?} diamonds={diamonds}").as_bytes());
+        }
+    }
+}

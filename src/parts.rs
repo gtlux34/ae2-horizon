@@ -124,7 +124,44 @@ pub(crate) fn capture_box(pos: Pos, face: Direction) -> ([f64; 3], [f64; 3]) {
     (min, max)
 }
 
-fn annihilate(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, pos: Pos, face: Direction) {
+pub(crate) fn plane_key(face:Direction)->String { format!("ae2_plane_enchants_{}",face as u8) }
+
+pub(crate) fn retain_enchants(data:&Compound,face:Direction,stack:&mut ItemStack){
+    if let Some(tag)=data.get(&plane_key(face).as_str().into()){
+        let mut patch=stack.components().map(Compound::from).unwrap_or_default();
+        patch.insert("minecraft:enchantments".into(),tag.clone());
+        let _=stack.set_components(patch);
+    }
+}
+
+fn enchanted_cost(base:u32,levels:&Compound,roll:impl FnOnce(i32)->i32)->u32 {
+    let mut other=0;
+    let mut efficiency=0;
+    let mut unbreaking=0;
+    for (id,v) in levels {
+        let Tag::Int(n)=v else{continue};
+        let n=(*n).clamp(0,255);
+        match id.to_string().ok().as_deref(){
+            Some("minecraft:efficiency")=>efficiency=n,
+            Some("minecraft:unbreaking")=>unbreaking=n,
+            _=>other+=n,
+        }
+    }
+    if unbreaking>0 && roll(unbreaking+1)!=0{return 0;}
+    (base as f64 * (8*other).max(1) as f64 * 0.85f64.powi(efficiency)).ceil() as u32
+}
+#[test]
+fn plane_enchantment_energy(){
+    let mut levels=Compound::new();
+    levels.insert("minecraft:fortune".into(),Tag::Int(3));
+    assert_eq!(enchanted_cost(1000,&levels,|_|0),24000);
+    levels.insert("minecraft:efficiency".into(),Tag::Int(1));
+    assert_eq!(enchanted_cost(1000,&levels,|_|0),20400);
+    levels.insert("minecraft:unbreaking".into(),Tag::Int(2));
+    assert_eq!(enchanted_cost(1000,&levels,|n|n-1),0);
+}
+
+fn annihilate(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, pos: Pos, face: Direction,data:&Compound) {
     // Item entities touching the plane (ItemPickupStrategy.pickUpEntity).
     let (min, max) = capture_box(pos, face);
     for entity in level.entities_in(host, min, max).unwrap_or_default() {
@@ -158,11 +195,15 @@ fn annihilate(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStora
         return;
     }
     let Some(hardness) = states.destroy_speed(state).filter(|&hardness| hardness >= 0.0) else { return };
-    let tool = harvest_tool(host, block);
+    let mut tool = harvest_tool(host, block);
+    if let Some(stack)=tool.as_mut(){retain_enchants(data,face,stack);}
     let Ok(Some(drops)) = level.block_drops(host, front, tool.as_ref(), None) else { return };
     let drops: Vec<_> = drops.into_iter().filter(|stack| stack.count() > 0).collect();
     let items: u32 = drops.iter().map(ItemStack::count).sum();
-    let cost = break_cost(hardness, items);
+    let mut cost = break_cost(hardness, items);
+    if let Some(Tag::Compound(levels))=data.get(&plane_key(face).as_str().into()){
+        cost=enchanted_cost(cost,levels,|n|level.random(host).and_then(|mut r|r.next_int_bound(n).ok()).unwrap_or(0));
+    }
     if network.item_limit(host, cost.div_ceil(1000)) < cost.div_ceil(1000) { return; }
     // canStoreItemStacks: every drop must fit.
     let mut probe = Storage::from_network(host, level, network);
@@ -179,7 +220,7 @@ fn annihilate(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStora
             let stored = storage.insert(host, &key, stack.count());
             if stored < stack.count() && let Some(rest) = crate::storage::stack_for_key(host, &key, stack.count() - stored) { leftovers.push(rest); }
         }
-        if !network.pay(host, tx, cost.div_ceil(1000)) { return Err(()); }
+        if cost>0 && !network.pay(host, tx, cost.div_ceil(1000)) { return Err(()); }
         storage.write(host, tx)
     });
     if update.is_err() { leftovers = collected; }
@@ -210,7 +251,7 @@ pub(crate) fn tick_planes(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, 
     for face in Direction::ALL {
         if mask & (1 << face as u8) == 0 { continue; }
         match crate::cables::installed(data, face) {
-            Some(Kind::Annihilation) => annihilate(host, level, network, pos, face),
+            Some(Kind::Annihilation) => annihilate(host, level, network, pos, face,data),
             Some(Kind::StorageMonitor | Kind::ConversionMonitor) => update_monitor(host, level, network, pos, face, data),
             _ => {}
         }

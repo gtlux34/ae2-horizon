@@ -136,7 +136,7 @@ impl Toolbox {
             return;
         }
         let Some(stack) = panel_tool(host, screen) else { return };
-        let rect = panel_rect(screen);
+        let rect = panel_rect(host,screen);
         draw.sprite(EXTRA, [69.0, 62.0, 59.0, 66.0], rect, None);
         let components = stack.components().map(Compound::from).unwrap_or_default();
         let Some(Tag::List(contents)) = components.get(&"minecraft:container".into()) else { return };
@@ -156,7 +156,7 @@ impl Toolbox {
     }
 
     pub(crate) fn exclusion(&self, host: &dyn ClientHost, event: &mut ScreenExclusionAreasEvent<'_>) {
-        if panel_tool(host, event.screen).is_some() { event.areas.push(panel_rect(event.screen)); }
+        if panel_tool(host, event.screen).is_some() { event.areas.push(panel_rect(host,event.screen)); }
         if event.screen.menu.is_some_and(has_panel) {
             let [x, y, w, _] = event.screen.rect;
             let slots = event.screen.menu.map_or(0, upgrade_count);
@@ -282,7 +282,7 @@ pub(crate) fn filter_top(height: f32) -> f32 {
 
 pub(crate) fn filter_sheet(draw: &mut dyn DrawContext, texture: &str, [x,y,w,h]: [f32;4]) {
     if h >= 253. {
-        draw.sprite(texture, [0.,0.,w,h], [x,y,w,h], None);
+        draw.sprite(texture, [0.,0.,w,h], [x,y,w,h], crate::terminal_ui::tint());
         return;
     }
     // Preserve the cell socket and the storage bus border when splicing.
@@ -293,7 +293,7 @@ pub(crate) fn filter_sheet(draw: &mut dyn DrawContext, texture: &str, [x,y,w,h]:
     };
     let mut top = y;
     for (v, length) in cuts {
-        draw.sprite(texture, [0.,v,w,length], [x,top,w,length], None);
+        draw.sprite(texture, [0.,v,w,length], [x,top,w,length], crate::terminal_ui::tint());
         top += length;
     }
 }
@@ -426,8 +426,8 @@ fn client_tool(host: &dyn ClientHost) -> Option<ItemStack> {
     })
 }
 
-fn panel_rect(screen: &ScreenView<'_>) -> [f32; 4] {
-    let [x, y, w, h] = screen.rect;
+fn panel_rect(host:&dyn ClientHost,screen: &ScreenView<'_>) -> [f32; 4] {
+    let [x,y,w,h]=if matches!(screen.menu,Some(crate::workbench::BLOCK|crate::buses::STORAGE|crate::buses::IMPORT|crate::buses::EXPORT|crate::parts::FORMATION)){filter_rect(host,screen)}else{screen.rect};
     [x + w + 2.0, y + h - 90.0, 59.0, 66.0]
 }
 
@@ -436,7 +436,7 @@ fn panel_slot([x, y, _, _]: [f32; 4], index: usize) -> [f32; 2] {
 }
 
 pub(crate) fn label(host: &dyn ClientHost, draw: &mut dyn DrawContext, key: &str, at: [f32; 2]) {
-    draw.text(&host.translate(key).unwrap_or_else(|| key.to_owned()), at, 0xff404040, false);
+    draw.text(&host.translate(key).unwrap_or_else(|| key.to_owned()), at, crate::terminal_ui::ink(), false);
 }
 
 struct Tool;
@@ -474,5 +474,28 @@ impl MenuPart for ToolMenu {
 
     fn menu_slot_rules(&self, host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
         if event.container == MenuContainer::Main { event.may_place &= Card::of(host, event.stack).is_some(); }
+    }
+}
+
+// Keep virtual slots, the sheet and the actual inventory on one coordinate system
+// when Horizon retains the menu layout across a GUI scale change.
+pub fn filter_rect(host:&dyn ClientHost,s:&ScreenView<'_>)->[f32;4]{
+    let [x,y,w,initial]=s.rect;
+    let height=filter_height(host);
+    [x,y+((initial-height)*0.5).floor(),w,height]
+}
+pub fn arrange_filter(host:&dyn ClientHost,screen:&ScreenView<'_>,slots:usize,position:impl Fn(usize,f32)->[f32;2]){
+    let [_,top,_,height]=filter_rect(host,screen);
+    let dy=top-screen.rect[1];
+    let inventory=height-84.+dy;
+    let first=position(0,height);
+    if host.screen_slot(0)==Some([first[0],first[1]+dy]) && host.screen_slot(slots).is_none_or(|pos|pos[1]==inventory){return;}
+    for i in 0..slots{
+        let [x,y]=position(i,height);
+        let _=host.set_screen_slot(i,Some([x,y+dy]));
+    }
+    for i in 0..36 {
+        let y=if i>=27{58.}else{(i/9) as f32*18.};
+        let _=host.set_screen_slot(slots+i,Some([8.+(i%9) as f32*18.,inventory+y]));
     }
 }

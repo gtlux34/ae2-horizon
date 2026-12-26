@@ -268,6 +268,7 @@ fn plan_for_tick(book:&PatternBook,stock:&KeyCounter,key:&AeKey,n:u32,strategy:C
 }
 
 struct Catalog {
+    routes: HashMap<AeKey,HashMap<Pos,Vec<Pos>>>,
     book: PatternBook,
     entries: HashMap<AeKey, (Decoded, Vec<Pos>)>,
 }
@@ -279,7 +280,7 @@ pub(crate) fn craftables(host: &dyn Host, level: LevelRef, network: &PoweredStor
 fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalog {
     let time=level.game_time(host);
     INDEX.with_borrow_mut(|i|i.begin(level,time));
-    let mut catalog = Catalog { book: PatternBook::new(), entries: HashMap::new() };
+    let mut catalog = Catalog { routes:HashMap::new(), book: PatternBook::new(), entries: HashMap::new() };
     for &provider in &network.providers {
         let Some(entity) = host.block_entity(level, provider) else { continue; };
         let face=crate::devices::provider_face(host,level,provider);
@@ -291,6 +292,13 @@ fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalo
             let destinations = if pattern.mode == Mode::Processing { vec![provider] } else { assemblers.clone() };
             if destinations.is_empty() { continue; }
             let key = pattern.pattern.definition.clone();
+            if pattern.mode!=Mode::Processing {
+                let routes=catalog.routes.entry(key.clone()).or_default();
+                for &machine in &destinations{
+                    let providers=routes.entry(machine).or_default();
+                    if !providers.contains(&provider){providers.push(provider);}
+                }
+            }
             if let Some((_, available)) = catalog.entries.get_mut(&key) {
                 for pos in destinations { if !available.contains(&pos) { available.push(pos); } }
             } else {
@@ -470,6 +478,15 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
             let Some((_, count)) = job.tasks.iter_mut().find(|(key, count)| *key == work.pattern && *count > 0) else { continue; };
             job.inventory.remove_all(&used);
             job.inventory.add_all(&made);
+            if let Some(Tag::IntArray(coords))=tag.as_ref().and_then(|t|t.get(&"ae2_dispatch_provider".into()))
+                && let Ok(provider)=<Pos>::try_from(coords.as_slice())
+                && catalog.routes.get(&work.pattern).and_then(|r|r.get(&work.machine)).is_some_and(|v|v.contains(&provider))
+                && let Some(be)=host.block_entity(level,provider)
+                && let Some(mut settings)=be.data(host)
+                && let Some(primary)=pattern.pattern.outputs.first()
+                && crate::provider::returned(&mut settings,&primary.what,made.get(&primary.what).max(0) as u32) {
+                let _=be.replace_data(host,settings);
+            }
             *count -= 1;
         }
     }
@@ -495,23 +512,33 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
             let (pattern, positions) = catalog.entries.get(key)?;
             if pattern.mode == Mode::Processing { return None; }
             let (used,_)=resolve_inputs(pattern,&job.inventory,&reserved)?;
-            let (pos, machine, nbt) = positions.iter().find_map(|&pos| {
+            let (pos, machine, nbt, dispatch) = positions.iter().find_map(|&pos| {
                 let entity = host.block_entity(level, pos)?;
                 let nbt = entity.data(host)?;
-                (machine_ready(host, entity, &nbt, time) && entity.item_slot(host, ASSEMBLER_PATTERN as u32).ok()?.is_none())
-                    .then_some((pos, entity, nbt))
+                if !machine_ready(host, entity, &nbt, time) || entity.item_slot(host, ASSEMBLER_PATTERN as u32).ok()?.is_some(){return None;}
+                let dispatch=catalog.routes.get(key)?.get(&pos)?.iter().find_map(|&provider|{
+                    let be=host.block_entity(level,provider)?;
+                    let mut settings=be.data(host).unwrap_or_default();
+                    let high=level.has_neighbor_signal(host,provider);
+                    if crate::provider::locked(&settings,high){return None;}
+                    let armed=crate::provider::arm(&mut settings,high,pattern.pattern.outputs.first()?);
+                    Some((provider,be,armed.then_some(settings)))
+                })?;
+                Some((pos,entity,nbt,dispatch))
             })?;
-            Some((key.clone(), used, pos, machine, nbt))
+            Some((key.clone(), used, pos, machine, nbt,dispatch))
         });
-        let Some((key, used, pos, machine, mut machine_data)) = selected else { break; };
+        let Some((key, used, pos, machine, mut machine_data,(provider,be,settings))) = selected else { break; };
         let end = time + cycle_time(host, machine);
         machine_data.insert(MACHINE_TIME.into(), Tag::Long(end));
         machine_data.insert("ae2_crafting_start".into(), Tag::Long(time));
         machine_data.insert("ae2_crafting_cpu".into(), Tag::IntArray(origin.to_vec()));
+        machine_data.insert("ae2_dispatch_provider".into(),Tag::IntArray(provider.to_vec()));
         job.work.push(Work { pattern: key.clone(), machine: pos, until: end });
         job.write(&mut data);
         let result = host.transaction(|host, tx| {
             if !network.pay(host, tx, 5) { return Err(()); }
+            if let Some(settings)=settings && be.replace_data(host,settings)!=Ok(true){return Err(());}
             if machine.replace_data(host, machine_data) != Ok(true) || cpu.replace_data(host, data.clone()) != Ok(true) { return Err(()); }
             Ok(())
         });
@@ -539,7 +566,12 @@ fn send_processing(host: &mut dyn ServerHost, level: LevelRef, network: &Powered
     next.write(&mut saved);
     for &provider in providers {
         let face=crate::devices::provider_face(host,level,provider);
-        let blocking=crate::cables::data_at(host,level,provider).is_some_and(|d|crate::devices::blocked(&d));
+        let Some(be)=host.block_entity(level,provider) else{continue;};
+        let mut settings=be.data(host).unwrap_or_default();
+        let high=level.has_neighbor_signal(host,provider);
+        if crate::provider::locked(&settings,high){continue;}
+        let blocking=crate::devices::blocked(&settings);
+        let armed=crate::provider::arm(&mut settings,high,pattern.pattern.outputs.first()?);
         for side in Direction::ALL {
             if face.is_some_and(|f|f!=side){continue;}
             let target = neighbor(provider, side);
@@ -551,6 +583,7 @@ fn send_processing(host: &mut dyn ServerHost, level: LevelRef, network: &Powered
                 tanks.as_ref().is_some_and(|h|(0..h.size(host)).any(|s|h.amount(host,s)>0&&h.resource(host,s).is_some_and(|r|fluids.iter().any(|(i,_)|*i==r))))){continue;}
             if !ingredients.is_empty()&&items.is_none()||!fluids.is_empty()&&tanks.is_none(){continue;}
             let sent=host.transaction(|host,tx|{
+                if armed && be.replace_data(host,settings.clone())!=Ok(true){return Err(());}
                 for (resource,amount) in &ingredients{if items.as_ref().ok_or(())?.insert_any(host,tx,resource,*amount)!=*amount{return Err(());}}
                 for (resource,amount) in &fluids{if tanks.as_ref().ok_or(())?.insert_any(host,tx,resource,*amount)!=*amount{return Err(());}}
                 if !network.pay(host, tx, 5) || cpu.replace_data(host, saved.clone()) != Ok(true) { return Err(()); }
@@ -753,7 +786,11 @@ impl BlockEntityPart for Machine {
 
     fn screen_click(&self, host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
         match self {
-            Self::Provider if (7.0..125.0).contains(&event.at[0])&&(16.0..36.0).contains(&event.at[1])=>Some(3),
+            Self::Provider if (7.0..169.0).contains(&event.at[0]) => match event.at[1] {
+                16.0..34.0=>Some(if event.at[0]<111.{3}else{5}),
+                65.0..84.0=>Some(if event.right{6}else{4}),
+                _=>None,
+            },
             Self::Assembler => upgrades::machine_button(host, event, 199.0),
             Self::Cpu if !event.right && event.data.get(2).is_some_and(|&tasks| tasks != 0) && (160.0..180.0).contains(&event.at[1]) => {
                 if (163.0..213.0).contains(&event.at[0]) { Some(1) }
@@ -784,7 +821,7 @@ impl BlockEntityPart for Machine {
     fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         let (sprite, width, height) = self.texture();
         let [x, y] = event.origin;
-        event.draw.sprite(sprite, [0.0, 0.0, width, height], [x, y, width, height], None);
+        event.draw.sprite(sprite, [0.0, 0.0, width, height], [x, y, width, height], crate::terminal_ui::tint());
         let title = match self {
             Self::Provider => "block.ae2.pattern_provider",
             Self::Assembler => "block.ae2.molecular_assembler",
@@ -794,8 +831,14 @@ impl BlockEntityPart for Machine {
         if !matches!(self, Self::Cpu) { upgrades::label(host, event.draw, "container.inventory", [x + 8.0, y + height - 95.0]); }
         match self {
             Self::Provider => {
-                let text=host.translate("gui.ae2.horizon.blocking").unwrap_or_default();crate::terminal_ui::dialog_button(event.draw,[x+7.,y+16.,118.,19.],&format!("{} {}",text,if event.data.first()==Some(&1){"ON"}else{"OFF"}),[-1.,-1.]);
-                upgrades::label(host, event.draw, "gui.ae2.horizon.patterns", [x + 8.0, y + 34.0]);
+                let mode=event.data.get(1).copied().unwrap_or(0);
+                let visible=event.data.get(2)!=Some(&1);
+                let label=|key:&str|host.translate(&format!("gui.ae2.horizon.{key}")).unwrap_or_default();
+                let blocking=if event.data.first()==Some(&1){"blocking_on"}else{"blocking_off"};
+                for (dx,dy,w,name) in [(7.,16.,103.,label(blocking)),(111.,16.,58.,label(if visible{"shown"}else{"hidden"})),(7.,65.,162.,label(&format!("lock_{mode}")))]{
+                    crate::terminal_ui::dialog_button(event.draw,[x+dx,y+dy,w,17.],&name,[-1.,-1.]);
+                }
+                upgrades::label(host, event.draw, "gui.ae2.horizon.patterns", [x + 8.0, y + 35.0]);
                 upgrades::label(host, event.draw, "gui.ae2.horizon.crafting_returns", [x + 8.0, y + 86.0]);
                 for slot in 0..PATTERNS { upgrades::empty_slot_icon(host, event.draw, slot, [x + 8.0 + slot as f32 * 18.0, y + 45.0], [240.0, 112.0]); }
             }
@@ -852,8 +895,10 @@ impl BlockEntityPart for Machine {
         let Some(now) = level.game_time(host) else { return; };
         let offset: i64 = event.pos.into_iter().map(i64::from).sum();
         match self {
-            Self::Provider if (now + offset).rem_euclid(5) == 0 => {
-                let active=crate::devices::blocked(&event.entity.nbt);menu_data(event,vec![active as i32]);
+            Self::Provider => {
+                if crate::provider::mode(&event.entity.nbt)==1 && crate::provider::observe(&mut event.entity.nbt,level.has_neighbor_signal(host,event.pos)){*event.reply=BlockEntityTickReply::Changed;}
+                if (now+offset).rem_euclid(5)!=0{return;}
+                let active=crate::devices::blocked(&event.entity.nbt);menu_data(event,vec![active as i32,crate::provider::mode(&event.entity.nbt),crate::provider::hidden(&event.entity.nbt) as i32]);
                 MACHINE_TICKS.lock().unwrap().push((level, *self, event.pos));
             }
             Self::Cpu if (now + offset).rem_euclid(3) == 0 => {
@@ -870,7 +915,7 @@ impl BlockEntityPart for Machine {
     }
 
     fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
-        if matches!(self,Self::Provider)&&event.context.id==3{crate::devices::toggle(&mut event.entity.nbt);return;}
+        if matches!(self,Self::Provider)&&matches!(event.context.id,3..=6){crate::provider::setting(&mut event.entity.nbt,event.context.id);return;}
         if matches!(self, Self::Assembler) { upgrades::machine_click(host, event); return; }
         if !matches!(self, Self::Cpu) || !matches!(event.context.id, 1 | 2 | 100..=32767) { return; }
         let Some(level) = host.level(host.dimension()) else { return; };
@@ -894,11 +939,11 @@ fn draw_cpu(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>, width: f32) 
         else if tasks == 0 { "gui.ae2.horizon.cpu_idle" } else if waiting { "gui.ae2.horizon.cpu_waiting" } else { "gui.ae2.horizon.cpu_working" };
     let status = host.translate(status).unwrap_or_else(|| status.to_owned());
     let status_width = event.draw.text_width(&status);
-    event.draw.text(&status, [x + width - status_width - 8.0, y + 6.0], 0xff404040, false);
-    event.draw.text(&format!("{} KiB · {workers}×", storage / 1024), [x + 8.0, y + 165.0], 0xff404040, false);
+    event.draw.text(&status, [x + width - status_width - 8.0, y + 6.0], crate::terminal_ui::ink(), false);
+    event.draw.text(&format!("{} KiB · {workers}×", storage / 1024), [x + 8.0, y + 165.0], crate::terminal_ui::ink(), false);
     if total > 0 {
         let progress = (total - remaining).clamp(0, total);
-        event.draw.text(&format!("{progress} / {total}"), [x + 8.0, y + 175.0], 0xff404040, false);
+        event.draw.text(&format!("{progress} / {total}"), [x + 8.0, y + 175.0], crate::terminal_ui::ink(), false);
     }
     let page = cpu_page(event.data);
     let pages = cpu_detail_count(event.data).div_ceil(CPU_PAGE_SIZE).max(1);
@@ -924,7 +969,7 @@ fn draw_cpu(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>, width: f32) 
         event.draw.fill([x + left + 1.0, y + 161.0, 48.0, 18.0], if tasks == 0 { 0xffa7a9bb } else { 0xffcbcddd });
         let text = host.translate(key).unwrap_or_else(|| key.to_owned());
         let label = left + (50.0 - event.draw.text_width(&text)) / 2.0;
-        event.draw.text(&text, [x + label, y + 166.0], if tasks == 0 { 0xff696b80 } else { 0xff404040 }, false);
+        event.draw.text(&text, [x + label, y + 166.0], if tasks == 0 { 0xff696b80 } else { crate::terminal_ui::ink() }, false);
     }
 }
 
@@ -1160,15 +1205,19 @@ fn provider_tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) {
     let mount=crate::cables::part_face(host,level,pos,buses::Kind::Provider);
     let first=mount.map_or(PATTERNS,|face|face as usize*11);
     let tanks=level.capability(host,&FLUIDS,pos,mount);
+    let mut settings=entity.data(host).unwrap_or_default();
+    let mut updated=false;
     let changed = host.transaction(|host, tx| {
-        if let Some(ref tanks)=tanks{for slot in 0..tanks.size(host){let Some(resource)=tanks.resource(host,slot)else{continue;};let Some(key)=storage::key_for_fluid(host,&resource)else{continue;};let count=tanks.amount(host,slot);let credited=accept_processing(host,level,&network,&key,count)?;let amount=credited+storage.insert(host,&key,count-credited);if amount>0&&tanks.extract(host,tx,slot,&resource,amount)!=amount{return Err(());}}}
+        if let Some(ref tanks)=tanks{for slot in 0..tanks.size(host){let Some(resource)=tanks.resource(host,slot)else{continue;};let Some(key)=storage::key_for_fluid(host,&resource)else{continue;};let count=tanks.amount(host,slot);let credited=accept_processing(host,level,&network,&key,count)?;let amount=credited+storage.insert(host,&key,count-credited);updated|=crate::provider::returned(&mut settings,&key,amount);if amount>0&&tanks.extract(host,tx,slot,&resource,amount)!=amount{return Err(());}}}
         for slot in first..first + RETURNED {
             let Some(stack) = entity.item_slot(host, slot as u32).ok().flatten() else { continue; };
             let Some(key) = key_for_stack(host, &stack) else { continue; };
             let credited = accept_processing(host, level, &network, &key, stack.count())?;
             let amount = credited + storage.insert(host, &key, stack.count() - credited);
+            updated|=crate::provider::returned(&mut settings,&key,amount);
             if amount > 0 && !entity.set_item_slot(host, tx, slot as u32, stack.clone().shrink(amount)).map_err(|_| ())? { return Err(()); }
         }
+        if updated && entity.replace_data(host,settings)!=Ok(true){return Err(());}
         storage.write(host, tx)
     });
     terminal::mark_changed(host, changed);

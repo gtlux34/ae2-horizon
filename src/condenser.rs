@@ -173,11 +173,11 @@ impl BlockEntityPart for Condenser {
     fn screen_draw(&self, host: &dyn ClientHost, e: &mut ScreenDrawEvent<'_>) {
         let [x, y] = e.origin;
         let texture = "ae2:gui/condenser";
-        e.draw.sprite(texture, [0.0, 0.0, 176.0, HEIGHT], [x, y, 176.0, HEIGHT], None);
+        e.draw.sprite(texture, [0.0, 0.0, 176.0, HEIGHT], [x, y, 176.0, HEIGHT], crate::terminal_ui::tint());
         let title = host.translate("gui.ae2.Condenser").unwrap_or_else(|| "Matter Condenser".into());
-        e.draw.text(&title, [x + 8.0, y + 6.0], 0xff404040, false);
+        e.draw.text(&title, [x + 8.0, y + 6.0], crate::terminal_ui::ink(), false);
         let inventory = host.translate("container.inventory").unwrap_or_else(|| "Inventory".into());
-        e.draw.text(&inventory, [x + 8.0, y + HEIGHT - 94.0], 0xff404040, false);
+        e.draw.text(&inventory, [x + 8.0, y + HEIGHT - 94.0], crate::terminal_ui::ink(), false);
         let get = |i: usize| e.data.get(i).copied().unwrap_or(0).max(0) as u64;
         let (power, max) = ((get(0) << 15) | get(1), (get(2) << 15) | get(3));
         if max > 0 && power > 0 {

@@ -76,6 +76,7 @@ struct Knife;
 
 #[mod_api::horizon_part]
 impl ItemPart for Knife {
+    fn use_item(&self,side:HostSide<'_>,e:&mut UseItemEvent<'_>)->Option<InteractionResult>{crate::knife::open(side,e)}
     fn crafting_remainder(&self, _: &dyn Host, e: &mut CraftingRemainderEvent<'_>) {
         *e.remainder = worn(e.stack.damage()).map(|damage| { let mut knife = e.stack.clone(); knife.set_damage(damage); knife });
     }

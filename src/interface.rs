@@ -554,9 +554,9 @@ impl MenuPart for InterfaceScreen {
 pub(crate) fn background(host:&dyn ClientHost,draw:&mut dyn DrawContext,screen:&ScreenView<'_>) {
     if !matches!(screen.menu,Some(BLOCK|FLAT)) { return; }
     let [x,y,_,_]=screen.rect;
-    draw.sprite("ae2:gui/interface",[0.0,0.0,176.0,HEIGHT],[x,y,176.0,HEIGHT],None);
+    draw.sprite("ae2:gui/interface",[0.0,0.0,176.0,HEIGHT],[x,y,176.0,HEIGHT],crate::terminal_ui::tint());
     for (label,pos) in [("block.ae2.interface",[8.0,6.0]),("gui.ae2.Config",[8.0,24.0]),("gui.ae2.StoredItems",[8.0,91.0]),("container.inventory",[8.0,HEIGHT-95.0])] {
-        draw.text(&host.translate(label).unwrap_or_else(|| match label { "gui.ae2.Config"=>"Config".into(),"gui.ae2.StoredItems"=>"Stored Items".into(),_=>"ME Interface".into() }),[x+pos[0],y+pos[1]],0xff404040,false);
+        draw.text(&host.translate(label).unwrap_or_else(|| match label { "gui.ae2.Config"=>"Config".into(),"gui.ae2.StoredItems"=>"Stored Items".into(),_=>"ME Interface".into() }),[x+pos[0],y+pos[1]],crate::terminal_ui::ink(),false);
     }
     upgrades::draw_slots(host,draw,[x,y],CARD_START,2);
     if let Some(menu)=host.screen_menu() {

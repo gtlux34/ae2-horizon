@@ -13,13 +13,13 @@ const VIEW: &str = "ae2:pattern_access_view";
 type Pos = [i32;3];
 
 #[derive(Clone, Default, PayloadCodec)]
-struct Query { window:i32, search:String, row:u16 }
+struct Query { mode:u8,window:i32, search:String, row:u16 }
 
 #[derive(Clone, Default, PartialEq, Eq, PayloadCodec)]
-struct View { window:i32, row:u16, last:u16, names:Vec<String> }
+struct View { mode:u8,window:i32, row:u16, last:u16, names:Vec<String> }
 
 #[derive(Clone)]
-struct Session { window:i32, level:LevelRef, pos:Pos, query:Query, visible:Vec<ProviderRow>, view:View }
+struct Session { pinned:std::collections::BTreeSet<Pos>,cache:Arc<Mutex<HashMap<crate::core::AeKey,String>>>,window:i32, level:LevelRef, pos:Pos, query:Query, visible:Vec<ProviderRow>, view:View }
 
 #[derive(Default)]
 pub(crate) struct Access {
@@ -69,7 +69,7 @@ impl Access {
         let level=player.level(host)?;
         let key=host.menu_keys().into_iter().find(|&key|key.id(host)==BLOCK)?;
         let window=player.open_mod_menu(host,key,Text::translate("block.ae2.pattern_access_terminal",Vec::new()),Vec::new(),Some(click.pos),MenuReplace::CloseFirst).ok()??;
-        let session=Session { window,level,pos:click.pos,query:Query { window,..Query::default() },visible:Vec::new(),view:View::default() };
+        let session=Session { pinned:Default::default(),cache:Default::default(),window,level,pos:click.pos,query:Query { window,..Query::default() },visible:Vec::new(),view:View::default() };
         self.sync(host,click.player,session,true);
         Some(crate::swing_and_consume(host,click.player,click.hand))
     }
@@ -87,23 +87,47 @@ impl Access {
         let mut rows=Vec::new();
         providers.sort_unstable();
         providers.dedup();
+        session.pinned.retain(|p|providers.binary_search(p).is_ok());
+        let mut cache=session.cache.lock().unwrap();
+        if cache.len()>8192{cache.clear();}
         for pos in providers {
+            let Some(entity)=host.block_entity(session.level,pos) else{continue;};
+            if session.query.mode!=2 && entity.data(host).is_some_and(|d|crate::provider::hidden(&d)){
+                session.pinned.remove(&pos);
+                continue;
+            }
             let name=provider_name(host,session.level,pos);
             let slots=autocrafting::provider_slots(host,session.level,pos);
+            if session.query.mode==1 && !session.pinned.contains(&pos){
+                if !slots.iter().any(|&slot| matches!(entity.item_slot(host,slot),Ok(None))){continue;}
+                session.pinned.insert(pos);
+            }
             for page in pages(pos,&name,&slots) {
                 if search.is_empty() || name.to_lowercase().contains(&search)
-                    || host.block_entity(session.level,pos).is_some_and(|entity|page.slots.iter().any(|&slot| {
-                        entity.item_slot(host,slot).ok().flatten().and_then(|stack|patterns::layout(host,&stack))
-                            .is_some_and(|layout|layout.recipe.to_lowercase().contains(&search) || layout.outputs.iter().chain(&layout.grid)
-                                .flatten().any(|stack|stack.item().id(host).replace('_'," ").contains(&search)))
-                    })) { rows.push((name.clone(),page)); }
+                    || page.slots.iter().any(|&slot| {
+                        let Some(stack)=entity.item_slot(host,slot).ok().flatten() else{return false};
+                        let Some(key)=crate::storage::key_for_stack(host,&stack) else{return false};
+                        matches_cached(&mut cache,key,&search,||{
+                            let Some(layout)=patterns::layout(host,&stack) else{return String::new()};
+                            let mut text=layout.recipe.to_lowercase();
+                            for stack in layout.outputs.iter().chain(&layout.grid).flatten(){
+                                let id=stack.item().id(host);
+                                text.push(' ');
+                                text.push_str(&id.replace('_'," "));
+                                text.push(' ');
+                                text.push_str(&crate::terminal_view::default_name(&id,|k|host.translate(k)).to_lowercase());
+                            }
+                            text
+                        })
+                    }) { rows.push((name.clone(),page)); }
             }
         }
+        drop(cache);
         rows.sort_by(|a,b|a.0.cmp(&b.0).then(a.1.pos.cmp(&b.1.pos)));
         let last=rows.len().saturating_sub(ROWS).min(u16::MAX as usize) as u16;
         session.query.row=session.query.row.min(last);
         session.visible=rows.into_iter().map(|(_,page)|page).skip(usize::from(session.query.row)).take(ROWS).collect();
-        let view=View { window:session.window,row:session.query.row,last,names:session.visible.iter().map(|page|page.name.clone()).collect() };
+        let view=View { mode:session.query.mode,window:session.window,row:session.query.row,last,names:session.visible.iter().map(|page|page.name.clone()).collect() };
         let mut slots=vec![None;SLOTS];
         for (row,page) in session.visible.iter().enumerate() {
             if let Some(entity)=host.block_entity(session.level,page.pos) {
@@ -127,7 +151,7 @@ impl Access {
             let query=self.pending.lock().unwrap().remove(&uuid).filter(|query|query.window==session.window);
             if !periodic && query.is_none() { continue; }
             if !terminal::in_reach(host,uuid,level,session.pos,BLOCK) { host.close_menu(uuid);self.close(uuid,session.window);continue; }
-            if let Some(query)=query { session.query=query; }
+            if let Some(query)=query { if session.query.mode!=query.mode {session.pinned.clear();} session.query=query; }
             self.sync(host,uuid,session,false);
         }
     }
@@ -144,6 +168,7 @@ impl Access {
             let pos=page.pos;
             let Some(entity)=host.block_entity(session.level,pos) else { return; };
             let Some(&slot)=page.slots.get(index%COLUMNS) else{return;};
+            if session.query.mode!=2 && entity.data(host).is_some_and(|d|crate::provider::hidden(&d)){return;}
             if !autocrafting::provider_slots(host,session.level,pos).contains(&slot){return;}
             if event.mode==1 {
                 if let Ok(Some(stack))=entity.item_slot(host,slot) {
@@ -168,6 +193,7 @@ impl Access {
                         let pos=page.pos;
                         if !network.providers.contains(&pos) { continue; }
                         let Some(entity)=host.block_entity(session.level,pos) else {continue;};
+                        if session.query.mode!=2 && entity.data(host).is_some_and(|d|crate::provider::hidden(&d)){continue;}
                         let valid=autocrafting::provider_slots(host,session.level,pos);
                         for &slot in page.slots.iter().filter(|n|valid.contains(n)) {
                             if terminal::put_single_block_slot(host,&source,entity,slot,false) { break 'providers; }
@@ -183,6 +209,7 @@ impl Access {
         if screen.menu!=Some(BLOCK) { return; }
         let [x,y,_,_]=screen.rect;
         let mut client=self.client.lock().unwrap();
+        let filter=client.view.as_ref().map_or(0,|v|v.mode);
         let names=client.view.as_ref().map_or_else(Vec::new,|view|view.names.clone());
         let mut field=client.field.take().unwrap_or_else(||{
             let mut widgets=Widgets::new();
@@ -194,6 +221,8 @@ impl Access {
             Field { widgets,id }
         });
         draw.sprite("ae2:gui/pattern_access",[0.0,0.0,195.0,222.0],[x,y,195.0,222.0],crate::terminal_ui::tint());
+        let title=host.translate(&format!("gui.ae2.horizon.providers_{filter}")).unwrap_or_default();
+        crate::terminal_ui::dialog_button(draw,[x+5.,y+2.,96.,16.],&title,screen.mouse);
         for row in 0..ROWS {
             if let Some(name)=names.get(row) {
                 let label: String=name.chars().take(28).collect();
@@ -202,20 +231,20 @@ impl Access {
         }
         draw.text(&host.translate("container.inventory").unwrap_or_else(||"Inventory".into()),[x+8.0,y+HEIGHT-95.0],crate::terminal_ui::ink(),false);
         draw.sprite("ae2:gui/ae2_text_field",[0.0,24.0,65.0,12.0],[x+104.0,y+4.0,65.0,12.0],None);
-        draw.text(&host.translate("gui.ae2.PatternAccessTerminalShort").unwrap_or_else(||"Pattern Access".into()),[x+8.0,y+6.0],crate::terminal_ui::ink(),false);
+
         let fraction=client.view.as_ref().map_or(0.0,|view|f32::from(view.row)/f32::from(view.last.max(1)));
         draw.fill([x+176.0,y+18.0+fraction*93.0,8.0,13.0],0xff71758f);
-        let focused=field.widgets.focused()==Some(field.id);
+
         if let Some(input)=field.widgets.text_field_mut(field.id) {
             input.rect=[x+107.0,y+6.0,61.0,10.0];
-            input.suggestion=(!focused&&input.value().is_empty()).then(||host.translate("gui.ae2.horizon.search").unwrap_or_else(||"Search...".into()));
+            input.suggestion=None;
         }
         let _=field.widgets.draw(draw,host,screen.mouse);
         client.field=Some(field);
     }
 
     fn send(host:&dyn ClientHost,view:&View,search:&str,row:u16) {
-        let query=Query { window:view.window,search:search.to_owned(),row };
+        let query=Query { mode:view.mode,window:view.window,search:search.to_owned(),row };
         if let Ok(bytes)=encode_payload(&query,1024) {
             let _=host.queue_payload_to_server(&PayloadId(QUERY.into()),PayloadBytes(bytes));
         }
@@ -228,6 +257,12 @@ impl Access {
         let Some(field)=client.field.as_mut() else { return Flow::Continue; };
         let [x,y,_,_]=event.screen.rect;
         let [mx,my]=event.screen.mouse;
+        if (x+5.0..x+101.0).contains(&mx) && (y+2.0..y+18.0).contains(&my){
+            let mut next=view;
+            next.mode=(next.mode+if event.button==1{2}else{1})%3;
+            Self::send(host,&next,field.widgets.text_field(field.id).map_or("",TextField::value),0);
+            return Flow::Cancel;
+        }
         if (x+175.0..x+187.0).contains(&mx) && (y+18.0..y+125.0).contains(&my) {
             let row=(((my-y-25.0)/93.0).clamp(0.0,1.0)*f32::from(view.last)).round() as u16;
             Self::send(host,&view,field.widgets.text_field(field.id).map_or("",TextField::value),row);
@@ -301,7 +336,7 @@ fn provider_name(host:&dyn Host,level:LevelRef,pos:Pos)->String {
 struct QueryHandler(Arc<Access>);
 impl IPayloadHandler for QueryHandler {
     fn handle(&self,body:PayloadBytes,context:&mut dyn IPayloadContext)->Result<(),PayloadHandleError> {
-        if let (Ok(query),Ok(player))=(decode_payload::<Query>(&body.0),context.player()) && query.search.encode_utf16().count()<=80 {
+        if let (Ok(query),Ok(player))=(decode_payload::<Query>(&body.0),context.player()) && query.mode<=2 && query.search.encode_utf16().count()<=80 {
             let uuid=player.uuid();
             if self.0.sessions.lock().unwrap().get(&uuid).is_some_and(|session|session.window==query.window) {
                 self.0.pending.lock().unwrap().insert(uuid,query);
@@ -333,5 +368,23 @@ impl MenuPart for AccessScreen {
     fn menu_screen(&self,_:&dyn ClientHost,_:&mut MenuScreenEvent<'_>)->Option<Screen> {
         Some(Screen { width:176.0,height:HEIGHT,slots:(0..SLOTS).map(|i|crate::screen_slot([8.0+(i%COLUMNS) as f32*18.0,36.0+(i/COLUMNS) as f32*36.0])).collect(),
             inventory_y:HEIGHT-84.0,inventory_x:8.0,own_background:true,own_labels:true,..Screen::default() })
+    }
+}
+
+fn matches_cached(cache:&mut HashMap<crate::core::AeKey,String>,key:crate::core::AeKey,search:&str,decode:impl FnOnce()->String)->bool{
+    cache.entry(key).or_insert_with(decode).contains(search)
+}
+#[test]
+fn repeated_search_decodes_once_per_pattern_per_session(){
+    for providers in [10,100,500]{
+        let mut cache=HashMap::new();
+        let mut decoded=0;
+        for term in ["b","ba","barra","ferro"]{
+            for i in 0..providers*9{
+                let key=crate::core::AeKey::item("ae2:processing_pattern",&format!("pattern-{i}"),0,0);
+                assert!(matches_cached(&mut cache,key,term,||{decoded+=1;"barra de ferro".into()}));
+            }
+        }
+        assert_eq!(decoded,providers*9);
     }
 }

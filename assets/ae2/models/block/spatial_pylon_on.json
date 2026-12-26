@@ -3,7 +3,7 @@
   "textures": {
     "particle": "ae2:block/spatial_pylon/base",
     "base": "ae2:block/spatial_pylon/base",
-    "light": "ae2:block/spatial_pylon/red"
+    "light": "ae2:block/spatial_pylon/dim"
   },
   "elements": [
     {
@@ -68,8 +68,7 @@
         "down": {
           "texture": "#light"
         }
-      },
-      "light_emission": 15
+      }
     }
   ]
 }

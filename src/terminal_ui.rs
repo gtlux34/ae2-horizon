@@ -15,7 +15,7 @@ const SCROLLER_DISABLED: &str = "ae2:gui/ae2_big_scroller_disabled";
 use std::sync::atomic::{AtomicU8,Ordering};
 static THEME:AtomicU8=AtomicU8::new(0);
 const THEME_FILE:&str="ae2_horizon/terminal-theme.txt";
-fn load_theme(host:&dyn ClientHost){
+pub(crate) fn load_theme(host:&dyn ClientHost){
     if THEME.load(Ordering::Relaxed)==0 {
         let dark=ConfigPath::new(THEME_FILE).ok().and_then(|p|host.config_files().read(&p).ok()).is_some_and(|b|b==b"dark");
         THEME.store(if dark{2}else{1},Ordering::Relaxed);
@@ -1291,5 +1291,29 @@ fn short_count(amount: i64) -> String {
         1_000_000.. => format!("{}M", amount / 1_000_000),
         1_000.. => format!("{}K", amount / 1_000),
         _ => amount.to_string(),
+    }
+}
+
+// The AE2 frame has a four-pixel bottom shadow and two-pixel side borders.
+pub fn window(draw:&mut dyn DrawContext,[x,y,w,h]:[f32;4]){
+    let sprite=if dark(){"ae2:gui/window_darkmode"}else{"ae2:gui/window"};
+    for (u,sw,dx,dw) in [(0.,2.,x,2.),(2.,12.,x+2.,w-4.),(14.,2.,x+w-2.,2.)]{
+        for (v,sh,dy,dh) in [(0.,2.,y,2.),(2.,10.,y+2.,h-6.),(12.,4.,y+h-4.,4.)]{
+            draw.sprite(sprite,[u,v,sw,sh],[dx,dy,dw,dh],None);
+        }
+    }
+}
+pub fn socket(d:&mut dyn DrawContext,x:f32,y:f32,large:bool){
+    let (name,size,offset)=match (large,dark()){
+        (true,true)=>("ae2:gui/slot_large_darkmode",26.,5.),
+        (true,false)=>("ae2:gui/slot_large",26.,5.),
+        (false,true)=>("ae2:gui/slot_darkmode",18.,1.),
+        (false,false)=>("ae2:gui/slot",18.,1.),
+    };
+    d.sprite(name,[0.,0.,size,size],[x-offset,y-offset,size,size],None);
+}
+pub fn inventory(d:&mut dyn DrawContext,x:f32,y:f32){
+    for row in [0.,18.,36.,58.]{
+        for n in 0..9{socket(d,x+n as f32*18.,y+row,false);}
     }
 }

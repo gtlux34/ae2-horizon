@@ -638,6 +638,10 @@ impl ItemPart for MemoryCard {
 }
 
 // AEColor.mediumVariant, most significant nibble first (P2PHelper).
+pub(crate) fn card_colors(stack:&ItemStack)->Option<[u32;4]>{
+    let freq=short(&crate::wireless::data(stack),CARD_FREQ) as u16;
+    (freq!=0).then(||colors(freq))
+}
 fn colors(freq:u16) -> [u32;4] {
     const COLORS:[u32;16]=[0xe0e0e0,0xa09fa0,0x6c6b6c,0x272727,0x70e259,0xffe359,0xeca23c,0x7e5c16,0xd73e42,0xff99bb,0xd5719c,0x915dcd,0x3894ff,0x70d2ff,0x2fccb7,0x17b86d];
     std::array::from_fn(|i|COLORS[usize::from((freq >> (12-i*4)) & 15)])

@@ -1,0 +1,6 @@
+{
+  "parent": "ae2:item/facade",
+  "textures": {
+    "surface": "ae2:block/quartz_block"
+  }
+}

@@ -19,7 +19,7 @@ fn fields(id:&str) -> Option<&'static [&'static str]> {
         DRIVE | devices::CHEST => Some(&["ae2_priority"]),
         devices::IO => Some(&["ae2_mode","ae2_eject","ae2_redstone"]),
         devices::EMITTER | devices::ENERGY => Some(&["ae2_level","ae2_mode","ae2_watch","ae2_redstone"]),
-        autocrafting::PROVIDER => Some(&["ae2_blocking"]),
+        autocrafting::PROVIDER => Some(&["ae2_blocking","ae2_lock_mode","ae2_provider_hidden"]),
         _ => None
     }
 }
@@ -36,6 +36,7 @@ fn copy(host:&dyn Host, id:&str, from:&Compound, src:Option<Direction>, to:&mut 
         }
         return true;
     }
+    if id==autocrafting::PROVIDER {crate::provider::reset(to);}
     let Some(keys)=fields(id) else {return false;};
     for &k in keys {
         to.remove(&k.into());

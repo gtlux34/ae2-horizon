@@ -12,6 +12,7 @@ fn read(data:&Compound,name:&str)->Option<String> {
     match data.get(&name.into())? {Tag::String(s)=>s.to_string().ok(), _=>None}
 }
 
+pub(crate) fn saved_material(stack:&ItemStack)->Option<String>{read(&wireless::data(stack),MATERIAL)}
 fn material(host:&dyn Host,id:&str)->Option<BlockState> {
     let state=host.block_state_id(id)?;
     let states=host.block_states();

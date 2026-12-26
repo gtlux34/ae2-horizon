@@ -825,6 +825,11 @@ fn distribute(
     let room = grid.room(host) > 0;
     let mut tunnels = Vec::new();
     let mut spatial_valid: Option<bool> = None;
+    let mut sections = HashMap::new();
+    let pylons: Vec<_> = nodes.iter().filter_map(|(&p,&kind)| (kind==Kind::Pylon).then_some(p)).collect();
+    for cluster in crate::spatial::clusters(&pylons) {
+        for p in cluster.members() { sections.insert(p,cluster.section(p)); }
+    }
     for (&pos, &kind) in nodes {
         next.meters.insert(pos, meter);
         if kind == Kind::Chamber && (room || (!grid.creative && !powered)) {
@@ -866,6 +871,7 @@ fn distribute(
                 // SpatialPylonBlockEntity.recalculateDisplay: lit while its grid's region is valid.
                 let valid = *spatial_valid.get_or_insert_with(|| spatial_region(host, level, nodes, &channels).is_some_and(|r| r.valid));
                 let lit = online && valid;
+                set_property(host,pos,"section",sections.get(&pos).copied().unwrap_or("single"));
                 set_flag(host, pos, "powered_on", lit);
                 if lit { next.powered_drives.insert(pos); }
             }
@@ -1143,7 +1149,7 @@ impl BlockEntityPart for Machine {
         if self.kind != Kind::Chamber { return }
         let [x, y] = event.origin;
         let texture = "ae2:gui/vibchamber";
-        event.draw.sprite(texture, [0.0, 0.0, 176.0, 168.0], [x, y, 176.0, 168.0], None);
+        event.draw.sprite(texture, [0.0, 0.0, 176.0, 168.0], [x, y, 176.0, 168.0], crate::terminal_ui::tint());
         upgrades::draw_slots(host, event.draw, [x, y], 1, CHAMBER_UPGRADES);
         upgrades::empty_slot_icon(host, event.draw, 0, [x + 80.0, y + 37.0], [240.0, 192.0]);
         let max = event.data.get(1).copied().unwrap_or(40).max(40);

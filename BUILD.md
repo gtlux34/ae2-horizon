@@ -33,7 +33,17 @@ The script checks the exact Wasm links before starting a disposable offscreen wo
 
 When building a combined test group, generate the lab first. In the test copy of the requester add `ae2_lab = { package = "ae2-lab", path = "../ae2_lab" }` under Cargo dependencies and `ae2_lab = { version = ">=0.1.0", reason = "Multi-addon regression test" }` under the Horizon dependencies, then build the requester again. Distribute a clean pair build for users who do not install the lab. The checker rejects missing or mismatched dependencies.
 
-## Preview 12 checks
+## Preview 13 checks
+
+The launcher can share prepared assets across installs. Tests read the selected runtime’s `.local/horizon-client/26.4.1` and keep writes in isolated test homes. If the client exits with code 78 because that directory is not registered, launch the pinned version with Play or set `AE2_TEST_RESOURCES` to the official output of `horizon-prepare` for the same version. The client checks registration separately from the asset checker. The asset checker defaults to the pinned Windows Nightly.
+
+Run `pwsh -File scripts/preview13.ps1 -Package "$packages/ae2_horizon.hmod"` to exercise the new dispenser, the knife menu, scale changes and the provider screens. The CLI only types in vanilla screens, so the knife test covers blank-name refusal. The second probe below tests named plates without keyboard input.
+
+To check the independent extension, build a separate Horizon SDK mod with the ID `ae2_status_check`, files `scripts/status-probe.rs.in` as `src/lib.rs` and `src/api/status.rs` as `src/status.rs`, without an AE2 library dependency. Add `-Probe path/to/ae2_status_check.hmod` to the command above. Use this fixture only in the test world. It reads the Interface at (0, 140, 1) and writes its result to its own world data directory.
+
+For the positive knife test, replace the probe’s `src/lib.rs` with `scripts/plate-probe.rs.in`, rebuild the probe and pass both `-NamedPress` and `-Probe path/to/ae2_status_check.hmod`. This test fixture sends the name "Teste 13" once through the knife menu payload. The test checks the output name, remaining gold and knife wear. Never install either fixture in the player profile.
+
+## Regression checks
 
 Run the following with the same pair of packages you plan to install. Each client starts
 in a new temporary folder. If your launcher has not registered its resources yet, use

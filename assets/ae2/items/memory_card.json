@@ -1,6 +1,34 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "ae2:item/memory_card"
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:model",
+        "model": "ae2:item/memory_card"
+      },
+      {
+        "type": "ae2_horizon:card",
+        "models": {
+          "frequency": {
+            "type": "minecraft:model",
+            "model": "ae2:item/card_identity",
+            "tints": [
+              {
+                "type": "ae2_horizon:chip_0"
+              },
+              {
+                "type": "ae2_horizon:chip_1"
+              },
+              {
+                "type": "ae2_horizon:chip_2"
+              },
+              {
+                "type": "ae2_horizon:chip_3"
+              }
+            ]
+          }
+        }
+      }
+    ]
   }
 }

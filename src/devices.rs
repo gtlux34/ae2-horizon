@@ -225,7 +225,7 @@ impl BlockEntityPart for Device{
         let d=&mut *e.draw;
         let h=if matches!(self.id,EMITTER|ENERGY){186.}else{168.};
         let tex=format!("ae2:gui/{}",&self.id[4..]);
-        d.sprite(&tex,[0.,0.,176.,h],[x,y,176.,h],None);
+        d.sprite(&tex,[0.,0.,176.,h],[x,y,176.,h],crate::terminal_ui::tint());
         let field=|i:usize|e.data.get(i).copied().unwrap_or(0);
         match self.id{
             CHEST=>{draw_priority(d,x,y);upgrades::empty_slot_icon(host,d,0,[x+80.,y+37.],[240.,0.]);}
@@ -252,7 +252,7 @@ impl BlockEntityPart for Device{
                     for (key,value,dy) in [("gui.ae2.WirelessRange",range,20.),("gui.ae2.PowerUsageRate",usage,32.)]{
                         let line=host.translate(key).unwrap_or_else(||"%s".to_string()).replace("%s",&value);
                         let left=x+88.-d.text_width(&line)/2.;
-                        d.text(&line,[left,y+dy],0xff404040,false);
+                        d.text(&line,[left,y+dy],crate::terminal_ui::ink(),false);
                     }
                 }
             }
@@ -384,17 +384,19 @@ struct FlatScreen;
 impl MenuPart for FlatScreen{
     fn menu_screen(&self,_:&dyn ClientHost,_:&mut MenuScreenEvent<'_>)->Option<Screen>{
         let mut slots:Vec<_>=(0..9).map(|i|crate::screen_slot([8.+i as f32*18.,45.])).collect();
-        slots.push(crate::screen_slot([8.,17.]));
+        for x in [8.,65.,129.]{slots.push(crate::screen_slot([x,17.]));}
         Some(Screen{width:176.,height:215.,slots,inventory_x:8.,inventory_y:131.,own_background:true,own_labels:true,..Screen::default()})
     }
 }
 pub fn background(host:&dyn ClientHost,draw:&mut dyn DrawContext,screen:&ScreenView<'_>){
     if screen.menu!=Some(FLAT){return;}
     let [x,y,_,_]=screen.rect;
-    draw.sprite("ae2:gui/pattern_provider",[0.,0.,176.,215.],[x,y,176.,215.],None);
+    draw.sprite("ae2:gui/pattern_provider",[0.,0.,176.,215.],[x,y,176.,215.],crate::terminal_ui::tint());
     upgrades::label(host,draw,"block.ae2.pattern_provider",[x+8.,y+6.]);
     upgrades::label(host,draw,"container.inventory",[x+8.,y+120.]);
-    draw.text(&label(host,"blocking"),[x+28.,y+21.],0xff404040,false);
+    for (dx,key) in [(26.,"block_short"),(83.,"lock_short"),(147.,"show_short")]{
+        draw.text(&label(host,key),[x+dx,y+21.],crate::terminal_ui::ink(),false);
+    }
 }
 pub fn open_flat(host:&mut dyn ServerHost,c:&BlockClick<'_>)->Option<InteractionResult>{
     let p=host.player(c.player)?;let level=p.level(host)?;
@@ -407,7 +409,15 @@ pub fn open_flat(host:&mut dyn ServerHost,c:&BlockClick<'_>)->Option<Interaction
 fn sync_flat(host:&mut dyn ServerHost,uuid:u128,w:i32,level:LevelRef,pos:Pos){
     let Some(be)=host.block_entity(level,pos)else{return};
     let mut slots:Vec<_>=(77..86).map(|n|be.item_slot(host,n).ok().flatten()).collect();
-    slots.push(storage::item_stack(host,if be.data(host).is_some_and(|d|blocked(&d)){"minecraft:redstone_torch"}else{"minecraft:torch"},1));
+    let d=be.data(host).unwrap_or_default();
+    slots.push(storage::item_stack(host,if blocked(&d){"minecraft:redstone_torch"}else{"minecraft:torch"},1));
+    let mode=crate::provider::mode(&d) as usize;
+    let mut control=storage::item_stack(host,["minecraft:lever","minecraft:repeater","minecraft:redstone_block","minecraft:redstone","minecraft:chest"][mode],1);
+    if let Some(item)=control.as_mut(){let key=format!("gui.ae2.horizon.lock_{mode}");
+        let text=Tag::Compound([("translate".into(),Tag::String(key.as_str().into()))].into());
+        let _=item.set_components([("minecraft:custom_name".into(),text)].into());}
+    slots.push(control);
+    slots.push(storage::item_stack(host,if crate::provider::hidden(&d){"minecraft:barrier"}else{"ae2:pattern_access_terminal"},1));
     let _=host.menu_set_items(uuid,w,slots);
 }
 pub fn click(host:&mut dyn ServerHost,e:&MenuClickedEvent){
@@ -426,8 +436,8 @@ pub fn click(host:&mut dyn ServerHost,e:&MenuClickedEvent){
             }else if cursor.stack(host).is_none(){terminal::take_single_block_slot(host,&cursor,be,slot);}
             else if cursor.stack(host).is_some_and(|s|crate::patterns::layout(host,&s).is_some()){terminal::put_single_block_slot(host,&cursor,be,slot,true);}
         }
-        9=>if let Some(mut data)=be.data(host){toggle(&mut data);let _=be.replace_data(host,data);},
-        _=>if let Some(slot)=terminal::player_slot(e.slot as usize,10){
+        9..=11=>if let Some(mut data)=be.data(host){crate::provider::setting(&mut data,if e.slot==10&&e.button==1{6}else{e.slot as i32-6});let _=be.replace_data(host,data);},
+        _=>if let Some(slot)=terminal::player_slot(e.slot as usize,12){
             let src=ItemPlace::PlayerSlot{player:e.uuid,slot};
             if e.mode==1{if src.stack(host).is_some_and(|s|crate::patterns::layout(host,&s).is_some()){for n in 77..86{if terminal::put_single_block_slot(host,&src,be,n,false){break;}}}}
             else{terminal::inventory_click(host,&src,&cursor,e.button==1);}

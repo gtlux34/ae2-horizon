@@ -1,6 +1,1395 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "ae2:item/facade"
+    "type": "ae2_horizon:cover",
+    "models": {
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "ae2:item/facade"
+      },
+      "ae2_fluix_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/ae2_fluix_block"
+      },
+      "ae2_quartz_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/ae2_quartz_block"
+      },
+      "ae2_sky_stone_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/ae2_sky_stone_block"
+      },
+      "ae2_sky_stone_brick": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/ae2_sky_stone_brick"
+      },
+      "ae2_sky_stone_small_brick": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/ae2_sky_stone_small_brick"
+      },
+      "ae2_smooth_sky_stone_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/ae2_smooth_sky_stone_block"
+      },
+      "minecraft_acacia_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_acacia_log"
+      },
+      "minecraft_acacia_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_acacia_planks"
+      },
+      "minecraft_acacia_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_acacia_wood"
+      },
+      "minecraft_amethyst_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_amethyst_block"
+      },
+      "minecraft_ancient_debris": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_ancient_debris"
+      },
+      "minecraft_andesite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_andesite"
+      },
+      "minecraft_azalea_leaves": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_azalea_leaves"
+      },
+      "minecraft_bamboo_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bamboo_block"
+      },
+      "minecraft_bamboo_mosaic": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bamboo_mosaic"
+      },
+      "minecraft_bamboo_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bamboo_planks"
+      },
+      "minecraft_barrel": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_barrel"
+      },
+      "minecraft_basalt": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_basalt"
+      },
+      "minecraft_bedrock": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bedrock"
+      },
+      "minecraft_birch_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_birch_log"
+      },
+      "minecraft_birch_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_birch_planks"
+      },
+      "minecraft_birch_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_birch_wood"
+      },
+      "minecraft_black_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_black_concrete"
+      },
+      "minecraft_black_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_black_concrete_powder"
+      },
+      "minecraft_black_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_black_terracotta"
+      },
+      "minecraft_black_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_black_wool"
+      },
+      "minecraft_blackstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_blackstone"
+      },
+      "minecraft_blue_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_blue_concrete"
+      },
+      "minecraft_blue_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_blue_concrete_powder"
+      },
+      "minecraft_blue_ice": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_blue_ice"
+      },
+      "minecraft_blue_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_blue_terracotta"
+      },
+      "minecraft_blue_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_blue_wool"
+      },
+      "minecraft_bone_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bone_block"
+      },
+      "minecraft_bookshelf": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bookshelf"
+      },
+      "minecraft_brain_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_brain_coral_block"
+      },
+      "minecraft_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bricks"
+      },
+      "minecraft_brown_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_brown_concrete"
+      },
+      "minecraft_brown_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_brown_concrete_powder"
+      },
+      "minecraft_brown_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_brown_terracotta"
+      },
+      "minecraft_brown_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_brown_wool"
+      },
+      "minecraft_bubble_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_bubble_coral_block"
+      },
+      "minecraft_budding_amethyst": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_budding_amethyst"
+      },
+      "minecraft_calcite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_calcite"
+      },
+      "minecraft_calcite_pillar": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_calcite_pillar"
+      },
+      "minecraft_cartography_table": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cartography_table"
+      },
+      "minecraft_cherry_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cherry_log"
+      },
+      "minecraft_cherry_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cherry_planks"
+      },
+      "minecraft_cherry_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cherry_wood"
+      },
+      "minecraft_chiseled_cinnabar": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_cinnabar"
+      },
+      "minecraft_chiseled_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_copper"
+      },
+      "minecraft_chiseled_deepslate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_deepslate"
+      },
+      "minecraft_chiseled_nether_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_nether_bricks"
+      },
+      "minecraft_chiseled_packed_ice": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_packed_ice"
+      },
+      "minecraft_chiseled_polished_blackstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_polished_blackstone"
+      },
+      "minecraft_chiseled_quartz_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_quartz_block"
+      },
+      "minecraft_chiseled_red_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_red_sandstone"
+      },
+      "minecraft_chiseled_resin_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_resin_bricks"
+      },
+      "minecraft_chiseled_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_sandstone"
+      },
+      "minecraft_chiseled_soulshale": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_soulshale"
+      },
+      "minecraft_chiseled_stone_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_stone_bricks"
+      },
+      "minecraft_chiseled_sulfur": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_sulfur"
+      },
+      "minecraft_chiseled_tuff": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_tuff"
+      },
+      "minecraft_chiseled_tuff_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_chiseled_tuff_bricks"
+      },
+      "minecraft_cinnabar": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cinnabar"
+      },
+      "minecraft_cinnabar_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cinnabar_bricks"
+      },
+      "minecraft_clay": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_clay"
+      },
+      "minecraft_coal_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_coal_block"
+      },
+      "minecraft_coal_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_coal_ore"
+      },
+      "minecraft_coarse_dirt": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_coarse_dirt"
+      },
+      "minecraft_cobbled_deepslate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cobbled_deepslate"
+      },
+      "minecraft_cobblestone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cobblestone"
+      },
+      "minecraft_copper_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_copper_block"
+      },
+      "minecraft_copper_bulb": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_copper_bulb"
+      },
+      "minecraft_copper_grate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_copper_grate"
+      },
+      "minecraft_copper_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_copper_ore"
+      },
+      "minecraft_cracked_deepslate_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cracked_deepslate_bricks"
+      },
+      "minecraft_cracked_deepslate_tiles": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cracked_deepslate_tiles"
+      },
+      "minecraft_cracked_nether_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cracked_nether_bricks"
+      },
+      "minecraft_cracked_polished_blackstone_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cracked_polished_blackstone_bricks"
+      },
+      "minecraft_cracked_stone_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cracked_stone_bricks"
+      },
+      "minecraft_crafting_table": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_crafting_table"
+      },
+      "minecraft_creaking_heart": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_creaking_heart"
+      },
+      "minecraft_crimson_hyphae": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_crimson_hyphae"
+      },
+      "minecraft_crimson_nylium": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_crimson_nylium"
+      },
+      "minecraft_crimson_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_crimson_planks"
+      },
+      "minecraft_crimson_stem": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_crimson_stem"
+      },
+      "minecraft_crying_obsidian": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_crying_obsidian"
+      },
+      "minecraft_cut_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cut_copper"
+      },
+      "minecraft_cut_red_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cut_red_sandstone"
+      },
+      "minecraft_cut_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cut_sandstone"
+      },
+      "minecraft_cyan_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cyan_concrete"
+      },
+      "minecraft_cyan_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cyan_concrete_powder"
+      },
+      "minecraft_cyan_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cyan_terracotta"
+      },
+      "minecraft_cyan_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_cyan_wool"
+      },
+      "minecraft_dark_oak_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dark_oak_log"
+      },
+      "minecraft_dark_oak_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dark_oak_planks"
+      },
+      "minecraft_dark_oak_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dark_oak_wood"
+      },
+      "minecraft_dark_prismarine": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dark_prismarine"
+      },
+      "minecraft_dead_brain_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dead_brain_coral_block"
+      },
+      "minecraft_dead_bubble_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dead_bubble_coral_block"
+      },
+      "minecraft_dead_fire_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dead_fire_coral_block"
+      },
+      "minecraft_dead_horn_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dead_horn_coral_block"
+      },
+      "minecraft_dead_tube_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dead_tube_coral_block"
+      },
+      "minecraft_deepslate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate"
+      },
+      "minecraft_deepslate_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_bricks"
+      },
+      "minecraft_deepslate_coal_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_coal_ore"
+      },
+      "minecraft_deepslate_copper_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_copper_ore"
+      },
+      "minecraft_deepslate_diamond_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_diamond_ore"
+      },
+      "minecraft_deepslate_emerald_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_emerald_ore"
+      },
+      "minecraft_deepslate_gold_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_gold_ore"
+      },
+      "minecraft_deepslate_iron_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_iron_ore"
+      },
+      "minecraft_deepslate_lapis_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_lapis_ore"
+      },
+      "minecraft_deepslate_redstone_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_redstone_ore"
+      },
+      "minecraft_deepslate_tiles": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_deepslate_tiles"
+      },
+      "minecraft_diamond_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_diamond_block"
+      },
+      "minecraft_diamond_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_diamond_ore"
+      },
+      "minecraft_diorite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_diorite"
+      },
+      "minecraft_dirt": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dirt"
+      },
+      "minecraft_dripstone_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_dripstone_block"
+      },
+      "minecraft_emerald_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_emerald_block"
+      },
+      "minecraft_emerald_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_emerald_ore"
+      },
+      "minecraft_end_stone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_end_stone"
+      },
+      "minecraft_end_stone_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_end_stone_bricks"
+      },
+      "minecraft_exposed_chiseled_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_exposed_chiseled_copper"
+      },
+      "minecraft_exposed_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_exposed_copper"
+      },
+      "minecraft_exposed_copper_bulb": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_exposed_copper_bulb"
+      },
+      "minecraft_exposed_copper_grate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_exposed_copper_grate"
+      },
+      "minecraft_exposed_cut_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_exposed_cut_copper"
+      },
+      "minecraft_fire_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_fire_coral_block"
+      },
+      "minecraft_fletching_table": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_fletching_table"
+      },
+      "minecraft_flowering_azalea_leaves": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_flowering_azalea_leaves"
+      },
+      "minecraft_gilded_blackstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gilded_blackstone"
+      },
+      "minecraft_glowstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_glowstone"
+      },
+      "minecraft_gold_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gold_block"
+      },
+      "minecraft_gold_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gold_ore"
+      },
+      "minecraft_granite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_granite"
+      },
+      "minecraft_gravel": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gravel"
+      },
+      "minecraft_gray_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gray_concrete"
+      },
+      "minecraft_gray_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gray_concrete_powder"
+      },
+      "minecraft_gray_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gray_terracotta"
+      },
+      "minecraft_gray_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_gray_wool"
+      },
+      "minecraft_green_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_green_concrete"
+      },
+      "minecraft_green_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_green_concrete_powder"
+      },
+      "minecraft_green_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_green_terracotta"
+      },
+      "minecraft_green_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_green_wool"
+      },
+      "minecraft_hay_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_hay_block"
+      },
+      "minecraft_honeycomb_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_honeycomb_block"
+      },
+      "minecraft_horn_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_horn_coral_block"
+      },
+      "minecraft_ice": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_ice"
+      },
+      "minecraft_iron_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_iron_block"
+      },
+      "minecraft_iron_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_iron_ore"
+      },
+      "minecraft_jukebox": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_jukebox"
+      },
+      "minecraft_jungle_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_jungle_log"
+      },
+      "minecraft_jungle_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_jungle_planks"
+      },
+      "minecraft_jungle_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_jungle_wood"
+      },
+      "minecraft_lapis_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_lapis_block"
+      },
+      "minecraft_lapis_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_lapis_ore"
+      },
+      "minecraft_light_blue_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_blue_concrete"
+      },
+      "minecraft_light_blue_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_blue_concrete_powder"
+      },
+      "minecraft_light_blue_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_blue_terracotta"
+      },
+      "minecraft_light_blue_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_blue_wool"
+      },
+      "minecraft_light_gray_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_gray_concrete"
+      },
+      "minecraft_light_gray_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_gray_concrete_powder"
+      },
+      "minecraft_light_gray_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_gray_terracotta"
+      },
+      "minecraft_light_gray_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_light_gray_wool"
+      },
+      "minecraft_lime_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_lime_concrete"
+      },
+      "minecraft_lime_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_lime_concrete_powder"
+      },
+      "minecraft_lime_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_lime_terracotta"
+      },
+      "minecraft_lime_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_lime_wool"
+      },
+      "minecraft_lodestone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_lodestone"
+      },
+      "minecraft_magenta_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_magenta_concrete"
+      },
+      "minecraft_magenta_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_magenta_concrete_powder"
+      },
+      "minecraft_magenta_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_magenta_terracotta"
+      },
+      "minecraft_magenta_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_magenta_wool"
+      },
+      "minecraft_magma_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_magma_block"
+      },
+      "minecraft_mangrove_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mangrove_log"
+      },
+      "minecraft_mangrove_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mangrove_planks"
+      },
+      "minecraft_mangrove_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mangrove_wood"
+      },
+      "minecraft_melon": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_melon"
+      },
+      "minecraft_moss_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_moss_block"
+      },
+      "minecraft_mossy_cobblestone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mossy_cobblestone"
+      },
+      "minecraft_mossy_stone_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mossy_stone_bricks"
+      },
+      "minecraft_mud": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mud"
+      },
+      "minecraft_mud_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mud_bricks"
+      },
+      "minecraft_muddy_mangrove_roots": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_muddy_mangrove_roots"
+      },
+      "minecraft_mycelium": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_mycelium"
+      },
+      "minecraft_nether_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_nether_bricks"
+      },
+      "minecraft_nether_gold_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_nether_gold_ore"
+      },
+      "minecraft_nether_quartz_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_nether_quartz_ore"
+      },
+      "minecraft_nether_wart_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_nether_wart_block"
+      },
+      "minecraft_netherite_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_netherite_block"
+      },
+      "minecraft_netherrack": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_netherrack"
+      },
+      "minecraft_note_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_note_block"
+      },
+      "minecraft_oak_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oak_log"
+      },
+      "minecraft_oak_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oak_planks"
+      },
+      "minecraft_oak_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oak_wood"
+      },
+      "minecraft_obsidian": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_obsidian"
+      },
+      "minecraft_ochre_froglight": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_ochre_froglight"
+      },
+      "minecraft_orange_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_orange_concrete"
+      },
+      "minecraft_orange_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_orange_concrete_powder"
+      },
+      "minecraft_orange_poplar_leaves": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_orange_poplar_leaves"
+      },
+      "minecraft_orange_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_orange_terracotta"
+      },
+      "minecraft_orange_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_orange_wool"
+      },
+      "minecraft_oxidized_chiseled_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oxidized_chiseled_copper"
+      },
+      "minecraft_oxidized_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oxidized_copper"
+      },
+      "minecraft_oxidized_copper_bulb": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oxidized_copper_bulb"
+      },
+      "minecraft_oxidized_copper_grate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oxidized_copper_grate"
+      },
+      "minecraft_oxidized_cut_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_oxidized_cut_copper"
+      },
+      "minecraft_packed_ice": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_packed_ice"
+      },
+      "minecraft_packed_ice_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_packed_ice_bricks"
+      },
+      "minecraft_packed_mud": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_packed_mud"
+      },
+      "minecraft_pale_moss_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pale_moss_block"
+      },
+      "minecraft_pale_oak_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pale_oak_log"
+      },
+      "minecraft_pale_oak_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pale_oak_planks"
+      },
+      "minecraft_pale_oak_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pale_oak_wood"
+      },
+      "minecraft_pearlescent_froglight": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pearlescent_froglight"
+      },
+      "minecraft_pink_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pink_concrete"
+      },
+      "minecraft_pink_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pink_concrete_powder"
+      },
+      "minecraft_pink_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pink_terracotta"
+      },
+      "minecraft_pink_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pink_wool"
+      },
+      "minecraft_podzol": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_podzol"
+      },
+      "minecraft_polished_andesite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_andesite"
+      },
+      "minecraft_polished_basalt": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_basalt"
+      },
+      "minecraft_polished_blackstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_blackstone"
+      },
+      "minecraft_polished_blackstone_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_blackstone_bricks"
+      },
+      "minecraft_polished_calcite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_calcite"
+      },
+      "minecraft_polished_calcite_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_calcite_bricks"
+      },
+      "minecraft_polished_cinnabar": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_cinnabar"
+      },
+      "minecraft_polished_deepslate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_deepslate"
+      },
+      "minecraft_polished_diorite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_diorite"
+      },
+      "minecraft_polished_granite": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_granite"
+      },
+      "minecraft_polished_sulfur": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_sulfur"
+      },
+      "minecraft_polished_tuff": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_polished_tuff"
+      },
+      "minecraft_poplar_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_poplar_log"
+      },
+      "minecraft_poplar_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_poplar_planks"
+      },
+      "minecraft_poplar_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_poplar_wood"
+      },
+      "minecraft_potent_sulfur": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_potent_sulfur"
+      },
+      "minecraft_prismarine": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_prismarine"
+      },
+      "minecraft_prismarine_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_prismarine_bricks"
+      },
+      "minecraft_pumpkin": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_pumpkin"
+      },
+      "minecraft_purple_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_purple_concrete"
+      },
+      "minecraft_purple_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_purple_concrete_powder"
+      },
+      "minecraft_purple_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_purple_terracotta"
+      },
+      "minecraft_purple_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_purple_wool"
+      },
+      "minecraft_purpur_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_purpur_block"
+      },
+      "minecraft_purpur_pillar": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_purpur_pillar"
+      },
+      "minecraft_quartz_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_quartz_block"
+      },
+      "minecraft_quartz_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_quartz_bricks"
+      },
+      "minecraft_quartz_pillar": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_quartz_pillar"
+      },
+      "minecraft_raw_copper_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_raw_copper_block"
+      },
+      "minecraft_raw_gold_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_raw_gold_block"
+      },
+      "minecraft_raw_iron_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_raw_iron_block"
+      },
+      "minecraft_red_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_concrete"
+      },
+      "minecraft_red_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_concrete_powder"
+      },
+      "minecraft_red_nether_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_nether_bricks"
+      },
+      "minecraft_red_poplar_leaves": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_poplar_leaves"
+      },
+      "minecraft_red_sand": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_sand"
+      },
+      "minecraft_red_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_sandstone"
+      },
+      "minecraft_red_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_terracotta"
+      },
+      "minecraft_red_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_red_wool"
+      },
+      "minecraft_redstone_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_redstone_block"
+      },
+      "minecraft_redstone_lamp": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_redstone_lamp"
+      },
+      "minecraft_redstone_ore": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_redstone_ore"
+      },
+      "minecraft_reinforced_deepslate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_reinforced_deepslate"
+      },
+      "minecraft_resin_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_resin_block"
+      },
+      "minecraft_resin_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_resin_bricks"
+      },
+      "minecraft_rooted_dirt": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_rooted_dirt"
+      },
+      "minecraft_sand": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sand"
+      },
+      "minecraft_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sandstone"
+      },
+      "minecraft_sculk": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sculk"
+      },
+      "minecraft_sculk_catalyst": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sculk_catalyst"
+      },
+      "minecraft_sea_lantern": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sea_lantern"
+      },
+      "minecraft_shroomlight": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_shroomlight"
+      },
+      "minecraft_smithing_table": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_smithing_table"
+      },
+      "minecraft_smooth_basalt": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_smooth_basalt"
+      },
+      "minecraft_smooth_quartz": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_smooth_quartz"
+      },
+      "minecraft_smooth_red_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_smooth_red_sandstone"
+      },
+      "minecraft_smooth_sandstone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_smooth_sandstone"
+      },
+      "minecraft_smooth_stone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_smooth_stone"
+      },
+      "minecraft_snow_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_snow_block"
+      },
+      "minecraft_snow_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_snow_bricks"
+      },
+      "minecraft_soul_sand": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_soul_sand"
+      },
+      "minecraft_soul_soil": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_soul_soil"
+      },
+      "minecraft_sponge": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sponge"
+      },
+      "minecraft_spruce_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_spruce_log"
+      },
+      "minecraft_spruce_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_spruce_planks"
+      },
+      "minecraft_spruce_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_spruce_wood"
+      },
+      "minecraft_stone": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stone"
+      },
+      "minecraft_stone_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stone_bricks"
+      },
+      "minecraft_stripped_acacia_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_acacia_log"
+      },
+      "minecraft_stripped_acacia_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_acacia_wood"
+      },
+      "minecraft_stripped_bamboo_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_bamboo_block"
+      },
+      "minecraft_stripped_birch_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_birch_log"
+      },
+      "minecraft_stripped_birch_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_birch_wood"
+      },
+      "minecraft_stripped_cherry_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_cherry_log"
+      },
+      "minecraft_stripped_cherry_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_cherry_wood"
+      },
+      "minecraft_stripped_crimson_hyphae": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_crimson_hyphae"
+      },
+      "minecraft_stripped_crimson_stem": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_crimson_stem"
+      },
+      "minecraft_stripped_dark_oak_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_dark_oak_log"
+      },
+      "minecraft_stripped_dark_oak_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_dark_oak_wood"
+      },
+      "minecraft_stripped_jungle_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_jungle_log"
+      },
+      "minecraft_stripped_jungle_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_jungle_wood"
+      },
+      "minecraft_stripped_mangrove_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_mangrove_log"
+      },
+      "minecraft_stripped_mangrove_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_mangrove_wood"
+      },
+      "minecraft_stripped_oak_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_oak_log"
+      },
+      "minecraft_stripped_oak_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_oak_wood"
+      },
+      "minecraft_stripped_pale_oak_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_pale_oak_log"
+      },
+      "minecraft_stripped_pale_oak_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_pale_oak_wood"
+      },
+      "minecraft_stripped_poplar_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_poplar_log"
+      },
+      "minecraft_stripped_poplar_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_poplar_wood"
+      },
+      "minecraft_stripped_spruce_log": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_spruce_log"
+      },
+      "minecraft_stripped_spruce_wood": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_spruce_wood"
+      },
+      "minecraft_stripped_warped_hyphae": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_warped_hyphae"
+      },
+      "minecraft_stripped_warped_stem": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_stripped_warped_stem"
+      },
+      "minecraft_structure_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_structure_block"
+      },
+      "minecraft_sulfur": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sulfur"
+      },
+      "minecraft_sulfur_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_sulfur_bricks"
+      },
+      "minecraft_target": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_target"
+      },
+      "minecraft_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_terracotta"
+      },
+      "minecraft_test_instance_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_test_instance_block"
+      },
+      "minecraft_tinted_glass": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_tinted_glass"
+      },
+      "minecraft_tnt": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_tnt"
+      },
+      "minecraft_tube_coral_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_tube_coral_block"
+      },
+      "minecraft_tuff": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_tuff"
+      },
+      "minecraft_tuff_bricks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_tuff_bricks"
+      },
+      "minecraft_verdant_froglight": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_verdant_froglight"
+      },
+      "minecraft_warped_hyphae": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_warped_hyphae"
+      },
+      "minecraft_warped_nylium": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_warped_nylium"
+      },
+      "minecraft_warped_planks": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_warped_planks"
+      },
+      "minecraft_warped_stem": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_warped_stem"
+      },
+      "minecraft_warped_wart_block": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_warped_wart_block"
+      },
+      "minecraft_weathered_chiseled_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_weathered_chiseled_copper"
+      },
+      "minecraft_weathered_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_weathered_copper"
+      },
+      "minecraft_weathered_copper_bulb": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_weathered_copper_bulb"
+      },
+      "minecraft_weathered_copper_grate": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_weathered_copper_grate"
+      },
+      "minecraft_weathered_cut_copper": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_weathered_cut_copper"
+      },
+      "minecraft_wet_sponge": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_wet_sponge"
+      },
+      "minecraft_white_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_white_concrete"
+      },
+      "minecraft_white_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_white_concrete_powder"
+      },
+      "minecraft_white_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_white_terracotta"
+      },
+      "minecraft_white_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_white_wool"
+      },
+      "minecraft_yellow_concrete": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_yellow_concrete"
+      },
+      "minecraft_yellow_concrete_powder": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_yellow_concrete_powder"
+      },
+      "minecraft_yellow_poplar_leaves": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_yellow_poplar_leaves"
+      },
+      "minecraft_yellow_terracotta": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_yellow_terracotta"
+      },
+      "minecraft_yellow_wool": {
+        "type": "minecraft:model",
+        "model": "ae2:item/covers/minecraft_yellow_wool"
+      }
+    }
   }
 }

@@ -1,0 +1,76 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "ae2:block/spatial_pylon/base",
+    "base": "ae2:block/spatial_pylon/base",
+    "light": "ae2:block/spatial_pylon/red",
+    "base_side": "ae2:block/spatial_pylon/base_spanned",
+    "light_side": "ae2:block/spatial_pylon/red_spanned"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#base_side"
+        },
+        "south": {
+          "texture": "#base_side"
+        },
+        "east": {
+          "texture": "#base_side"
+        },
+        "west": {
+          "texture": "#base_side"
+        },
+        "up": {
+          "texture": "#base"
+        },
+        "down": {
+          "texture": "#base"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#light_side"
+        },
+        "south": {
+          "texture": "#light_side"
+        },
+        "east": {
+          "texture": "#light_side"
+        },
+        "west": {
+          "texture": "#light_side"
+        },
+        "up": {
+          "texture": "#light"
+        },
+        "down": {
+          "texture": "#light"
+        }
+      }
+    }
+  ]
+}

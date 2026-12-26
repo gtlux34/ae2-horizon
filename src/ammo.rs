@@ -30,7 +30,7 @@ pub fn limit(id:&str,c:Card)->usize{
 pub fn battery(id:&str)->Option<wireless::Battery>{
     Some(wireless::Battery{base:match id{PAINTER=>20_000,CANNON=>200_000,_=>return None},per_card:8})
 }
-fn paint(id:&str)->Option<&str>{
+pub(crate) fn paint(id:&str)->Option<&str>{
     let name=id.strip_prefix("ae2:").and_then(|s|s.strip_suffix("_lumen_paint_ball").or_else(||s.strip_suffix("_paint_ball")))
         .or_else(||id.strip_prefix("minecraft:")?.strip_suffix("_dye"))?;
     smart_cables::COLORS.contains(&name).then_some(name)
@@ -97,7 +97,7 @@ fn load(h:&mut dyn ServerHost,p:u128,id:&str,stack:&ItemStack)->bool{
     }
     false
 }
-fn selected(stack:&ItemStack)->Option<crate::core::AeKey>{
+pub(crate) fn selected(stack:&ItemStack)->Option<crate::core::AeKey>{
     let keys=storage::cell_keys(stack);
     let d=wireless::data(stack);
     let current=match d.get(&PICK.into()){Some(Tag::String(s))=>s.to_string().ok(),_=>None};
@@ -115,24 +115,37 @@ fn cycle(h:&mut dyn ServerHost,p:u128,stack:&ItemStack){
     }
 }
 fn spend(h:&mut dyn ServerHost,p:u128,stack:&ItemStack,id:&str)->Option<(String,u32)>{
+    let (tool,ammo,n)=prepare_shot(h,stack,id)?;
+    save(h,p,&tool,None).then_some((ammo,n))
+}
+fn prepare_shot(h:&dyn Host,stack:&ItemStack,id:&str)->Option<(ItemStack,String,u32)>{
     let key=selected(stack)?;
     if !accepts(id,key.id()){return None;}
     let mut cell=storage::read_inventory(h,stack)?;
     let energy=wireless::energy(battery(id)?,stack).0;
     let cost=if id==CANNON{1600}else{100};
     let shots=1+storage::cell_settings(stack).cards.iter().filter(|&&c|c==Some(Card::Speed)).count() as i32;
-    let n=cell.extract(&key,i64::from(shots.min(energy/cost)),Actionable::Modulate);
-    if n<=0{return None;}
+    let n=cell.extract(&key,i64::from(shots.min(energy/cost)),Actionable::Simulate);
+    if n<=0 || cell.extract(&key,1,Actionable::Modulate)!=1{return None;}
     let mut tool=stack.clone();
     storage::write_inventory(&mut tool,&cell.persist()?).ok()?;
     let mut d=wireless::data(&tool);
     d.insert(CHARGE.into(),Tag::Int(energy-cost*n as i32));
-    if !wireless::save(&mut tool,d) || !save(h,p,&tool,None){return None;}
-    Some((key.id().to_string(),n as u32))
+    if !wireless::save(&mut tool,d){return None;}
+    Some((tool,key.id().to_string(),n as u32))
 }
 struct Tool(&'static str);
 #[mod_api::horizon_part]
-impl ItemPart for Tool {
+impl ItemPart for Tool{
+    fn dispense_item(&self,h:&mut dyn ServerHost,e:&mut DispenseItemEvent<'_>)->Option<Dispensed>{
+        if self.0!=CANNON{return None;}
+        let l=h.level(e.dimension)?;
+        let Some((tool,ammo,n))=prepare_shot(h,e.stack,CANNON) else{return Some((Some(e.stack.clone()),1001))};
+        let d=e.facing.normal().map(f64::from);
+        let from=std::array::from_fn(|i|e.pos[i] as f64+0.5+d[i]*0.7);
+        trace(h,l,from,d,None,true,&ammo,n);
+        Some((Some(tool),1000))
+    }
     fn item_bar(&self,_:&dyn ClientHost,e:&mut ItemBarEvent<'_>){*e.bar=Some(wireless::charge_bar(battery(self.0).unwrap(),e.stack));}
     fn tooltip(&self,h:&dyn ClientHost,e:&mut TooltipEvent<'_>){
         wireless::battery_tooltip(h,battery(self.0).unwrap(),e.stack,e.lines);
@@ -223,26 +236,58 @@ fn fire(h:&mut dyn ServerHost,p:u128,s:&ItemStack){
     let Some(player)=h.player(p) else{return;};
     let Some(l)=player.level(h) else{return;};
     let shooter=player.entity();
-    let Some(hit)=shooter.pick_with_fluids(h,64.,false) else{return;};
     let Some(from)=shooter.eye_position(h) else{return;};
+    let Some(dir)=shooter.view_vector(h) else{return;};
+    let build=player.may_build(h)==Some(true);
     let Some((ammo,n))=spend(h,p,s,CANNON) else{hint(h,p,"no_power");return;};
+    trace(h,l,from,dir,Some(shooter),build,&ammo,n);
+}
+fn penetration(power:f32,hardness:f32)->Option<f32>{
+    (hardness>=0. && power>hardness*9.).then_some((power-hardness*9.)*0.6)
+}
+fn dye_sheep(h:&mut dyn ServerHost,entity:EntityRef,color:&str){
+    if !entity.kind(h).is_some_and(|k|k.id(h)=="minecraft:sheep"){return;}
+    const DYES:[&str;16]=["white","orange","magenta","light_blue","yellow","lime","pink","gray","light_gray","cyan","purple","blue","brown","green","red","black"];
+    let Some(i)=DYES.iter().position(|&c|c==color) else{return;};
+    // Preserve the native save format (legacy numeric Color or string color).
+    let Some(data)=entity.nbt(h) else{return;};
+    let key=if data.contains_key(&"color".into()){"color"}else{"Color"};
+    let value=match data.get(&key.into()){
+        Some(Tag::String(_))=>Tag::String(color.into()),
+        Some(Tag::Int(_))=>Tag::Int(i as i32),
+        _=>Tag::Byte(i as i8),
+    };
+    entity.merge_nbt(h,[(key.into(),value)].into());
+}
+fn trace(h:&mut dyn ServerHost,l:LevelRef,from:[f64;3],dir:[f64;3],shooter:Option<EntityRef>,build:bool,ammo:&str,n:u32){
     let _=l.play_sound(h,"minecraft:entity.firework_rocket.blast",from,SoundSource::Players,0.45,1.8);
-    let power=weight(&ammo)*n as f32;
-    if let Some(entity)=l.ray_trace_entities(h,from,hit.location,0.1,Some(shooter)).unwrap_or_default().into_iter()
-        .min_by(|a,b|a.distance.total_cmp(&b.distance)){
-        let _=entity.entity.hurt(h,"minecraft:arrow",(power/20.).ceil().max(1.),Some(shooter),Some(shooter));
-        return;
-    }
-    if hit.miss||player.may_build(h)!=Some(true){return;}
-    if let Some(color)=paint(&ammo){
+    let end=std::array::from_fn(|i|from[i]+dir[i]*32.);
+    let mut power=weight(ammo)*n as f32;
+    let mut seen=Vec::new();
+    for _ in 0..64 {
+        let Some(hit)=l.clip(h,from,end,ClipBlock::Collider,ClipFluid::None) else{return;};
+        if let Some(entity)=l.ray_trace_entities(h,from,hit.location,0.1,shooter).unwrap_or_default().into_iter()
+            .filter(|a|!seen.contains(&a.entity.id())).min_by(|a,b|a.distance.total_cmp(&b.distance)){
+            if let Some(color)=paint(ammo){dye_sheep(h,entity.entity,color);return;}
+            let damage=(power/20.).ceil();
+            if damage<=0. || entity.entity.hurt(h,"minecraft:arrow",damage,shooter,shooter)!=Some(true){return;}
+            power-=damage;
+            if power<=0. || entity.entity.is_alive(h)==Some(true){return;}
+            seen.push(entity.entity.id());
+            continue;
+        }
+        if hit.miss||!build{return;}
+        if let Some(color)=paint(ammo){
         let face=match hit.face{BlockFace::Up=>Direction::Up,BlockFace::Down=>Direction::Down,BlockFace::West=>Direction::West,BlockFace::East=>Direction::East,BlockFace::North=>Direction::North,_=>Direction::South};
         if let Some(t)=splash(h,l,hit.block,face,color,ammo.contains("_lumen_")).or_else(||target(h,l,hit.block,color)){apply(h,l,hit.block,t);}
         return;
     }
-    let Some(state)=l.block_state(h,hit.block) else{return;};
-    let states=h.block_states();
-    if states.has_block_entity(state)==Some(false) && states.destroy_speed(state).is_some_and(|v|v>=0. && v<power/10.) {
-        let _=l.destroy_block(h,hit.block,true,None,false);
+        let Some(state)=l.block_state(h,hit.block) else{return;};
+        let states=h.block_states();
+        if states.has_block_entity(state)!=Some(false){return;}
+        let Some(rest)=states.destroy_speed(state).and_then(|v|penetration(power,v)) else{return;};
+        if l.destroy_block(h,hit.block,true,None,false).ok().flatten().is_none() || l.block_state(h,hit.block)==Some(state){return;}
+        power=rest;
     }
 }
 #[test]
@@ -257,4 +302,12 @@ fn valid_ammo_and_upgrades(){
     assert!(!accepts(CANNON,"minecraft:stone"));
     assert_eq!(limit(CANNON,Card::Speed),4);
     assert_eq!(limit(PAINTER,Card::Speed),0);
+}
+
+#[test]
+fn cannon_respects_hardness_and_protected_blocks(){
+    assert_eq!(penetration(9.,1.),None);
+    assert_eq!(penetration(100.,-1.),None);
+    assert_eq!(penetration(19.,1.),Some(6.));
+    assert_eq!(paint("ae2:red_lumen_paint_ball"),Some("red"));
 }

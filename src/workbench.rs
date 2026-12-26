@@ -231,8 +231,9 @@ pub(crate) fn inactive_slot(host:&dyn ClientHost,slot:usize)->bool {
 
 pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
     if screen.menu != Some(BLOCK) { return }
-    let [x, y, _, height] = screen.rect;
-    upgrades::filter_sheet(draw, "ae2:gui/cellworkbench", screen.rect);
+    upgrades::arrange_filter(host,screen,SLOTS,position);
+    let [x, y, _, height] = upgrades::filter_rect(host,screen);
+    upgrades::filter_sheet(draw, "ae2:gui/cellworkbench", upgrades::filter_rect(host,screen));
     upgrades::label(host, draw, "block.ae2.cell_workbench", [x + 8.0, y + 6.0]);
     upgrades::label(host, draw, "container.inventory", [x + 8.0, y + height - 95.0]);
     upgrades::empty_slot_icon(host, draw, CELL, [x + 152., y + position(CELL, height)[1]], [240.0, 0.0]);
@@ -257,7 +258,7 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
 
 pub(crate) fn clear_click(host: &dyn ClientHost, screen: &ScreenView<'_>) -> Option<MenuClick> {
     if screen.menu != Some(BLOCK) || host.screen_menu()?.slot(host, CELL)?.is_none() { return None; }
-    let [x, y, _, _] = screen.rect;
+    let [x, y, _, _] = upgrades::filter_rect(host,screen);
     let [mx, my] = screen.mouse;
     ((x - 19.0..x - 1.0).contains(&mx) && (y + 45.0..y + 65.0).contains(&my))
         .then_some(MenuClick::Pickup { slot: Some(PARTITION), button: MouseButton::Right })
@@ -265,7 +266,7 @@ pub(crate) fn clear_click(host: &dyn ClientHost, screen: &ScreenView<'_>) -> Opt
 
 pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
     if screen.menu != Some(BLOCK) { return; }
-    let [x, y, _, height] = screen.rect;
+    let [x, y, _, height] = upgrades::filter_rect(host,screen);
     let [mx, my] = [screen.mouse[0] - x, screen.mouse[1] - y];
     if host.screen_menu().and_then(|menu| menu.slot(host, CELL)).flatten().is_none() {
         let first = upgrades::filter_top(height);

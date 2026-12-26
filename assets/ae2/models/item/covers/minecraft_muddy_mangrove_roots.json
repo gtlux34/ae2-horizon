@@ -1,0 +1,6 @@
+{
+  "parent": "ae2:item/facade",
+  "textures": {
+    "surface": "minecraft:block/muddy_mangrove_roots_side"
+  }
+}

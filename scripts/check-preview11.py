@@ -32,13 +32,13 @@ for key, value in advancements.items():
         assert reward[4:] in recipes and reward not in unlocks, key
         unlocks.add(reward)
 
-assert len(main) == 25 and len(unlocks) == 381
+assert len(main) == 27 and len(unlocks) == 381
 for locale in ["en_us", "pt_br"]:
     lang = read(root / f"assets/ae2/lang/{locale}.json")
     for value in main.values():
         for field in ("title", "description"):
             assert lang[value["display"][field]["translate"]]
-    for chapter in range(20):
+    for chapter in range(25):
         for field in ("title", "body"):
             assert lang[f"gui.ae2.horizon.book.{chapter}.{field}"]
 
@@ -49,4 +49,4 @@ assert len(water) == 6
 for recipe in water:
     assert recipe["ingredients"].count("ae2:charged_certus_quartz_crystal") == 1
     assert recipe["result"]["id"] != "ae2:flawless_budding_quartz"
-print("PASS - 25 milestones, 381 unlocks, 20 bilingual chapters, 68 ammo rules, 6 water recipes")
+print("PASS - 27 milestones, 381 unlocks, 25 bilingual chapters, 68 ammo rules, 6 water recipes")

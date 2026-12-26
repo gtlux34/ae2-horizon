@@ -6,7 +6,12 @@ from pathlib import Path
 import struct
 
 root = Path(__file__).resolve().parents[1] / "assets"
-vanilla = Path(os.environ["AE2_TEST_RESOURCES"]) / "assets"
+prepared = os.environ.get("AE2_TEST_RESOURCES")
+if not prepared and os.environ.get("APPDATA"):
+    prepared = Path(os.environ["APPDATA"]) / "horizon-launcher/versions/nightly-2026-12-25-0342a42/.local/horizon-client/26.4.1"
+if not prepared or not (Path(prepared) / "assets/minecraft").is_dir():
+    raise SystemExit("Set AE2_TEST_RESOURCES to Horizon's prepared 26.4.1 directory")
+vanilla = Path(prepared) / "assets"
 ae2 = root / "ae2"
 
 

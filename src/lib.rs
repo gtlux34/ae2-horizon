@@ -15,6 +15,8 @@ fn selected_place(host: &dyn ServerHost, player: u128) -> Option<ItemPlace> {
 /// The 26.4.1 SDK separates slot positions from optional menu icons.
 fn screen_slot(position: [f32;2]) -> Option<[f32;2]> { Some(position) }
 mod cables;
+mod knife;
+mod item_visuals;
 mod facade;
 mod autocrafting;
 mod buses;
@@ -38,6 +40,7 @@ mod pattern_terminal;
 mod pattern_access;
 mod patterns;
 mod power;
+mod provider;
 mod quartz;
 mod quartz_glass;
 mod smart_cables;
@@ -107,25 +110,28 @@ struct Mod {
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
     fn register_item_models(&self, _: &RegistrationContext, event: &mut RegisterItemModelsEvent<'_>) {
+        event.models.extend(item_visuals::MODELS.map(str::to_owned));
         event.models.push(compass::NEEDLE_MODEL.to_owned());
     }
 
     fn item_model_update(&self, _: &dyn ClientHost, event: &mut ItemModelUpdateEvent<'_>) {
-        compass::draw_needle(event);
+        compass::draw_needle(event);item_visuals::model(event);
     }
 
     fn register_item_tint_sources(&self, _: &RegistrationContext, event: &mut RegisterItemTintSourcesEvent<'_>) {
+        event.sources.extend(item_visuals::TINTS.map(str::to_owned));
         event.sources.push(portable::CELL_STATE_TINT.to_owned());
         event.sources.push(portable::COLOR_TINT.to_owned());
     }
 
     fn item_tint_source(&self, host: &dyn ClientHost, event: &mut ItemTintSourceEvent<'_>) {
-        portable::tint(host, event);
+        portable::tint(host, event);item_visuals::tint(event);
     }
 
     fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
         event.models.push(crystal_processing::CRANK_HANDLE.to_owned());
         event.models.push(machine_visuals::DRIVE_LED.to_owned());
+        event.models.extend(guide::LIDS.map(str::to_owned));
         cables::models(event.models);
         smart_cables::models(event.models);
     }
@@ -196,7 +202,7 @@ impl Hooks for Mod {
         fixtures::register(registrar);
         tools::register(registrar);
         spatial::register(registrar);
-        guide::register(registrar);
+        guide::register(registrar);knife::register(registrar);
         cell_recipes::register(registrar);
         ammo::register(registrar);
         tiny_tnt::register(registrar);
@@ -261,7 +267,7 @@ impl Hooks for Mod {
 
     fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
         self.terminal_ui.close();
-        self.numbers.close();
+        self.numbers.close();knife::clear();
         if event.screen.menu == Some(network_status::MENU) { self.network_status.screen_closed(); }
         if event.screen.menu == Some(pattern_access::BLOCK) { self.pattern_access.screen_closed(); }
     }
@@ -272,7 +278,8 @@ impl Hooks for Mod {
     }
 
     fn screen_render_background(&self, host: &dyn ClientHost, event: &mut ScreenRenderBackgroundEvent<'_>) {
-        devices::background(host,event.draw,event.screen);
+        terminal_ui::load_theme(host);
+        devices::background(host,event.draw,event.screen);knife::draw(host,event.draw,event.screen);
         self.terminal_ui.background(host, event.draw, event.screen);
         buses::background(host, event.draw, event.screen);
         guide::draw(host,event.draw,event.screen);
@@ -333,6 +340,7 @@ impl Hooks for Mod {
     }
 
     fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if event.screen.menu==Some(knife::MENU){return knife::key(host,event.key);}
         if let Some(flow)=guide::key(host,event){return flow;}
         if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.key(host,event); }
         if self.numbers.key(host,event)==Flow::Cancel{return Flow::Cancel;}
@@ -340,6 +348,7 @@ impl Hooks for Mod {
     }
 
     fn screen_char_typed_pre(&self, host: &dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
+        if event.screen.menu==Some(knife::MENU){knife::typed(host,event.c);return Flow::Cancel;}
         if guide::typed(host,event){return Flow::Cancel;}
         if event.screen.menu == Some(pattern_access::BLOCK) { return self.pattern_access.typed(host,event); }
         if self.numbers.typed(host,event)==Flow::Cancel{return Flow::Cancel;}
@@ -353,7 +362,7 @@ impl Hooks for Mod {
         self.workbenches.click(host, event);
         self.interfaces.click(host, event);
         self.pattern_terminals.click(host, event);
-        self.pattern_access.click(host,event);
+        self.pattern_access.click(host,event);knife::click(host,event);
     }
 
     fn player_container_open(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
@@ -379,7 +388,7 @@ impl Hooks for Mod {
         self.workbenches.close(event.uuid, event.window);
         self.interfaces.close(event.uuid, event.window);
         self.pattern_terminals.close(event.uuid, event.window);
-        self.pattern_access.close(event.uuid,event.window);
+        self.pattern_access.close(event.uuid,event.window);knife::close(event.uuid,event.window);
     }
 
     fn chunk_load(&self, _: &mut dyn ServerHost, event: &mut ChunkLoadEvent<'_>) {
@@ -438,7 +447,7 @@ impl Hooks for Mod {
             self.compass.update_index(host, event.level);
             self.power.tick(host, event.level);
             quantum::sweep(host, event.level);
-            devices::tick(host,event.level);
+            devices::tick(host,event.level);knife::tick(host);
             spatial::tick(host, event.level);
             spatial::anchor_tick(host, event.level);
             spatial::panel::tick(host,event.level);
@@ -581,7 +590,7 @@ impl BlockEntityPart for Drive {
     fn menu_button(&self,host:&mut dyn ServerHost,event:&mut MenuButtonEvent<'_>){devices::open_number(host,event,DRIVE);}
     fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         let [x, y] = event.origin;
-        event.draw.sprite("ae2:gui/drive", [0.0, 0.0, 176.0, 201.0], [x, y, 176.0, 201.0], None);
+        event.draw.sprite("ae2:gui/drive", [0.0, 0.0, 176.0, 201.0], [x, y, 176.0, 201.0], crate::terminal_ui::tint());
         devices::draw_priority(event.draw,x,y);
         let menu = host.local_player().and_then(|player| player.container_menu(host));
         for slot in 0..DRIVE_SLOTS {

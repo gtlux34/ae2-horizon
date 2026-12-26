@@ -1,0 +1,6 @@
+{
+  "parent": "ae2:item/facade",
+  "textures": {
+    "surface": "minecraft:block/fletching_table_front"
+  }
+}
