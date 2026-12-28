@@ -10,6 +10,9 @@ const CUSTOM_DATA: &str = "minecraft:custom_data";
 const CELL_KEY: &str = "ae2:cell";
 const CONFIG_KEY: &str = "ae2:cell_config";
 
+mod item_view;
+pub(crate) use item_view::register_item_view;
+
 pub(crate) fn block_is(host: &dyn Host, level: LevelRef, pos: [i32; 3], id: &str) -> bool {
     level.block(host, pos).is_some_and(|block| block.id(host) == id)
 }
@@ -231,9 +234,12 @@ pub(crate) fn cell_status(stack: &ItemStack, cell_type: CellType) -> CellState {
     inventory_for_type(stack, cell_type).map_or(CellState::Absent, |cell| cell.status())
 }
 
-pub(crate) fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCellInventory> {
-    let patch = stack.components().map(Compound::from).unwrap_or_default();
-    let contents = match patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CELL_KEY)) {
+fn cell_data<'a>(stack: &'a ItemStack, name: &str) -> Option<&'a Tag> {
+    stack.components()?.as_nbt().get(&CUSTOM_DATA.into())?.get(name)
+}
+
+fn validated_contents(stack: &ItemStack, cell_type: CellType) -> Option<CellContents> {
+    let contents = match cell_data(stack, CELL_KEY) {
         Some(tag) => read_entries(tag)?,
         None => CellContents::default(),
     };
@@ -242,6 +248,11 @@ pub(crate) fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Opti
         || contents.keys.len()>cell_type.total_types as usize || contents.keys.iter().any(|key|key.key_type()!=cell_type.key_type) {
         return None;
     }
+    Some(contents)
+}
+
+pub(crate) fn inventory_for_type(stack: &ItemStack, cell_type: CellType) -> Option<BasicCellInventory> {
+    let contents = validated_contents(stack, cell_type)?;
     let settings = cell_settings(stack);
     let has = |card| settings.cards.contains(&Some(card));
     use crate::upgrades::Card;
@@ -264,8 +275,7 @@ impl CellSettings {
 
 pub(crate) fn cell_settings(stack: &ItemStack) -> CellSettings {
     let mut settings = CellSettings { filters: std::array::from_fn(|_| None), cards: [None; 4], mode: 0 };
-    let patch = stack.components().map(Compound::from).unwrap_or_default();
-    let Some(config) = patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CONFIG_KEY)) else { return settings };
+    let Some(config) = cell_data(stack, CONFIG_KEY) else { return settings };
     if let Some(Tag::List(filters)) = config.get("filters") {
         for (slot, filter) in settings.filters.iter_mut().zip(filters) {
             if let Tag::String(text) = filter { *slot = text.to_string().ok().and_then(|text| parse_key(&text)); }
@@ -281,8 +291,7 @@ pub(crate) fn cell_settings(stack: &ItemStack) -> CellSettings {
 }
 
 pub(crate) fn cell_keys(stack: &ItemStack) -> Vec<AeKey> {
-    let patch = stack.components().map(Compound::from).unwrap_or_default();
-    patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CELL_KEY)).and_then(read_entries)
+    cell_data(stack, CELL_KEY).and_then(read_entries)
         .map(|contents| contents.keys).unwrap_or_default()
 }
 
@@ -386,6 +395,34 @@ fn storage_hot_paths() {
     measure("64 simulated inserts", || {
         for k in &keys[..64] { assert_eq!(storage.network.insert(black_box(k), 1, Actionable::Simulate), 1); }
     });
+}
+
+#[test]
+#[ignore = "manual cell component benchmark"]
+fn cell_component_reads() {
+    use std::{hint::black_box, time::Instant};
+    let mut host = mod_api::testing::FakeHost::new();
+    let id = "ae2:item_storage_cell_1k";
+    host.registries.resolve_items([Identifier::parse(id).unwrap()]).unwrap();
+    let mut stack = item_stack(&host, id, 1).unwrap();
+    let keys = (0..63).map(|i| AeKey::item(&format!("test:item_{i}"), "", 0, 0)).collect();
+    write_inventory(&mut stack, &CellContents { keys, amounts: vec![32; 63], item_count: 2016 }).unwrap();
+    let copied = || {
+        let patch = black_box(&stack).components().map(Compound::from).unwrap_or_default();
+        black_box(patch.get(&CUSTOM_DATA.into()).and_then(|tag| tag.get(CELL_KEY))).is_some()
+    };
+    let borrowed = || black_box(cell_data(black_box(&stack), CELL_KEY)).is_some();
+    assert!(copied() && borrowed());
+    for (name, lookup) in [("copied", &copied as &dyn Fn() -> bool), ("borrowed", &borrowed)] {
+        let mut samples = [0; 7];
+        for t in &mut samples {
+            let start = Instant::now();
+            for _ in 0..1000 { assert!(lookup()); }
+            *t = start.elapsed().as_nanos();
+        }
+        samples.sort_unstable();
+        eprintln!("1000 component lookups, {name} median {} ns", samples[3]);
+    }
 }
 
 #[test]

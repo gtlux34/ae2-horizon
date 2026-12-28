@@ -1,6 +1,6 @@
 # Building AE2 Horizon
 
-This preview targets Nightly 2026-12-25 (Minecraft 26.4.1) and uses the Horizon SDK for `0342a42bd8279d6d5ba4b06ef6f3271b797f5667` and Rust `1.99.1` (`58cf8f9c35b355199727627d07ae34a4e2846d67`). The packaged `Cargo.toml` points to the SDK's local API path.
+This preview targets Nightly 2026-12-27 (Minecraft 26.4.1) and uses the Horizon SDK for `050b30414bdb49c022cc73e0bcdee6af25f6ea6a` and Rust `1.99.1` (`58cf8f9c35b355199727627d07ae34a4e2846d67`). The packaged `Cargo.toml` points to the SDK's local API path.
 
 The SDK build is pinned under `[package.metadata.horizon]`. From a clean checkout run `cargo horizon-mod build --wasm` to fetch it and build the package. Run `cargo test --locked --lib` after the SDK is present.
 
@@ -15,6 +15,8 @@ cargo test --locked --lib --config profile.test.package.ae2-horizon-drive.opt-le
 ```
 
 Each number is the median of seven runs after a warm-up. Mounting uses empty test cells across eight priorities. The other cases use an already indexed inventory with 2,000 variants across 200 cells. They exclude host calls, loading block entities and rendering. Use the regular tests for correctness. There are no timing thresholds for CI.
+
+Replace `storage_hot_paths` with `cell_component_reads` to compare the previous component copy with a borrowed read of a 63-type cell. Both cases measure only access to the saved compound.
 
 ## In-game check on Windows
 
@@ -74,8 +76,7 @@ does not test a power loss or torn region files.
 
 ### Compatibility data for local group builds
 
-The group packer in [0342a42](https://github.com/horizon-rust/horizon/blob/0342a42bd8279d6d5ba4b06ef6f3271b797f5667/crates/cargo-horizon-mod/src/wasm/group.rs#L828)
-omits `uses.json`. For this local build we ran the Horizon source scanner separately
+The local group packer used here omits `uses.json`. For this build we ran the Horizon source scanner separately
 on each package. Use the SDK release's verified `surface.json`. Build
 `scripts/scan-uses.rs.in` as a standalone Cargo binary with path dependencies
 `horizon-mod-source` and `horizon-mod-surface` from the Horizon source tree.
@@ -83,7 +84,7 @@ The two crates export `mod_source` and `mod_surface`. The scanner accepts only
 ordinary mods without game code. The SDK commit must match the project pin.
 
 ```powershell
-$pin = "0342a42bd8279d6d5ba4b06ef6f3271b797f5667"
+$pin = "050b30414bdb49c022cc73e0bcdee6af25f6ea6a"
 & $scanner $surface $project $table $pin
 python scripts/package-uses.py $unsignedPackage $table $newPackage $project
 cargo horizon-mod check $newPackage
@@ -95,7 +96,7 @@ archive entries. Never apply it to signed downloads or copy a scan from another 
 
 ## Resource API 0.5 regression checks
 
-Use the [chemical cells example](docs/API_05.md). To build the separate test mod, follow the status fixture instructions above with `scripts/chemical-probe.rs.in` as `src/lib.rs` and `src/api/ports.rs` as `src/ports.rs`. Keep the ID `ae2_status_check`. Place the resulting test package next to the matching AE2 and chemical cells packages in a temporary directory. Run `pwsh -File scripts/chemicals.ps1 -Packages <directory>`. The fixture adds a test tank on the east side of a sky stone chest, exercises the three buses and the Interface, and checks the cell after restarting without the probe. It generates and consumes resources in a disposable test world.
+Use the [chemical cells example](docs/API_05.md). To build the separate test mod, follow the status fixture instructions above with `scripts/chemical-probe.rs.in` as `src/lib.rs` and `src/api/ports.rs` as `src/ports.rs`. Keep the ID `ae2_status_check`. Place the resulting test package next to the matching AE2 and chemical cells packages in a temporary directory. Run `pwsh -File scripts/chemicals.ps1 -Packages <directory>`. The separate Wasm group reads two pages of a standard item cell in a chest and checks that direct writes are refused. The fixture adds a test tank on the east side of a sky stone chest, exercises the three buses and the Interface, and checks the cell after restarting without the probe. It generates and consumes resources in a disposable test world.
 
 The native tank test uses a separate source checkout at [v0.6.0](https://github.com/thomasxd24/horizon-mekanism/tree/v0.6.0), including the generated JSON files omitted by the launcher. Run the following from the AE2 project with the pinned SDK present.
 

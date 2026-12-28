@@ -156,7 +156,9 @@ impl Hooks for Mod {
             }
             let tier=StorageTier::ALL[index%5];
             let kind=if index<5 {CellType::item_cell(tier)} else {CellType::fluid_cell(tier)};
-            let key=registrar.item_key(&kind.item_id(tier));
+            let id = kind.item_id(tier);
+            let key = registrar.item_key(&id);
+            if index < 5 { storage::register_item_view(registrar, &id, key, kind); }
             registrar.item_part(key,devices::CellInfo); key
         });
         devices::register(registrar,cells);

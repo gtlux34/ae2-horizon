@@ -2,9 +2,15 @@
 
 A revisão 13.1 mantém as APIs 0.1 a 0.4. A biblioteca vinculada cadastra tipos e células. O [contrato do SDK](../src/api/ports.rs) permite que outro grupo WebAssembly ou um mod nativo mova esses recursos sem compartilhar o código da rede.
 
+## Consultar células comuns com o SDK 050b304
+
+A partir da prévia 13.2, use `place.capability(host, &ITEM_STORAGE)` para as células de itens de 1k, 4k, 16k, 64k e 256k. `amount` recebe um `ItemResource` com seus componentes. Para listar conteúdos, crie uma `StoragePage` com limite positivo e passe o cursor inicial zero. Continue com o cursor devolvido por `page` até receber `None`. Uma troca de pilha exige obter o manipulador novamente. A leitura de cada página consulta o conteúdo atual.
+
+As operações `space_for`, `insert` e `extract` retornam zero. Use o caminho transacional da rede para transferências. Veja [o teste entre dois módulos separados](../scripts/chemical-probe.rs.in). Ele usa uma célula comum dentro de um baú e verifica a consulta por tipo, duas páginas e a recusa de escrita.
+
 ## Criar o addon
 
-Use Python 3.11 ou superior, o SDK 0342a42 e o projeto compilado conforme [BUILD.md](../BUILD.md). A partir da raiz do AE2, execute os comandos abaixo uma vez por pasta de destino.
+Use Python 3.11 ou superior, o SDK 050b304 e o projeto compilado conforme [BUILD.md](../BUILD.md). A partir da raiz do AE2, execute os comandos abaixo uma vez por pasta de destino.
 
 ```powershell
 python scripts/new-addon.py --example ae2_chemicals

@@ -10,63 +10,38 @@ pub(crate) fn find(host: &dyn Host, kind: &str, id: &str) -> Option<Recipe> {
 #[cfg(target_arch = "wasm32")]
 pub(crate) use index::{advance, find, invalidate, request, reset};
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
+#[cfg_attr(test, allow(dead_code))]
 mod index {
     use super::*;
-    use mod_api::wire::{guest, Reader, Wire, Writer, WireError};
     use std::sync::{Arc, Mutex};
 
     const CRAFTING: &str = "minecraft:crafting";
-    struct Encoded(Vec<u8>);
-    impl Wire for Encoded {
-        const MIN: usize = 4;
-        const LAYOUT_SEED: u64 = <Arc<[Recipe]> as Wire>::LAYOUT_SEED;
-        fn put(&self, out: &mut Writer) { out.put_bytes(&self.0); }
-        fn take(r: &mut Reader<'_>) -> Result<Self, WireError> {
-            Ok(Self(r.take_bytes(r.rest().len())?.to_vec()))
-        }
-    }
 
+    // The public SDK returns the whole table. Keep that single shared snapshot
+    // and index offsets into it, without a raw Wasm import or a second decode.
     struct Index {
-        buf: Vec<u8>,
+        recipes: Arc<[Recipe]>,
         offset: usize,
-        count: usize,
-        // Keep only exact boundaries, not thousands of decoded ingredients.
-        entries: std::collections::HashMap<String, (usize, usize)>,
+        entries: std::collections::HashMap<String, usize>,
     }
 
     impl Index {
-        fn read() -> Result<Self, WireError> {
-            // Horizon 0342a42 SDK, same signature as Host::recipes_of_type.
-            #[link(wasm_import_module = "horizon")]
-            unsafe extern "C" {
-                #[link_name = "Host::recipes_of_type#06a126ed8dfbaa69"]
-                fn read_kind(input: *const u8, len: u32, out: *mut u8, cap: u32) -> u32;
-            }
-            let mut args = guest::begin();
-            args.put(CRAFTING);
-            // SAFETY: host_via owns both buffers and manages oversized replies.
-            // The synchronous SDK call retains neither pointer.
-            let reply = guest::host_via(|p, len, q, cap| unsafe { read_kind(p, len, q, cap) }, args);
-            let Encoded(buf) = reply.take()?;
-            let mut r = Reader::new(&buf);
-            let count = r.take_len(Recipe::MIN)?;
-            let offset = buf.len() - r.rest().len();
-            Ok(Self { buf, offset, count, entries: Default::default() })
+        fn new(recipes: Arc<[Recipe]>) -> Self {
+            Self { recipes, offset: 0, entries: Default::default() }
         }
 
-        fn step(&mut self, host: &dyn mod_api::ServerHost) -> Result<(), WireError> {
-            let mut r = Reader::new(&self.buf[self.offset..]);
-            for n in 0..self.count.min(128) {
-                if n > 0 && n % 32 == 0 && !host.server_has_time() { break; }
-                let recipe = r.take::<Recipe>()?;
-                let end = self.buf.len() - r.rest().len();
-                self.entries.entry(recipe.id).or_insert((self.offset, end));
-                self.offset = end;
-                self.count -= 1;
+        fn step(&mut self, mut has_time: impl FnMut() -> bool) {
+            for n in 0..128 {
+                let Some(recipe) = self.recipes.get(self.offset) else { break };
+                if n > 0 && n % 32 == 0 && !has_time() { break; }
+                self.entries.entry(recipe.id.clone()).or_insert(self.offset);
+                self.offset += 1;
             }
-            if self.count == 0 && !r.rest().is_empty() { return Err(WireError::Trailing); }
-            Ok(())
+        }
+
+        fn get(&self, id: &str) -> Option<Recipe> {
+            self.recipes.get(*self.entries.get(id)?).cloned()
         }
     }
 
@@ -101,15 +76,15 @@ mod index {
                 return;
             }
             state.deferred = 0;
-            let Ok(new) = Index::read() else { *state = EMPTY; return };
+            let new = Index::new(host.recipes_of_type(CRAFTING));
             // Invalidation drops stale recipe IDs, even when no terminal is open.
             state.index = Some(new);
             state.dirty = false;
             return;
         }
         if let Some(index) = state.index.as_mut() {
-            if index.step(host).is_err() { *state = EMPTY; return; }
-            if index.count == 0 { state.requested = false; }
+            index.step(|| host.server_has_time());
+            if index.offset == index.recipes.len() { state.requested = false; }
         }
     }
 
@@ -122,10 +97,26 @@ mod index {
             state.requested = true;
             return None;
         }
-        let index = state.index.as_ref()?;
-        let &(start, end) = index.entries.get(id)?;
-        let mut reader = Reader::new(&index.buf[start..end]);
-        let recipe = reader.take::<Recipe>().ok()?;
-        (reader.rest().is_empty() && recipe.id == id).then_some(recipe)
+        state.index.as_ref()?.get(id)
+    }
+
+    #[test]
+    fn batches_obey_tick_limits_and_preserve_first_match() {
+        let mut rows: Vec<_> = (0..180).map(|i|
+            Recipe::new(format!("test:r{i}"), CRAFTING, Default::default())).collect();
+        rows[179].id = rows[0].id.clone();
+        rows[179].group = "duplicate".into();
+        let mut index = Index::new(rows.into());
+        index.step(|| false);
+        assert_eq!(index.offset, 32);
+        assert!(index.get("test:r31").is_some());
+        assert!(index.get("test:r32").is_none());
+        index.step(|| true);
+        assert_eq!(index.offset, 160);
+        index.step(|| true);
+        assert_eq!(index.offset, 180);
+        assert!(index.get("test:r0").unwrap().group.is_empty());
+        assert!(index.get("test:r178").is_some());
+        assert!(index.get("test:r179").is_none());
     }
 }

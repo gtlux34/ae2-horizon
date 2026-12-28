@@ -5,6 +5,7 @@ use crate::{buses, patterns::{self, Mode, GRID}, power::{self, PoweredStorage}, 
 use mod_api::*;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
+use std::rc::Rc;
 
 pub(crate) type Pos = [i32; 3];
 pub(crate) const PROVIDER: &str = "ae2:pattern_provider";
@@ -235,7 +236,7 @@ fn write_keys<'a>(items: impl Iterator<Item = (&'a AeKey, i64)>) -> Tag {
 #[derive(Default)]
 struct TickIndex {
     epoch:Option<(LevelRef,i64)>,
-    decoded:HashMap<AeKey,Decoded>,
+    decoded:HashMap<AeKey,Rc<Decoded>>,
     spent:u64,
 }
 impl TickIndex {
@@ -249,10 +250,10 @@ impl TickIndex {
     }
 }
 thread_local! { static INDEX:std::cell::RefCell<TickIndex>=Default::default(); }
-fn indexed_decode(h:&dyn Host,l:LevelRef,s:&ItemStack)->Option<Decoded>{
+fn indexed_decode(h:&dyn Host,l:LevelRef,s:&ItemStack)->Option<Rc<Decoded>>{
     let key=key_for_stack(h,s)?;
     if let Some(entry)=INDEX.with_borrow(|i|i.decoded.get(&key).cloned()){return Some(entry);}
-    let decoded=decode(h,l,s)?;
+    let decoded=Rc::new(decode(h,l,s)?);
     INDEX.with_borrow_mut(|i|{i.decoded.insert(key,decoded.clone());});
     Some(decoded)
 }
@@ -272,14 +273,35 @@ struct Catalog {
     entries: HashMap<AeKey, (Decoded, Vec<Pos>)>,
 }
 
-pub(crate) fn craftables(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> impl Iterator<Item = AeKey> {
-    catalog(host, level, network).entries.into_values().flat_map(|(entry, _)| entry.pattern.outputs.into_iter().map(|stack| stack.what)).chain(network.emitters.clone())
+// Terminals and add-ons only need the outputs of each distinct, usable
+// definition. Routing and alternatives are needed only when planning a job.
+#[derive(Default)]
+struct CraftableOutputs {
+    seen: HashSet<AeKey>,
+    items: Vec<AeKey>,
 }
 
-fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalog {
+impl CraftableOutputs {
+    fn include(&mut self, pattern: &Pattern) {
+        if self.seen.insert(pattern.definition.clone()) {
+            self.items.extend(pattern.outputs.iter().map(|stack| stack.what.clone()));
+        }
+    }
+}
+
+pub(crate) fn craftables(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> impl Iterator<Item = AeKey> {
+    let mut outputs = CraftableOutputs::default();
+    visit_patterns(host, level, network, |_, decoded, _| outputs.include(&decoded.pattern));
+    outputs.items.into_iter().chain(network.emitters.clone())
+}
+
+// Locations, provider faces and usable slots are checked live on both paths.
+// Borrow destinations and the per-tick decode, including for repeated patterns.
+fn visit_patterns(host: &dyn Host, level: LevelRef, network: &PoweredStorage,
+    mut visit: impl FnMut(Pos, &Decoded, &[Pos]),
+) {
     let time=level.game_time(host);
     INDEX.with_borrow_mut(|i|i.begin(level,time));
-    let mut catalog = Catalog { routes:HashMap::new(), book: PatternBook::new(), entries: HashMap::new() };
     for &provider in &network.providers {
         let Some(entity) = host.block_entity(level, provider) else { continue; };
         let face=crate::devices::provider_face(host,level,provider);
@@ -288,23 +310,34 @@ fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalo
         for index in provider_slots(host,level,provider) {
             let Some(stack) = entity.item_slot(host, index).ok().flatten() else { continue; };
             let Some(pattern) = indexed_decode(host, level, &stack) else { continue; };
-            let destinations = if pattern.mode == Mode::Processing { vec![provider] } else { assemblers.clone() };
-            if destinations.is_empty() { continue; }
-            let key = pattern.pattern.definition.clone();
-            if pattern.mode!=Mode::Processing {
-                let routes=catalog.routes.entry(key.clone()).or_default();
-                for &machine in &destinations{
-                    let providers=routes.entry(machine).or_default();
-                    if !providers.contains(&provider){providers.push(provider);}
-                }
-            }
-            if let Some((_, available)) = catalog.entries.get_mut(&key) {
-                for pos in destinations { if !available.contains(&pos) { available.push(pos); } }
+            let destinations = if pattern.mode == Mode::Processing {
+                std::slice::from_ref(&provider)
             } else {
-                catalog.entries.insert(key, (pattern, destinations));
-            }
+                assemblers.as_slice()
+            };
+            if !destinations.is_empty() { visit(provider, &pattern, destinations); }
         }
     }
+}
+
+fn catalog(host: &dyn Host, level: LevelRef, network: &PoweredStorage) -> Catalog {
+    let mut catalog = Catalog { routes:HashMap::new(), book: PatternBook::new(), entries: HashMap::new() };
+    visit_patterns(host, level, network, |provider, pattern, destinations| {
+        let key = &pattern.pattern.definition;
+        if pattern.mode != Mode::Processing {
+            let routes = catalog.routes.entry(key.clone()).or_default();
+            for &machine in destinations {
+                let providers = routes.entry(machine).or_default();
+                if !providers.contains(&provider) { providers.push(provider); }
+            }
+        }
+        if let Some((_, available)) = catalog.entries.get_mut(key) {
+            for &pos in destinations { if !available.contains(&pos) { available.push(pos); } }
+        } else {
+            // The planner mutates this copy when adding substitutions.
+            catalog.entries.insert(key.clone(), (pattern.clone(), destinations.to_vec()));
+        }
+    });
     catalog
 }
 
@@ -1417,6 +1450,18 @@ mod substitution_tests {
             input: KeyCounter::new(),
             results: KeyCounter::new(),
         }
+    }
+
+    #[test]
+    fn terminal_outputs_keep_byproducts_and_deduplicate_by_definition() {
+        let mut a = fixture(vec![]).pattern;
+        a.outputs.push(GenericStack { what: item("minecraft:bucket"), amount: 1 });
+        let mut b = a.clone();
+        b.definition = item("ae2:processing_pattern");
+        b.outputs.pop();
+        let mut outputs = CraftableOutputs::default();
+        for definition in [&a, &a, &b, &b] { outputs.include(definition); }
+        assert_eq!(outputs.items, [item("minecraft:example"), item("minecraft:bucket"), item("minecraft:example")]);
     }
 
     #[test]

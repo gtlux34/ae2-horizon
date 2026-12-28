@@ -1,6 +1,12 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.13.1` para Horizon [Nightly 0342a42](https://github.com/horizon-rust/horizon/commit/0342a42bd8279d6d5ba4b06ef6f3271b797f5667) de 25/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.13.2` para Horizon [Nightly 050b304](https://github.com/horizon-rust/horizon/commit/050b30414bdb49c022cc73e0bcdee6af25f6ea6a) de 27/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+
+## Revisão 13.2
+
+O terminal agora lista os resultados dos padrões sem preparar as rotas de cada máquina. A leitura das células evita copiar os componentes para consultar conteúdo e configuração. As prioridades, a seleção de destinos e os custos de fabricação continuam nas operações de rede.
+
+Mods que usam a nova capacidade `ITEM_STORAGE` do Horizon podem consultar quantidades e páginas das cinco células comuns de itens. A consulta é somente leitura. Células portáteis, criativas, químicas e de fluidos ficam fora desse contrato. Atualize cliente, servidor e addons vinculados juntos.
 
 ## Correções de CPU e terminais na revisão 13.1
 
@@ -19,7 +25,7 @@ O Mekanism: Horizon Edition 0.6.0 publicado usa uma capacidade nativa própria. 
 - **Ferramentas** — use uma faca de quartzo, digite um nome, selecione uma barra do inventário e retire a prensa. O Plano de Aniquilação conserva encantamentos por face. O Canhão de Matéria também funciona em ejetores. A tinta colore ovelhas sem causar dano. A munição comum pode atravessar vários blocos conforme a resistência.
 - **Aparência** — os pilares espaciais distinguem eixos, pontas e centro. As tampas dos baús de pedra do céu se movem. O aplicador mostra a tinta e o cartão de memória mostra a frequência P2P. O ícone da fachada reconhece 346 materiais e usa pedra nos demais. A bancada e os barramentos reposicionam os slots ao mudar a escala.
 - **Mundos** — a TNT pequena acelera ao cair e conserva o pavio. O armazenamento espacial aceita até 8.192 posições com até 4.096 pares diferentes. Preserve o registro de recuperação. Entidades e escrita quântica entre dimensões continuam desativadas. O avanço de exploração exige entrada real na dimensão espacial.
-- **Compatibilidade** — instale o ME Requester Lite recompilado junto com o AE2. O launcher 0.2.134 usa o mesmo jogo e SDK 0342a42. Ainda não há `ITEM_STORAGE` nesse SDK.
+- **Compatibilidade** — instale o ME Requester Lite recompilado junto com o AE2. A revisão 13.2 requer o SDK 050b304 para consultar células via `ITEM_STORAGE`.
 
 ## Correções da prévia 12.1
 
@@ -167,4 +173,4 @@ No Inscritor, coloque uma prensa em uma das ranhuras externas e o material de im
 
 O `.hmod` contém o mod WebAssembly, os recursos e o código-fonte. Use a build indicada, coloque o pacote na pasta `horizon-mods` da instância e ative `mod.ae2_horizon:true` no arquivo `horizon-mods.txt` da instância. A aba Applied Energistics 2 do modo criativo oferece o gabinete e as células.
 
-Para compilar a partir do código-fonte, use o SDK da build `0342a42bd8279d6d5ba4b06ef6f3271b797f5667` com o Rust 1.99.1 e execute `cargo horizon-mod build --wasm`. `cargo test --locked` executa os testes unitários. Os avisos e créditos estão em `NOTICE`.
+Para compilar a partir do código-fonte, use o SDK da build `050b30414bdb49c022cc73e0bcdee6af25f6ea6a` com o Rust 1.99.1 e execute `cargo horizon-mod build --wasm`. `cargo test --locked` executa os testes unitários. Os avisos e créditos estão em `NOTICE`.

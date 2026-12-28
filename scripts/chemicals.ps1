@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([Parameter(Mandatory)][string]$Packages,
-    [string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-25-0342a42")
+    [string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-27-050b304")
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-chem-"+[guid]::NewGuid().ToString('N')))
 $game=Join-Path $run game
@@ -54,6 +54,8 @@ try {
     Control tp 1.5 140 4.5|Out-Null
     Control wait 10|Out-Null
     Control fill -9 139 -9 9 139 9 minecraft:stone|Out-Null
+    Control setblock 4 140 0 minecraft:chest|Out-Null
+    Control command data merge block 4 140 0 '{Items:[{Slot:0b,id:"ae2:item_storage_cell_1k",count:1,components:{"minecraft:custom_data":{"ae2:cell":{k:["minecraft:stone|0|0|","minecraft:dirt|0|0|"],a:[L;41L,3L]}}}}]}'|Out-Null
     Control setblock 0 140 0 ae2:creative_energy_cell|Out-Null
     Control setblock 0 140 1 ae2:interface|Out-Null
     Control setblock 1 140 0 ae2:drive|Out-Null
@@ -61,6 +63,9 @@ try {
     Control wait 100|Out-Null
     $report=Get-ChildItem "$game/saves" -Recurse -Filter chemical-test.txt | Get-Content
     Write-Host "Probe $report"
+    $items=Get-ChildItem "$game/saves" -Recurse -Filter item-cell-test.txt | Get-Content
+    if ($items -ne 'paged read only') {throw 'Independent ITEM_STORAGE probe failed'}
+    Write-Host 'PASS - item cell paging, counts and refusal of external writes'
     Check-Cell
     if ($report -ne 'saved=750') {throw 'Independent probe failed'}
     Control setblock -2 140 0 ae2:sky_stone_chest|Out-Null

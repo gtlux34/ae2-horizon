@@ -1,5 +1,14 @@
 # Onde paramos no AE2 Horizon
 
+## Prévia 13.2 · 28/12/2026
+
+Use `git pull --ff-only origin main`. O SDK fixado é [050b304](https://github.com/horizon-rust/horizon/releases/tag/sdk-050b30414bdb49c022cc73e0bcdee6af25f6ea6a) para Minecraft 26.4.1. A revisão 0ee5716 mantém a mesma superfície de 32847fd. O SDK preserva a compatibilidade Wasm com 050b304.
+
+- A [consulta de células](src/storage/item_view.rs) atende `ITEM_STORAGE` nas cinco células comuns de itens. A ordem das páginas acompanha os dados salvos. A escrita fica no caminho da rede. `scripts/chemicals.ps1` usa outro módulo para verificar páginas, quantidades e recusa de escrita. Não distribua a sonda nem o agrupador de testes.
+- A leitura de conteúdo e configuração evita copiar o NBT inteiro. Mil consultas ao campo de uma célula de 63 tipos passaram de 6,745 ms para 0,783 ms na mediana de sete execuções locais. O teste mede apenas a leitura desse campo. O terminal compartilha padrões decodificados no tick e monta rotas só quando precisa planejar ou executar trabalhos.
+- `src/transfer_index.rs` usa a API pública `recipes_of_type`. O novo SDK tornou `guest::host_via` privada. O servidor ainda entrega a lista inteira de uma vez. O índice processa até 128 IDs por tick e verifica o orçamento a cada 32. A primeira leitura e a memória em modpacks muito grandes ainda precisam de medição.
+- Arquivos locais em `Documents/Codex/2026-12-22/c/work/p132`. O teste nativo do Requester no Windows usa cópias com `rlib` para evitar o limite de símbolos de DLL. Não edite os manifestos públicos para contornar essa limitação. Os addons vinculados devem corresponder ao hash exato do AE2. A instalação do usuário permanece intacta.
+
 ## Otimização da prévia 13.1 · 27/12/2026
 
 O [convite a Thomas](https://github.com/gtlux34/ae2-horizon/issues/1#issuecomment-8130916863) foi publicado no tópico da API. Não é preciso reenviá-lo.

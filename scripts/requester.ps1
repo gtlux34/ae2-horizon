@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([Parameter(Mandatory)][string]$Packages,
-[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-25-0342a42",
+[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-27-050b304",
 [switch]$WithInstalled, [switch]$Lab, [switch]$Chemicals)
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-requester-"+[guid]::NewGuid().ToString('N')))
