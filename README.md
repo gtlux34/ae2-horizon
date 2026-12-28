@@ -6,17 +6,17 @@ Prévia `0.8.7-preview.13.2` para Horizon [Nightly 050b304](https://github.com/h
 
 O terminal agora lista os resultados dos padrões sem preparar as rotas de cada máquina. A leitura das células evita copiar os componentes para consultar conteúdo e configuração. As prioridades, a seleção de destinos e os custos de fabricação continuam nas operações de rede.
 
-Mods que usam a nova capacidade `ITEM_STORAGE` do Horizon podem consultar quantidades e páginas das cinco células comuns de itens. A consulta é somente leitura. Células portáteis, criativas, químicas e de fluidos ficam fora desse contrato. Atualize cliente, servidor e addons vinculados juntos.
+Mods que usam a nova capacidade `ITEM_STORAGE` do Horizon podem consultar quantidades nas cinco células comuns de itens. No SDK 050b304, módulos Wasm devem usar `amount` e evitar `page`, que interrompe o módulo. A consulta é somente leitura. Células portáteis, criativas, químicas e de fluidos ficam fora desse contrato. Atualize cliente, servidor e addons vinculados juntos.
 
 ## Correções de CPU e terminais na revisão 13.1
 
 Obrigado a [allenplay7](https://github.com/allenplay7) pelas contribuições [#10](https://github.com/gtlux34/ae2-horizon/pull/10) e [#11](https://github.com/gtlux34/ae2-horizon/pull/11). A CPU conserva os dados de tela ao salvar um trabalho. Pausar e retomar têm comandos distintos. Atualize cliente e servidor juntos. Os terminais carregam nomes, ícones e o índice de receitas em lotes. Durante a primeira indexação, a ordem dos itens pode mudar e uma transferência de receita pode precisar de outra tentativa.
 
-## API 0.5 e células químicas
+## API 0.6 e células químicas
 
-A revisão 13.1 inclui um [addon de exemplo](examples/ae2_chemicals) e um [guia de integração com o Mekanism](docs/API_05.md). O exemplo acrescenta cinco células de 1k a 256k. Uma Interface ME pode receber ou fornecer recursos personalizados a outros mods por transação. Terminais e barramentos reconhecem recipientes e máquinas que oferecem o novo contrato.
+Obrigado a [Thomas](https://github.com/thomasxd24) pelos PRs [#12](https://github.com/gtlux34/ae2-horizon/pull/12) e [#13](https://github.com/gtlux34/ae2-horizon/pull/13). A [API 0.6](docs/API_06.md) permite ligar portas de outros mods e verifica quanto pode sair pela face conectada. O [exemplo de cinco células químicas](examples/ae2_chemicals) inclui um adaptador para o Mekanism 0.7.0. Sem o Mekanism, as células continuam disponíveis. Recompile os addons vinculados junto com o AE2.
 
-O Mekanism: Horizon Edition 0.6.0 publicado usa uma capacidade nativa própria. Para os tanques e tubos oferecerem a nova API, o lado nativo precisa incorporar o adaptador. Instalar só as células deixa essa parte indisponível. Recompile os addons vinculados junto com o AE2.
+Padrões com recursos personalizados ficam bloqueados até existir entrega exata. Padrões antigos desse tipo ficam inativos. Para recuperar ingredientes de uma tarefa que já estava em andamento, use o cancelamento normal da CPU.
 
 ## Novidades da prévia 13
 

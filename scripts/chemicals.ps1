@@ -64,8 +64,8 @@ try {
     $report=Get-ChildItem "$game/saves" -Recurse -Filter chemical-test.txt | Get-Content
     Write-Host "Probe $report"
     $items=Get-ChildItem "$game/saves" -Recurse -Filter item-cell-test.txt | Get-Content
-    if ($items -ne 'paged read only') {throw 'Independent ITEM_STORAGE probe failed'}
-    Write-Host 'PASS - item cell paging, counts and refusal of external writes'
+    if ($items -ne 'counts read only') {throw 'Independent ITEM_STORAGE probe failed'}
+    Write-Host 'PASS - item cell counts and refusal of external writes'
     Check-Cell
     if ($report -ne 'saved=750') {throw 'Independent probe failed'}
     Control setblock -2 140 0 ae2:sky_stone_chest|Out-Null

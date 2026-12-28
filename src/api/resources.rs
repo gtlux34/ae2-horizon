@@ -123,8 +123,9 @@ pub(crate) fn extractable(h:&mut dyn ServerHost,port:&Port,stock:Vec<(AeKey,i64)
     h.transaction(|h,tx|{
         let found=total.into_iter().filter_map(|(k,n)|{
             let got=drain(h,tx,&**port,k.id(),clamp(n));
-            // One call moves u32::MAX at most: a port that gave that much is not the limit.
-            let got=if got==u32::MAX{n}else{i64::from(got)};
+            // A saturated probe proves nothing about the remaining (possibly
+            // input-only) tanks. Commit also accepts at most u32::MAX per key.
+            let got=i64::from(got);
             (got>0).then_some((k,got))
         }).collect::<Vec<_>>();
         Err::<(),_>(found)
@@ -356,6 +357,18 @@ mod tests {
         assert_eq!(bus.extract(&k,600,Actionable::Modulate),250);
         assert_eq!(h.transaction(|h,tx|bus.commit(h,tx)),Ok(()));
         assert_eq!(levels(&mut h,holder),[600,0]);
+    }
+
+    #[test]
+    fn saturated_probe_does_not_expose_input_only_surplus() {
+        use crate::grid::MeStorage;
+        let amounts=[600,i32::MAX,i32::MAX,1];
+        let (mut h,holder,mut bus,k)=tanks(&amounts,&[1,2,3],false);
+        assert_eq!(levels(&mut h,holder),amounts);
+        assert_eq!(seen(&bus,&k),i64::from(u32::MAX));
+        assert_eq!(bus.extract(&k,i64::MAX,Actionable::Modulate),i64::from(u32::MAX));
+        assert_eq!(h.transaction(|h,tx|bus.commit(h,tx)),Ok(()));
+        assert_eq!(levels(&mut h,holder),[600,0,0,0]);
     }
 
     #[test]

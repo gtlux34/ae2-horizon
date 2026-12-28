@@ -32,6 +32,10 @@ Um tanque de entrada mostra o conteúdo, mas não o entrega. O AE2 agora pergunt
 
 `extract` pode esvaziar um tanque por chamada: o barramento de armazenamento repete a chamada até obter o total. Por isso `extract` e `insert` precisam gravar dentro da transação recebida.
 
+Em cada consulta, a quantidade extraível confirmada por chave fica limitada a `u32::MAX`, o teto da transação. Um tanque de entrada com o mesmo conteúdo não aumenta o resultado. A opção de mostrar conteúdo inacessível permite ver o total físico.
+
+Padrões com recursos personalizados nas entradas ou saídas ficam inativos. O terminal recusa a codificação até existir entrega exata com cancelamento.
+
 ## Recipientes
 
 Cada clique faz uma transferência, limitada pela taxa do próprio item. Alguns equipamentos só podem ser enchidos, como o jetpack do Mekanism: mostram o conteúdo e `extract` devolve 0, então depositar a partir deles não muda nada. Em uma pilha, a porta altera um recipiente por vez ou não move nada.

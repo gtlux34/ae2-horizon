@@ -4,9 +4,11 @@ A revisão 13.1 mantém as APIs 0.1 a 0.4. A biblioteca vinculada cadastra tipos
 
 ## Consultar células comuns com o SDK 050b304
 
-A partir da prévia 13.2, use `place.capability(host, &ITEM_STORAGE)` para as células de itens de 1k, 4k, 16k, 64k e 256k. `amount` recebe um `ItemResource` com seus componentes. Para listar conteúdos, crie uma `StoragePage` com limite positivo e passe o cursor inicial zero. Continue com o cursor devolvido por `page` até receber `None`. Uma troca de pilha exige obter o manipulador novamente. A leitura de cada página consulta o conteúdo atual.
+A partir da prévia 13.2, use `place.capability(host, &ITEM_STORAGE)` para as células de itens de 1k, 4k, 16k, 64k e 256k. `amount` recebe um `ItemResource` com seus componentes. No SDK 050b304, **não chame `ItemStorage::page` em Wasm**. A ponte do Horizon interrompe o módulo nessa chamada. Use `amount` com chaves conhecidas. A paginação e a troca de pilha têm cobertura no [teste nativo](../src/storage/item_view.rs).
 
-As operações `space_for`, `insert` e `extract` retornam zero. Use o caminho transacional da rede para transferências. Veja [o teste entre dois módulos separados](../scripts/chemical-probe.rs.in). Ele usa uma célula comum dentro de um baú e verifica a consulta por tipo, duas páginas e a recusa de escrita.
+As operações `space_for`, `insert` e `extract` retornam zero. Use o caminho transacional da rede para transferências. O [teste entre dois módulos separados](../scripts/chemical-probe.rs.in) verifica dois tipos de item e a recusa de escrita.
+
+A partir da prévia 13.2, o exemplo requer a [API 0.6](API_06.md) e já inclui a ponte para o Mekanism 0.7.0. As instruções de adaptação nativa abaixo são específicas da versão 0.6.0 do Mekanism.
 
 ## Criar o addon
 

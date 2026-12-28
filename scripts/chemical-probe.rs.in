@@ -49,16 +49,18 @@ const GAS: &str = "mekanism:oxygen";
 fn check_item_cell(h: &mut dyn ServerHost, level: LevelRef) -> Option<()> {
     let at = ItemPlace::BlockEntity { level, pos: [4,140,0], side: None, slot: 0 };
     let cell = at.capability(h, &ITEM_STORAGE)?;
-    let mut page = StoragePage::new(1).ok()?;
-    let next = cell.page(h, 0, &mut page).ok()??;
-    let (resource, n) = page.entries().first()?.clone();
-    if resource.as_stack().item().id(h) != "minecraft:stone" || n != 41
-        || cell.amount(h, &resource) != Ok(41) || cell.space_for(h, &resource) != Ok(0) { return None; }
+    // SDK 050b304 traps on ItemStorage::page in a Wasm consumer.
+    // Use known keys here. The native test covers pagination and stale slots.
+    let resource = |id: &str| -> Option<ItemResource> {
+        Some(ItemResource::of(&ItemStack::new(h.item_key(&Identifier::parse(id).ok()?)?, 1)?))
+    };
+    let stone = resource("minecraft:stone")?;
+    let dirt = resource("minecraft:dirt")?;
+    if cell.amount(h, &stone) != Ok(41) || cell.amount(h, &dirt) != Ok(3)
+        || cell.space_for(h, &stone) != Ok(0) { return None; }
     let moved: Result<_, ()> = h.transaction(|h, tx| Ok((
-        cell.extract(h, tx, &resource, 1), cell.insert(h, tx, &resource, 1))));
-    if moved != Ok((0,0)) || cell.page(h, next, &mut page).ok()?.is_some() { return None; }
-    let (second, n) = page.entries().first()?;
-    (second.as_stack().item().id(h) == "minecraft:dirt" && *n == 3).then_some(())
+        cell.extract(h, tx, &stone, 1), cell.insert(h, tx, &stone, 1))));
+    (moved == Ok((0,0)) && cell.amount(h, &stone) == Ok(41)).then_some(())
 }
 
 #[mod_api::horizon_mod]
@@ -79,7 +81,7 @@ impl Hooks for Probe {
         let Ok(file) = ConfigPath::new("chemical-test.txt") else { return; };
         if check_item_cell(h, level).is_some() {
             let path = ConfigPath::new("item-cell-test.txt").unwrap();
-            let _ = h.world_data_files().write(&path, b"paged read only");
+            let _ = h.world_data_files().write(&path, b"counts read only");
         }
         if level.block(h,[-2,140,0]).is_some_and(|b| b.id(h)=="ae2:sky_stone_chest"){
             let _=h.world_data_files().write(&file,format!("bus={before}").as_bytes());

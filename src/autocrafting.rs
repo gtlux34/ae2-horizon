@@ -104,7 +104,6 @@ struct Decoded {
 
 fn decode(host: &dyn Host, level: LevelRef, stack: &ItemStack) -> Option<Decoded> {
     let layout = patterns::layout(host, stack)?;
-    if patterns::has_custom(host, &layout.grid) || patterns::has_custom(host, &layout.outputs) { return None; }
     let (outputs, remainders) = if layout.mode == Mode::Processing {
         (layout.outputs, Vec::new())
     } else {
@@ -116,6 +115,7 @@ fn decode(host: &dyn Host, level: LevelRef, stack: &ItemStack) -> Option<Decoded
     let mut results = KeyCounter::new();
     let outputs = outputs.iter().flatten().map(|stack| {
         let key = storage::display_key(host,stack)?;
+        if matches!(key.key_type(), crate::core::KeyType::Custom(_)) { return None; }
         let amount = i64::from(storage::displayed_fluid(stack).map_or(stack.count(),|(_,amount)|amount));
         results.add(&key, amount);
         Some(GenericStack { what: key, amount })
@@ -123,6 +123,7 @@ fn decode(host: &dyn Host, level: LevelRef, stack: &ItemStack) -> Option<Decoded
     for (index, stack) in layout.grid.iter().enumerate() {
         let Some(stack) = stack else { continue; };
         let key = storage::display_key(host,stack)?;
+        if matches!(key.key_type(), crate::core::KeyType::Custom(_)) { return None; }
         let amount = i64::from(storage::displayed_fluid(stack).map_or(stack.count(),|(_,amount)|amount));
         let mut spec = PatternInput::of(key.clone(), amount);
         if let Some(remainder) = remainders.get(index).and_then(Option::as_ref) {
@@ -597,6 +598,9 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, c
 fn send_processing(host: &mut dyn ServerHost, level: LevelRef, network: &PoweredStorage, cpu: BlockEntityRef,
     data: &mut Compound, job: &Job, task: usize, pattern: &Decoded, providers: &[Pos],
 ) -> Option<Job> {
+    // Only item and fluid handlers participate in this transaction.
+    if pattern.input.iter().chain(pattern.results.iter())
+        .any(|(k,_)| matches!(k.key_type(), crate::core::KeyType::Custom(_))) { return None; }
     let ingredients=pattern.input.iter().filter(|(key,_)|key.key_type()==crate::core::KeyType::Items).map(|(key,count)|{
         Some((ItemResource::of(&stack_for_key(host,key,1)?),u32::try_from(count).ok()?))
     }).collect::<Option<Vec<_>>>()?;
