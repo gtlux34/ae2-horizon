@@ -294,7 +294,7 @@ impl Buses {
                                     && seen.insert(key.clone()) && let Some(icon)=crate::storage::fluid_icon(host,&key,1000) {icons.push(icon);}
                             }
                         }
-                        if let Some(port)=session.level.capability(host,&crate::api::RESOURCE_PORT,target,Some(face.opposite())){
+                        if let Some(port)=crate::api::block_port(host,session.level,target,face.opposite()){
                             for (key,n) in crate::api::port_keys(host,&port){
                                 if seen.insert(key.clone()) && let Some(icon)=crate::api::custom_icon(host,&key,n){icons.push(icon);}
                             }
@@ -583,10 +583,10 @@ fn run(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEv
     let filters: Vec<_> = settings.filters[..settings.available()].iter().flatten().filter_map(|stack| crate::storage::display_key(host, stack)).collect();
     let fuzzy = settings.has(Card::Fuzzy).then_some(upgrades::FUZZY_MODES[usize::from(settings.fuzzy)]);
     let filter=PartitionList::build(&filters,fuzzy);
-    if let Some(port)=level.capability(host,&crate::api::RESOURCE_PORT,target,Some(face.opposite()))
+    if let Some(port)=crate::api::block_port(host,level,target,face.opposite())
         && let Some(info)=crate::api::resource_type(&port.kind(host)){
         let import=kind==Kind::Import;
-        let candidates=if import{crate::api::port_keys(host,&port)}
+        let candidates=if import{let keys=crate::api::port_keys(host,&port);crate::api::extractable(host,&port,keys)}
             else if kind==Kind::Export && !(settings.craft_only && settings.has(Card::Crafting)){
                 filters.iter().map(|k|(k.clone(),i64::from(u32::MAX))).collect()
             }else{Vec::new()};

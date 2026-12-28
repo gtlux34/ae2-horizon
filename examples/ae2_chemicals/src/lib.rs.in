@@ -1,4 +1,6 @@
-//! Chemical cells using only the public AE2 API.
+//! Chemical cells and Mekanism tanks using only the public AE2 API.
+mod mekanism;
+mod mekanism_api;
 use ae2_horizon::api::{self, AeKey, ResourceCell, ResourceType};
 use mod_api::*;
 
@@ -80,7 +82,11 @@ const ALLOWED: &[&str] = &[
 ];
 
 fn safe(key: &AeKey) -> bool {
-    key.components().is_empty() && ALLOWED.binary_search(&key.id()).is_ok()
+    key.components().is_empty() && allowed(key.id())
+}
+
+pub(crate) fn allowed(id: &str) -> bool {
+    ALLOWED.binary_search(&id).is_ok()
 }
 
 fn icon(host: &dyn Host, _: &AeKey) -> Option<ItemStack> {
@@ -95,10 +101,11 @@ struct ChemicalCells;
 #[mod_api::horizon_mod]
 impl Hooks for ChemicalCells {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
-        if !api::compatible(0, 5) || !api::register_resource_type(ResourceType {
+        if !api::compatible(0, 6) || !api::register_resource_type(ResourceType {
             id: KIND, unit: "B", per_unit: 1000, per_ae: 125, per_byte: 8000,
         }) { return; }
         api::register_resource_icon(KIND, icon);
+        api::register_resource_adapter("ae2_chemicals:mekanism", mekanism::Mekanism);
         for (id, kib) in CELLS {
             api::register_resource_cell(id, ResourceCell {
                 item: r.item_key(id), kind: KIND, kib, types: 5, accepts: safe,

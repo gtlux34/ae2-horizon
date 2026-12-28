@@ -1,0 +1,51 @@
+//! Mekanism's tanks and containers as AE2 resource ports. Without Mekanism (or before 0.7.0)
+//! nothing offers its capability and every lookup answers none.
+use crate::mekanism_api::{CHEMICAL_V1, ITEM_CHEMICAL_V1, MekanismChemicalV1};
+use ae2_horizon::api::{ResourceAdapter, ResourcePort};
+use mod_api::*;
+
+pub struct Mekanism;
+
+impl ResourceAdapter for Mekanism {
+    fn block(&self, h: &mut dyn ServerHost, at: BlockSide) -> Option<Box<dyn ResourcePort>> {
+        Some(Box::new(Chemicals(at.level.capability(h, &CHEMICAL_V1, at.pos, at.side)?)))
+    }
+
+    fn item(&self, h: &mut dyn ServerHost, place: &ItemPlace) -> Option<Box<dyn ResourcePort>> {
+        Some(Box::new(Chemicals(place.capability(h, &ITEM_CHEMICAL_V1)?)))
+    }
+}
+
+struct Chemicals(Capability<dyn MekanismChemicalV1>);
+
+impl Chemicals {
+    /// Mekanism says it is stable, and this add-on's cells take it. Unknown fails closed.
+    fn allowed(&self, h: &mut dyn ServerHost, id: &str) -> bool {
+        crate::allowed(id) && self.0.radioactivity(h, id) == Some(0.0)
+    }
+}
+
+impl ResourcePort for Chemicals {
+    fn kind(&self, _: &mut dyn ServerHost) -> String { crate::KIND.into() }
+
+    fn slots(&self, h: &mut dyn ServerHost) -> u32 { self.0.tanks(h) }
+
+    fn resource(&self, h: &mut dyn ServerHost, slot: u32) -> String {
+        let Some(held) = self.0.contents(h, slot) else { return String::new() };
+        if self.allowed(h, &held.id) { held.id } else { String::new() }
+    }
+
+    fn amount(&self, h: &mut dyn ServerHost, slot: u32) -> i64 {
+        self.0.contents(h, slot).map_or(0, |held| i64::try_from(held.amount).unwrap_or(i64::MAX))
+    }
+
+    fn insert(&self, h: &mut dyn ServerHost, tx: &Transaction, id: &str, n: u32) -> u32 {
+        if !self.allowed(h, id) { return 0; }
+        self.0.insert(h, tx, id, u64::from(n)) as u32
+    }
+
+    fn extract(&self, h: &mut dyn ServerHost, tx: &Transaction, id: &str, n: u32) -> u32 {
+        if !self.allowed(h, id) { return 0; }
+        self.0.extract(h, tx, Some(id), u64::from(n)).filter(|held| held.id == id).map_or(0, |held| held.amount as u32)
+    }
+}
