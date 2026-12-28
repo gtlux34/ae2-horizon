@@ -746,7 +746,7 @@ impl Storage {
                     storage.external.push(id);
                     }
                 }
-                if let Some(port)=level.capability(host,&crate::api::RESOURCE_PORT,target,Some(face.opposite()))
+                if let Some(port)=crate::api::block_port(host,level,target,face.opposite())
                     && let Some(inventory)=crate::api::PortStorage::new(host,port,config.clone()){
                     let id=(storage.cells.len()+storage.external.len()) as u64;
                     storage.network.mount(id,config.priority,Box::new(inventory));
