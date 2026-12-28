@@ -85,6 +85,13 @@ pub(crate) fn write_slots(host: &dyn Host, slots: &[Option<ItemStack>]) -> Optio
         .collect::<Option<Vec<_>>>().map(Tag::List)
 }
 
+/// A slot showing an add-on's resource (`KeyType::Custom`). Its icon has no real amount and
+/// `send_processing` can't deliver it, so such a pattern would lose the ingredient.
+pub(crate) fn has_custom(host: &dyn Host, slots: &[Option<ItemStack>]) -> bool {
+    slots.iter().flatten().filter_map(|stack| storage::display_key(host, stack))
+        .any(|key| matches!(key.key_type(), crate::core::KeyType::Custom(_)))
+}
+
 pub(crate) fn layout(host: &dyn Host, pattern: &ItemStack) -> Option<Layout> {
     let id = pattern.item().id(host);
     if let Some((read,_))=crate::api::pattern_editor(&id) {
@@ -124,6 +131,7 @@ pub(crate) fn encode(host: &dyn Host, mode: Mode, recipe: Option<&RecipeMatch>, 
     let mut lore = Vec::new();
     if mode == Mode::Processing {
         if grid.iter().all(Option::is_none) || outputs.first()?.is_none() { return None; }
+        if has_custom(host, grid) || has_custom(host, outputs) { return None; }
         payload.insert("outputs".into(), write_slots(host, outputs)?);
         for output in outputs.iter().flatten() { lore.push(output_lore(host, output)); }
     } else {

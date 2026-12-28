@@ -104,6 +104,7 @@ struct Decoded {
 
 fn decode(host: &dyn Host, level: LevelRef, stack: &ItemStack) -> Option<Decoded> {
     let layout = patterns::layout(host, stack)?;
+    if patterns::has_custom(host, &layout.grid) || patterns::has_custom(host, &layout.outputs) { return None; }
     let (outputs, remainders) = if layout.mode == Mode::Processing {
         (layout.outputs, Vec::new())
     } else {
@@ -1462,6 +1463,41 @@ mod substitution_tests {
         let mut outputs = CraftableOutputs::default();
         for definition in [&a, &a, &b, &b] { outputs.include(definition); }
         assert_eq!(outputs.items, [item("minecraft:example"), item("minecraft:bucket"), item("minecraft:example")]);
+    }
+
+    #[test]
+    fn patterns_with_an_add_on_resource_are_refused() {
+        let mut host = mod_api::testing::FakeHost::new();
+        host.registries.resolve_items(["ae2:processing_pattern", "ae2:storage_monitor", "minecraft:iron_ingot"]
+            .map(|id| Identifier::parse(id).unwrap())).unwrap();
+        assert!(crate::api::register_resource_type(crate::api::ResourceType {
+            id: "test_pattern:chemical", unit: "B", per_unit: 1000, per_ae: 125, per_byte: 8000 }));
+        let iron = storage::item_stack(&host, "minecraft:iron_ingot", 1);
+        let mut gas = storage::item_stack(&host, "ae2:storage_monitor", 1).unwrap();
+        let shown: Compound = [("ae2:resource_display".into(), Tag::String("custom|test_pattern:chemical|mekanism:oxygen|".into()))].into();
+        gas.set_components([("minecraft:custom_data".into(), Tag::Compound(shown))].into()).unwrap();
+        let gas = Some(gas);
+        assert!(matches!(storage::display_key(&host, gas.as_ref().unwrap()).unwrap().key_type(), crate::core::KeyType::Custom(_)));
+        let level = host.level.level();
+        let slots = |stacks: &[&Option<ItemStack>], size: usize| {
+            let mut slots: Vec<_> = stacks.iter().map(|stack| (*stack).clone()).collect();
+            slots.resize(size, None);
+            slots
+        };
+        for (input, output, fine) in [(&iron, &iron, true), (&gas, &iron, false), (&iron, &gas, false)] {
+            let grid = slots(&[&iron, input], patterns::PROCESSING_INPUTS);
+            let outputs = slots(&[output], patterns::PROCESSING_OUTPUTS);
+            // The fake host has no texts for the tooltip of one that is written.
+            if !fine { assert!(patterns::encode(&host, Mode::Processing, None, &grid, &outputs, 0).is_none()); }
+            // One written before the check existed, or by an add-on.
+            let mut stack = storage::item_stack(&host, "ae2:processing_pattern", 1).unwrap();
+            let payload: Compound = [("grid".into(), patterns::write_slots(&host, &grid).unwrap()),
+                ("outputs".into(), patterns::write_slots(&host, &outputs).unwrap())].into();
+            let data: Compound = [(patterns::DATA.into(), Tag::Compound(payload))].into();
+            stack.set_components([("minecraft:custom_data".into(), Tag::Compound(data))].into()).unwrap();
+            assert!(patterns::layout(&host, &stack).is_some());
+            assert_eq!(decode(&host, level, &stack).is_some(), fine);
+        }
     }
 
     #[test]
