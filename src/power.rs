@@ -130,20 +130,22 @@ impl Kind {
     fn storage_unit(self) -> u32 { if self == Self::Controller { MILLI_AE_PER_FE } else { 1 } }
 
     fn demand(self,host:&dyn Host,level:LevelRef,pos:Pos)->u32{
-        self.idle()+match self{
+        self.idle().saturating_add(match self{
             Self::Drive|Self::Chest=>crate::devices::drain(host,level,pos,if self==Self::Drive{10}else{1}),
             Self::Access=>crate::wireless::cost(crate::wireless::boosters(host,level,pos)),
             Self::Anchor=>crate::spatial::anchor_idle(host,level,pos),
             _=>0
-        }
+        })
     }
     fn idle(self) -> u32 {
         match self {
-            Self::Drive | Self::Chest | Self::Io => MILLI_AE,
-            Self::Emitter=>MILLI_AE/2,
-            Self::Terminal | Self::Bus => MILLI_AE / 2,
+            // GridNode defaults to 1 AE/t. The drive adds its cell drain
+            // separately in demand(). Controller capacity alone is in FE.
+            Self::Drive => 2 * MILLI_AE,
+            Self::Chest | Self::Io | Self::Cpu | Self::Bus | Self::Emitter => MILLI_AE,
+            Self::Terminal => MILLI_AE / 2,
             Self::Provider | Self::Interface | Self::FlatInterface => MILLI_AE,
-            Self::Controller => 6 * MILLI_AE,
+            Self::Controller => 3 * MILLI_AE,
             Self::Quantum => crate::quantum::IDLE,
             Self::Pylon => MILLI_AE / 2,
             Self::SpatialPort => MILLI_AE,
@@ -157,6 +159,7 @@ impl Kind {
 fn mounted_idle(part: buses::Kind) -> u32 {
     match part {
         buses::Kind::Acceptor => 0,
+        buses::Kind::Terminal | buses::Kind::Craft | buses::Kind::Pattern | buses::Kind::Access => Kind::Terminal.idle(),
         kind if kind.tunnel() => crate::p2p::idle(kind),
         kind if crate::parts::idle(kind).is_some() => crate::parts::idle(kind).unwrap_or(0),
         buses::Kind::Provider | buses::Kind::Interface => Kind::Provider.idle(),
@@ -176,6 +179,7 @@ struct DimensionPower {
     powered_drives: HashSet<Pos>,
     powered_buses: HashSet<Pos>,
     powered_smart: HashSet<Pos>,
+    cable_faces: HashMap<Pos, u8>,
     meters: HashMap<Pos, Meter>,
 }
 
@@ -600,6 +604,16 @@ fn quantum_jump(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind) -> Optio
 
 fn connection(host: &dyn Host, level: LevelRef, pos: Pos, kind: Kind, side: Direction) -> bool {
     if matches!(kind,Kind::Addon(_)) {return crate::api::connects(kind.id(),host,level,pos,side);}
+    if kind == Kind::Terminal {
+        // CableBusContainer: a reporting part joins its cable, with no external
+        // grid node. Legacy standalone blocks represent the face of the cable behind.
+        let Some(state) = level.block_state(host, pos) else { return false };
+        if state.property(&host.block_states(), "facing").ok().flatten() != Some(placement::face_name(side.opposite())) {
+            return false;
+        }
+        let back = autocrafting::neighbor(pos, side);
+        return level.block(host, back).is_some_and(|block| cables::accepts_bus(&block.id(host)));
+    }
     if kind == Kind::Quantum { return crate::quantum::connects(host, level, pos, side); }
     // SpatialPylonBlockEntity.getGridConnectableSides: a pylon joins the grid only in a line.
     if kind == Kind::Pylon { return crate::spatial::in_line(host, level, pos); }
@@ -626,6 +640,7 @@ struct Channels {
     grid: grid::Grid,
     ids: BTreeMap<Pos, grid::NodeId>,
     mounted: HashMap<Pos, [Option<grid::NodeId>; 6]>,
+    faces: Vec<u8>,
     cpus: Vec<autocrafting::Cluster>,
 }
 
@@ -649,6 +664,7 @@ impl Channels {
                 network.add_node(id, kind.channel_node(), pos);
             }
         }
+        let mut faces = vec![0u8; ids.len()];
         let mut mounted = HashMap::new();
         let mut next_id = ids.len() as grid::NodeId;
         for (&pos, &kind) in nodes {
@@ -661,6 +677,9 @@ impl Channels {
                     && colors_connect(host,level,pos,adj)
                 {
                     network.connect(id, ids[&adj]);
+                    // Only physical neighbors contribute arms, never remote links.
+                    faces[id as usize] |= 1 << side as u8;
+                    faces[ids[&adj] as usize] |= 1 << side.opposite() as u8;
                 }
             }
             if kind.mounted() && let Some(state) = level.block_state(host, pos) {
@@ -706,7 +725,7 @@ impl Channels {
             }
         }
         let grid = network.grid_of(0)?;
-        Some(Self { network, grid, ids, mounted, cpus })
+        Some(Self { network, grid, ids, mounted, faces, cpus })
     }
 
     fn active(&self, pos: Pos) -> bool {
@@ -771,7 +790,7 @@ fn distribute(
     let mut demand = channel_energy;
     let mut resonance = false;
     for (&pos, &kind) in nodes {
-        demand = demand.saturating_add(kind.demand(host,level,pos) * STEP);
+        demand = demand.saturating_add(kind.demand(host,level,pos).saturating_mul(STEP));
         match kind {
             Kind::Chamber => {
                 let output = previous.samples.get(&pos).map_or(0, |sample| sample.generated);
@@ -826,6 +845,7 @@ fn distribute(
 
     grid.update_cells(host);
     // Lazily share one drive list across every active link on this grid.
+    let phase = level.game_time(host).unwrap_or_default() / i64::from(STEP);
     let mut quantum_drives: Option<std::sync::Arc<[Pos]>> = None;
     let room = grid.room(host) > 0;
     let mut tunnels = Vec::new();
@@ -886,6 +906,25 @@ fn distribute(
             }
             Kind::Cpu => set_flag(host, pos, "formed", channels.cpus.iter().any(|cluster| cluster.members.contains(&pos))),
             _ => {}
+        }
+        // Reuse the channel walk. The chorus template can miss an arm when
+        // placed between existing blocks, or add one to the front of a panel.
+        // Mounted cables already reconcile their own faces in their entity tick.
+        if matches!(kind, Kind::Cable | Kind::Covered | Kind::Smart | Kind::DenseCovered | Kind::DenseSmart) {
+            let id = channels.ids[&pos] as usize;
+            let mask = channels.faces[id];
+            next.cable_faces.insert(pos, mask);
+            if (previous.cable_faces.get(&pos) != Some(&mask) || phase % 5 == (id % 5) as i64)
+                && let Some(state) = level.block_state(host, pos)
+            {
+                for side in Direction::ALL {
+                    let key = placement::face_name(side);
+                    let flag = if mask & (1 << side as u8) != 0 { "true" } else { "false" };
+                    if state.property(&host.block_states(), key).ok().flatten() != Some(flag) {
+                        host.set_block_property_with(pos, key, flag, BlockUpdateFlags::CLIENTS.bits() as i32);
+                    }
+                }
+            }
         }
         if kind.mounted() || kind.smart() {
             let mounts = if powered && kind.mounted() { channels.mounts(pos) } else { 0 };
@@ -1258,5 +1297,21 @@ impl MenuPart for FuelMenu {
             if event.slot == 0 { event.may_place &= host.item_burn_time(event.stack.item()).is_some_and(|ticks| ticks > 0); }
             else { upgrades::slot_rule(host, event, 1, 1 + CHAMBER_UPGRADES); }
         }
+    }
+}
+
+#[test]
+fn idle_power_matches_ae2_nodes_in_milli_ae() {
+    assert_eq!(Kind::Controller.capacity() * Kind::Controller.storage_unit(), 8_000_000);
+    assert_eq!(Kind::Controller.idle(), 3_000);
+    assert_eq!(Kind::Drive.idle(), 2_000);
+    assert_eq!(Kind::Chest.idle(), 1_000);
+    assert_eq!(Kind::Cpu.idle(), 1_000);
+    assert_eq!(Kind::Assembler.idle(), 0);
+    for part in [buses::Kind::Terminal, buses::Kind::Access, buses::Kind::Craft, buses::Kind::Pattern] {
+        assert_eq!(mounted_idle(part), 500);
+    }
+    for part in [buses::Kind::Storage, buses::Kind::Import, buses::Kind::Export] {
+        assert_eq!(mounted_idle(part), 1_000);
     }
 }

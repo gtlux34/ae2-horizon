@@ -564,6 +564,11 @@ fn absolute(rect: [f32; 4], screen: &ScreenView<'_>) -> [f32; 4] {
     [rect[0] + screen.rect[0], rect[1] + screen.rect[1], rect[2], rect[3]]
 }
 
+fn status_button(screen: &ScreenView<'_>) -> [f32; 4] {
+    let [x, y, w, h] = crate::terminal_ui::jobs_button(screen.rect[0], screen.rect[1]);
+    [x - screen.rect[0], y - screen.rect[1], w, h]
+}
+
 fn hit(rect: [f32; 4], screen: &ScreenView<'_>) -> bool {
     let [x,y,w,h] = absolute(rect, screen);
     let [mx,my] = screen.mouse;
@@ -639,11 +644,11 @@ pub(crate) fn background(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
         icon(draw, screen, if index == mode as usize { [128.0,150.0] } else if hit(rect,screen) { [150.0,128.0] } else { [128.0,128.0] }, rect);
         icon(draw, screen, [index as f32 * 16.0,32.0], [rect[0]+3.0,rect[1]+3.0,16.0,16.0]);
     }
-    let status_rect = [171.0,-6.0,20.0,20.0];
+    let status_rect = status_button(screen);
     icon(draw,screen,[160.0,192.0],status_rect);
-    icon(draw,screen,[48.0,144.0],[173.0,-4.0,16.0,16.0]);
+    icon(draw,screen,[48.0,144.0],[status_rect[0]+2.0,status_rect[1]+2.0,16.0,16.0]);
     let count = view.pattern_jobs.to_string();
-    draw.text(&count,[x+189.0-draw.text_width(&count),y+4.0],0xffffffff,true);
+    draw.text(&count,[x+189.0-draw.text_width(&count),y+status_rect[1]+10.0],0xffffffff,true);
     if let Some(rect) = scroll_rect(mode, height) {
         let fraction = if view.pattern_max_row == 0 { 0.0 } else { f32::from(view.pattern_row) / f32::from(view.pattern_max_row) };
         let sprite = if view.pattern_max_row == 0 { "ae2:gui/small_scroller_disabled" } else { "ae2:gui/small_scroller" };
@@ -674,7 +679,7 @@ pub(crate) fn foreground(host: &dyn ClientHost, draw: &mut dyn DrawContext, scre
             tooltip = Some(Text::translate(&format!("gui.ae2.horizon.encode_{}",Mode::ALL[index].key()), Vec::new()));
         }
     }
-    if hit([171.0,-6.0,20.0,20.0],screen) {
+    if hit(status_button(screen),screen) {
         tooltip = Some(Text::translate("gui.ae2.horizon.pattern_jobs",vec![Text::literal(view.pattern_jobs.to_string())]));
     }
     if let Some(line) = tooltip { let _ = draw.gui_tooltip(&[line],screen.mouse); }

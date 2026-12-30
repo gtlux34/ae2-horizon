@@ -1,7 +1,7 @@
 {
   "type": "minecraft:crafting_shaped",
   "key": {
-    "a": "ae2:certus_quartz_dust",
+    "a": "#ae2:all_quartz_dust",
     "b": "minecraft:glass"
   },
   "pattern": [

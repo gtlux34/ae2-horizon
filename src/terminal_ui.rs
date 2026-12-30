@@ -279,7 +279,7 @@ impl AmountDialog {
     fn next(&mut self, host: &dyn ClientHost, window: i32) {
         if self.order.is_some() { return; }
         let Some((amount, ensure)) = amount_expression(self.value()) else { self.invalid = true; return; };
-        let order = terminal_view::CraftOrder { window, target: self.target, amount: amount as u16, ensure,
+        let order = terminal_view::CraftOrder { window, target: self.target, amount: u16::try_from(amount).expect("validated CraftOrder amount"), ensure,
             preview: true, request: host.millis() as i32, cpu: None };
         if terminal_view::send_order(host, &order) { self.order = Some(order); self.widgets.set_focus(host, None); }
     }
@@ -593,10 +593,11 @@ impl TerminalUi {
             let title=if crafting {translated(host,"gui.ae2.horizon.pattern_terminal_title","Terminal")}
                 else {translated(host,"gui.ae2.WirelessTerminal","Wireless Term")};
             fit(draw,&title,x+8.,y+6.,70.);
-            modal_icon(draw,[x+171.0,y-5.0],[48.0,144.0]);
+            let [left, top, ..] = jobs_button(x,y);
+            modal_icon(draw,[left,top],[48.0,144.0]);
             let count = view.pattern_jobs.to_string();
             let count_x=x+189.0-draw.text_width(&count)*0.75;
-            scaled_text(draw,&count,[count_x,y+4.0],0.75,WHITE,true);
+            scaled_text(draw,&count,[count_x,top+9.0],0.75,WHITE,true);
         }
         if handheld {
             let start=if crafting {crafting_terminal::ROWS*COLUMNS+crafting_terminal::EXTRA_SLOTS} else {rows*COLUMNS};
@@ -755,7 +756,7 @@ impl TerminalUi {
             Some(page_text(host,"view_filters"))
         } else if !full_toolbar(screen) && !is_crafting(screen) && contains([x-18.,y+113.,18.,18.],screen.mouse) {
             Some(page_text(host,"terminal_settings"))
-        } else if (is_wireless(screen)||is_crafting(screen)) && contains([x+171.,y-5.,20.,20.],screen.mouse) {
+        } else if (is_wireless(screen)||is_crafting(screen)) && contains(jobs_button(x,y),screen.mouse) {
             Some(page_text(host,"pattern_jobs").replace("%s",&view.pattern_jobs.to_string()))
         } else if is_portable(screen) && contains(toolbar_box(screen,0),screen.mouse) {
             Some(page_text(host, "portable_help"))
@@ -844,7 +845,7 @@ impl TerminalUi {
             let [x,y]=position;
             let page=if contains(toolbar_box(screen,0),screen.mouse) {Some(Page::Help)}
                 else if contains(toolbar_box(screen,if full_toolbar(screen){5}else{4}),screen.mouse) {Some(Page::Settings)}
-                else if !is_portable(screen) && contains([x+171.,y-5.,20.,20.],screen.mouse) {Some(Page::Jobs)}
+                else if !is_portable(screen) && contains(jobs_button(x,y),screen.mouse) {Some(Page::Jobs)}
                 else {None};
             if page.is_some() {
                 if event.button==0 {
@@ -1127,6 +1128,18 @@ fn is_crafting(screen: &ScreenView<'_>) -> bool { screen.menu.is_some_and(crate:
 fn is_pattern(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some(pattern_terminal::BLOCK | pattern_terminal::COMPACT | pattern_terminal::TALL)) }
 fn compact(screen: &ScreenView<'_>) -> bool { matches!(screen.menu, Some("minecraft:generic_9x3" | crate::wireless::BASIC_SMALL | crate::portable::MENU_SMALL | crate::wireless::CRAFT_SMALL | crafting_terminal::COMPACT | crate::pattern_terminal::COMPACT)) }
 
+// Share the visible and interactive bounds. Very tall menus may have
+// less than five logical pixels above their panel at large GUI scales.
+pub(crate) fn jobs_button(x: f32, y: f32) -> [f32; 4] {
+    [x + 171.0, (y - 5.0).max(0.0), 20.0, 20.0]
+}
+
+#[test]
+fn jobs_button_stays_on_screen_when_the_terminal_fills_the_height() {
+    assert_eq!(jobs_button(62.0, 3.0), [233.0, 0.0, 20.0, 20.0]);
+    assert_eq!(jobs_button(62.0, 25.0), [233.0, 20.0, 20.0, 20.0]);
+}
+
 fn origin(screen: &ScreenView<'_>) -> [f32; 2] {
     [screen.rect[0], screen.rect[1]]
 }
@@ -1296,7 +1309,9 @@ fn crafting_quantity_expressions() {
     assert_eq!(amount_expression("3*64/2"), Some((96, false)));
     assert_eq!(amount_expression("=(3+1)*8"), Some((32, true)));
     assert_eq!(amount_expression("1+2*3"), Some((7, false)));
-    for input in ["0", "2/0", "1-3", "5000", "1+", "(1+2", "10000000000000000000"] {
+    assert_eq!(amount_expression("=64*128"), Some((8192, true)));
+    assert_eq!(amount_expression("65535"), Some((65535, false)));
+    for input in ["0", "2/0", "1-3", "65536", "256*256", "1+", "(1+2", "10000000000000000000"] {
         assert_eq!(amount_expression(input), None);
     }
 }

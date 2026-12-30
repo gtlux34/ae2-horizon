@@ -156,7 +156,7 @@ pub fn network_at(host: &mut dyn ServerHost, level: LevelRef, pos: Pos) -> Optio
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CraftingError {
-    /// The amount is 0 or above what one request may ask (4096).
+    /// The amount is 0 or above what one request may ask (65,535).
     InvalidAmount,
     /// No pattern or emitter on the network makes the key.
     NotCraftable,

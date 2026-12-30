@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shaped",
   "key": {
     "a": "ae2:fluix_dust",
-    "b": "ae2:fluix_crystal",
+    "b": "#ae2:all_fluix",
     "c": "minecraft:ender_pearl"
   },
   "pattern": [

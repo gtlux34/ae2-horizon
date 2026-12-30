@@ -1,11 +1,12 @@
 {
   "template": "minecraft:stone",
   "properties": {
-    "hardness": 0.5,
-    "explosion_resistance": 1,
+    "hardness": 2.2,
+    "explosion_resistance": 11,
     "sounds": "minecraft:oak_planks",
     "occludes": false,
-    "push_reaction": "POPPED"
+    "push_reaction": "POPPED",
+    "requires_tool": false
   },
   "state_properties": {
     "turning": {"type": "boolean"},

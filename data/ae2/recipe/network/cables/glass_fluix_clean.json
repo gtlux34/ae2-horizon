@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "#ae2:colored_glass_cable",
-    "minecraft:water_bucket"
+    "#ae2:can_remove_color"
   ],
   "result": {
     "id": "ae2:fluix_glass_cable"

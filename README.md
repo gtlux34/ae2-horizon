@@ -1,6 +1,16 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.13.2` para Horizon [Nightly 050b304](https://github.com/horizon-rust/horizon/commit/050b30414bdb49c022cc73e0bcdee6af25f6ea6a) de 27/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.14` para Horizon [Nightly fbf1ec3](https://github.com/horizon-rust/horizon/commit/fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6), compilada com o SDK [050b304](https://github.com/horizon-rust/horizon/commit/050b30414bdb49c022cc73e0bcdee6af25f6ea6a) de 27/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+
+## Preview 14
+
+- **Redes existentes** — Se o terminal estiver encostado diretamente no ME Drive, monte-o em um cabo ME de vidro, revestido ou inteligente. Nos terminais avulsos, deixe esse cabo atrás da tela. Cabos densos não recebem painéis.
+- Corrigimos a sobreposição do conector dos terminais montados e a atualização dos braços do cabo ao ligar ou retirar o Drive.
+- Com Shift pressionado, as pilhas novas aparecem nos espaços disponíveis do terminal sem deslocar as que você está usando. Soltar Shift reordena a lista. Uma página cheia continua estável.
+- A fabricação aceita pedidos de 1 a 65.535 unidades. A CPU, o estoque e o orçamento de cálculo ainda podem limitar o pedido.
+- Ajustamos o consumo de energia em repouso, a resistência de blocos e a iluminação de cristais e da TNT pequena. Os slots usam as cores de destaque do AE2 e o botão de tarefas respeita o topo da tela.
+- As receitas de terminais aceitam os três painéis. A limpeza dos cinco tipos de cabo aceita bola de neve ou balde de água. Para tingir cabos em lote, use cabos Fluix sem cor.
+- Confira a [auditoria da Preview 14](docs/AUDITORIA_14.md) e as limitações atuais. Recompile os addons vinculados e atualize os dois lados juntos.
 
 ## Revisão 13.2
 
@@ -44,7 +54,7 @@ O jogo fornece a textura de base dos três pós. O pacote define as cores e os p
 - **CPU de fabricação** — com a CPU ociosa, use um componente de célula de 1k a 256k, um processador de engenharia ou um monitor de armazenamento. Troque a peça com outro componente. Agache e clique com a mão vazia para retirar a melhoria. Reserve espaço no inventário.
 - **Certus** — jogue um cristal carregado na água com pó de Certus para obter dois cristais. Com um bloco de quartzo do AE2, faça um bloco germinante danificado. Repita com o bloco danificado e depois com o lascado até chegar ao imperfeito.
 - **Cartões e células** — na grade, combine o item e cartões compatíveis. Use o item sozinho para retirar o primeiro cartão. A carga pode cair ao retirar um cartão de energia. Para ampliar uma célula, combine-a com um componente maior e recolha o anterior.
-- **Padrões** — o terminal respeita os slots dos provedores de addons e divide listas longas em linhas de nove. A rede pode indexar mais de 256 padrões. O máximo por pedido continua em 4.096 unidades. O limite de 256 linhas do plano aparece como aviso.
+- **Padrões** — o terminal respeita os slots dos provedores de addons e divide listas longas em linhas de nove. A rede pode indexar mais de 256 padrões. O máximo por pedido na Preview 14 é 65.535 unidades. O limite de 256 linhas do plano aparece como aviso.
 - **Canais** — edite `config/ae2_horizon/channels.txt` no servidor ou na pasta de jogo local antes de abrir o mundo. Use `DEFAULT`, `X2`, `X3`, `X4` ou `INFINITE`. Valores inválidos usam o padrão.
 - **Progresso** — as metas de 8, 128 e 2.048 canais são verificadas ao abrir o terminal ou consultar a ferramenta de rede. Há 25 avanços principais e 381 desbloqueios de receitas.
 - **Âncora e TNT** — use a mão vazia na âncora para ver chunks e gasto por tick. A TNT acesa desce um bloco a cada quatro ticks se houver ar embaixo.

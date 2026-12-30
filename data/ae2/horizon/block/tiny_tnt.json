@@ -3,6 +3,8 @@
   "properties": {
     "occludes": false,
     "hardness": 0.0,
-    "explosion_resistance": 0.0
+    "explosion_resistance": 0.0,
+    "light": 2,
+    "sounds": "minecraft:gravel"
   }
 }

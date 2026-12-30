@@ -80,6 +80,25 @@ for key in sorted(models):
         errors.append((key, str(error)))
 assert not errors, errors
 
+# A coplanar indicator fights the casing in Horizon. Check both render paths.
+parts = ae2 / "models/block/hz_part"
+for panel in ("terminal", "crafting_terminal", "pattern_encoding_terminal", "pattern_access_terminal"):
+    for mounted in (False, True):
+        model = ("mounted_" if mounted else "") + panel
+        elements = read(parts / f"{model}.json")["elements"]
+        band, = [e for e in elements if e["faces"].get("east", {}).get("texture") == "#sidesStatus"]
+        if mounted:
+            stems = [e for e in elements if e["from"] == [6, 6, 4] and e["to"] == [10, 10, 6]]
+            assert len(stems) == 1, model
+            overlays = [f"{model}_{state}" for state in ("lit", "unlit")]
+        else:
+            overlays = ["terminal_status_" + state for state in ("off", "on", "has_channel")]
+        for name in overlays:
+            light, = read(parts / f"{name}.json")["elements"]
+            for axis in (0, 1):
+                assert 0 < band["from"][axis] - light["from"][axis] < 0.1, name
+                assert 0 < light["to"][axis] - band["to"][axis] < 0.1, name
+
 gui = set()
 for file in (root.parent / "src").rglob("*.rs"):
     gui.update(re.findall(r'"(ae2:gui/[a-z0-9_./-]+)"', file.read_text(encoding="utf8")))

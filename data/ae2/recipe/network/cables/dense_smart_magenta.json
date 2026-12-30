@@ -1,7 +1,7 @@
 {
   "type": "minecraft:crafting_shaped",
   "key": {
-    "a": "#ae2:smart_dense_cable",
+    "a": "ae2:fluix_smart_dense_cable",
     "b": "minecraft:magenta_dye"
   },
   "pattern": [

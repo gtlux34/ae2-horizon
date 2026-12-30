@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([string]$Package="$PSScriptRoot/../target/horizon-mod/ae2_horizon.hmod",
-[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-27-050b304")
+[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-29-fbf1ec3")
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-bridge-"+[guid]::NewGuid().ToString('N')))
 $game=Join-Path $run game
@@ -21,7 +21,7 @@ $log = Join-Path $run 'commands.log'
 $world = 'AE2Auto-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 
 function Control {
-    $lines = & $ctl --socket $socket --timeout 120 @args
+    $lines = & $ctl --socket $socket --timeout 300 @args
     $exit = $LASTEXITCODE
     Add-Content -LiteralPath $log -Value ("{0} => {1}" -f ($args -join ' '), ($lines -join ' '))
     if ($exit -ne 0) { throw "Horizon command failed ($exit): $($args -join ' ')" }
@@ -96,6 +96,7 @@ try {
     }
     Control fill 1 109 5 10 109 8 minecraft:smooth_stone|Out-Null
     Control options-set guiScale 2|Out-Null
+    Control fill 6 110 3 8 110 3 ae2:fluix_glass_cable|Out-Null
     Control setblock 7 110 4 'ae2:crafting_terminal[facing=south]'|Out-Null
     In-Dimension minecraft:the_nether @('setblock',7,110,4,'ae2:drive[facing=south]')|Out-Null
     In-Dimension minecraft:the_nether @('data','merge','block',7,110,4,'{Items:[{Slot:0b,id:"ae2:item_storage_cell_1k",count:1,components:{"minecraft:custom_data":{"ae2:cell":{k:["minecraft:emerald|0|0|"],a:[L;7L]}}}}]}')|Out-Null

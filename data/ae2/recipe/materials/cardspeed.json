@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "ae2:advanced_card",
-    "ae2:fluix_crystal"
+    "#ae2:all_fluix"
   ],
   "result": {
     "id": "ae2:speed_card"

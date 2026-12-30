@@ -585,8 +585,7 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
     view.counts.clear();
     view.craftable.clear();
     let page = if query.frozen && previous.len() == slots && access.is_some() {
-        let mut by_key: HashMap<_, _> = entries.into_iter().map(|entry| (entry.key.clone(), entry)).collect();
-        previous.iter().map(|key| key.as_ref().and_then(|key| by_key.remove(key))).collect::<Vec<_>>()
+        paused_page(entries, previous, view.row as usize * COLUMNS, |e| &e.key)
     } else {
         entries.into_iter().skip(view.row as usize * COLUMNS).take(slots).map(Some).collect()
     };
@@ -618,6 +617,63 @@ pub(crate) fn in_reach(host: &dyn Host, uuid: u128, level: LevelRef, pos: [i32; 
                 .map(|(coord, block)| (coord - f64::from(block) - 0.5).powi(2))
                 .sum::<f64>() <= 64.0
         })
+}
+
+/// Shift pauses reordering, not inventory updates. Pin surviving entries
+/// by their complete key, then reuse holes before appending new results.
+/// Only index the visible slots, even when the network holds thousands of keys.
+fn paused_page<T>(entries: Vec<T>, previous: &[Option<AeKey>], offset: usize,
+    key: impl Fn(&T) -> &AeKey,
+) -> Vec<Option<T>> {
+    let mut positions: HashMap<_, _> = previous.iter().enumerate()
+        .filter_map(|(i, k)| k.as_ref().map(|k| (k, i))).collect();
+    let mut page: Vec<Option<T>> = (0..previous.len()).map(|_| None).collect();
+    let mut pending = Vec::with_capacity(previous.len());
+    let mut free = previous.len();
+    let mut skip = offset;
+    for entry in entries {
+        if let Some(i) = positions.remove(key(&entry)) {
+            page[i] = Some(entry);
+            free -= 1;
+        } else if skip > 0 {
+            skip -= 1;
+        } else if pending.len() < free {
+            pending.push(entry);
+        }
+        if positions.is_empty() && pending.len() >= free {
+            break;
+        }
+    }
+    for (slot, entry) in page.iter_mut().filter(|v| v.is_none()).zip(pending) {
+        *slot = Some(entry);
+    }
+    page
+}
+
+#[test]
+fn shift_shows_each_deposit_before_release_without_moving_existing_keys() {
+    let item = |id| AeKey::item(id, "", 0, 0);
+    let a = item("minecraft:apple");
+    let b = item("minecraft:bread");
+    let c = item("minecraft:carrot");
+    let before = [Some(c.clone()), None, None];
+    let first = paused_page(vec![(a.clone(), 4), (c.clone(), 8)], &before, 0, |v| &v.0);
+    assert_eq!(first, [Some((c.clone(), 8)), Some((a.clone(), 4)), None]);
+    let keys = first.iter().map(|v| v.as_ref().map(|v| v.0.clone())).collect::<Vec<_>>();
+    let next = paused_page(vec![(a.clone(), 64), (b.clone(), 2), (c.clone(), 8)], &keys, 0, |v| &v.0);
+    assert_eq!(next, [Some((c.clone(), 8)), Some((a.clone(), 64)), Some((b.clone(), 2))]);
+    let later = paused_page(vec![a, b.clone(), c.clone()], &[Some(c.clone()), None], 1, |v| v);
+    assert_eq!(later, [Some(c), Some(b)]);
+}
+
+#[test]
+fn shift_reuses_gaps_and_keeps_component_variants_distinct() {
+    let key = |data| AeKey::item("minecraft:paper", data, 0, 0);
+    let before = [Some(key("gone")), Some(key("b"))];
+    let page = paused_page(vec![key("a"), key("b"), key("c")], &before, 0, |v| v);
+    assert_eq!(page, [Some(key("a")), Some(key("b"))]);
+    let full = paused_page(vec![key("c"), key("b"), key("a")], &page, 0, |v| v);
+    assert_eq!(full, page);
 }
 
 struct Entry {

@@ -33,11 +33,18 @@ def gallery():
         yield f"screenshot b_{path.stem}.png"
 
 
-def panels(scale):
+def panels(scale, terminals_only=False):
     yield from (f"options-set guiScale {scale}", "command clear @s", "select 9", "tp 0.5 140 3.5",
-                "look-at 0.5 140.5 1.5", "setblock 0 140 0 ae2:creative_energy_cell",
+                "look-at 0.5 140.5 1.5", "setblock 0 140 -1 ae2:creative_energy_cell",
+                "setblock 0 140 0 ae2:fluix_glass_cable",
                 "setblock 1 140 0 ae2:drive[facing=south]", "wait 15")
     names = [p.stem for p in sorted(MENUS.glob("*.json")) if (BLOCKS / p.name).exists()]
+    if terminals_only:
+        for name in ("crafting_terminal", "pattern_encoding_terminal"):
+            yield "setblock 0 140 1 " + block(name)
+            yield from ("wait 6", "interact 0 140 1 south")
+            yield from capture(name, scale)
+        return
     for name in names + list(SPECIAL.values()) + ["terminal"]:
         yield "setblock 0 140 1 " + block(name)
         if name == "cell_workbench":
@@ -73,6 +80,8 @@ def main():
     parser.add_argument("runtime", type=Path)
     parser.add_argument("package", type=Path)
     parser.add_argument("output", type=Path, help="A new directory")
+    parser.add_argument("--terminals-only", action="store_true",
+                        help="Only recheck the crafting and pattern terminal layouts at all four scales")
     args = parser.parse_args()
     out = args.output.resolve()
     game = out / "game"
@@ -118,8 +127,9 @@ def main():
         errors = batch("init", ("tp 1.8 140 3.5", "wait 10", "fill -15 139 -15 15 139 15 minecraft:smooth_stone",
                                 "command time set noon", "command weather clear", "command gamerule minecraft:advance_time false"))
         for scale in (4, 1, 2, 3):
-            errors += batch(f"scale{scale}", panels(scale))
-        errors += batch("blocks", ["command clear @s", "setblock 0 140 0 air", "setblock 1 140 0 air", *gallery()])
+            errors += batch(f"scale{scale}", panels(scale, args.terminals_only))
+        if not args.terminals_only:
+            errors += batch("blocks", ["command clear @s", "setblock 0 140 0 air", "setblock 1 140 0 air", *gallery()])
         if errors:
             raise SystemExit("Review failed commands in the capture logs")
         print(f"Inspect {len(list(views.glob('*.png')))} images in {views}")

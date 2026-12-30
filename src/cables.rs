@@ -62,7 +62,7 @@ pub(crate) fn mounted_id(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Opt
     }
 }
 
-fn accepts_bus(id: &str) -> bool { matches!(id, MOUNTED | MOUNTED_SMART) || smart_cables::family(id).is_some_and(|family| family<3) }
+pub(crate) fn accepts_bus(id: &str) -> bool { matches!(id, MOUNTED | MOUNTED_SMART) || smart_cables::family(id).is_some_and(|family| family<3) }
 
 pub(crate) fn source_id(data:&Compound, fallback:&str)->String {
     if let Some(Tag::String(id))=data.get(&SOURCE.into()) && let Ok(id)=id.to_string() && smart_cables::family(&id).is_some_and(|family|family<3) { id }
@@ -498,7 +498,10 @@ impl BlockEntityPart for MountedCable {
             };
             event.draw.push();
             if angle != 0.0 { event.draw.rotate_about(axis, angle, [0.5; 3]); }
-            let connector = (!matches!(kind, Kind::Anchor)).then(|| CONNECTOR.to_owned());
+            // The mounted terminal and acceptor models already include the 4..6
+            // stem. Rendering bus_cable_mount at 5..6 too causes z-fighting.
+            let connector = (!matches!(kind, Kind::Anchor | Kind::Terminal | Kind::Craft |
+                Kind::Pattern | Kind::Access | Kind::Acceptor)).then(|| CONNECTOR.to_owned());
             if let Some(item)=crate::api::part_id(&event.entity.nbt,side)
                 && let Some(name)=crate::api::part_model(&item,lit)
                 && let Ok(id)=Identifier::parse(name) && let Ok(model)=host.render_assets().model(&id){

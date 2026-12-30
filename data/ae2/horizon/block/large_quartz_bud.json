@@ -2,6 +2,8 @@
   "template": "minecraft:large_amethyst_bud",
   "properties": {
     "hardness": 1.5,
-    "explosion_resistance": 1.5
+    "explosion_resistance": 1.5,
+    "light": 4,
+    "requires_tool": true
   }
 }

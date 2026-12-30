@@ -261,13 +261,13 @@ impl Hooks for Mod {
         let (w,h) = (right-left,bottom-top);
         if w<=0. || h<=0. {return Flow::Continue;}
         if event.front {
-            let tint = if terminal_ui::tint().is_some() {0xff8eeaff} else {0xff6951ad};
+            let tint = 0xffdaffff; // AESlotWidget foreground
             for rect in [[left-1.,top-1.,w+2.,1.],[left-1.,bottom,w+2.,1.],
                          [left-1.,top,1.,h],[right,top,1.,h]] {
                 event.draw.fill(rect,tint);
             }
         } else {
-            event.draw.fill([left,top,w,h],0x6656cbec);
+            event.draw.fill([left,top,w,h],0x669cd3ff);
         }
         Flow::Cancel
     }

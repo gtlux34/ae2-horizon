@@ -1,10 +1,12 @@
 {
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
-    "ae2:semi_dark_monitor",
+    "#ae2:illuminated_panel",
     "minecraft:chest",
     "#ae2:quartz_wrench",
     "ae2:calculation_processor"
   ],
-  "result": { "id": "ae2:network_tool" }
+  "result": {
+    "id": "ae2:network_tool"
+  }
 }

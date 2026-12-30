@@ -183,6 +183,13 @@ try {
         Assert-PreviewSlot 100 ae2:cell_component_1k
         Invoke-HorizonControl close | Out-Null
         Write-Host 'PASS - crafting table energy card round trip and cell upgrade remainder'
+        Invoke-PreviewGrid ae2:red_glass_cable minecraft:snowball ae2:fluix_glass_cable
+        Invoke-HorizonControl close | Out-Null
+        Invoke-PreviewGrid ae2:dark_monitor ae2:level_emitter ae2:storage_monitor
+        Invoke-HorizonControl close | Out-Null
+        Invoke-PreviewGrid ae2:monitor ae2:level_emitter ae2:storage_monitor
+        Invoke-HorizonControl close | Out-Null
+        Write-Host 'PASS - snowball cable cleaning and both additional monitor variants'
         Invoke-HorizonControl fill 7 140 0 11 140 4 minecraft:glass | Out-Null
         Invoke-HorizonControl setblock 9 140 2 minecraft:water | Out-Null
         Invoke-HorizonControl setblock 9 141 2 minecraft:water | Out-Null

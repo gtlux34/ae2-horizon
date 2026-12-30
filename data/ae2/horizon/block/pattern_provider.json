@@ -2,9 +2,9 @@
   "template": "minecraft:barrel",
   "properties": {
     "explosion_resistance": 11,
-    "requires_tool": true,
+    "requires_tool": false,
     "sounds": "minecraft:iron_block",
-    "hardness": 3
+    "hardness": 2.2
   },
   "state_properties": {
     "output": {

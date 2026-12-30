@@ -1,8 +1,8 @@
 {
   "template": "minecraft:amethyst_cluster",
   "properties": {
-    "hardness": 0.0,
-    "explosion_resistance": 0.0,
+    "hardness": 2.2,
+    "explosion_resistance": 11,
     "sounds": "minecraft:glass",
     "requires_tool": false,
     "light": 0

@@ -98,9 +98,10 @@ fn checked_count(count: i64) -> Result<u32, CraftingError> {
 }
 #[test]
 fn rejects_overflow() {
-    for n in [-1, 0, 4097, i64::MAX] {
+    for n in [-1, 0, 65_536, i64::MAX] {
         assert_eq!(checked_count(n), Err(CraftingError::InvalidAmount));
     }
     assert_eq!(checked_count(4095),Ok(4095));
     assert_eq!(checked_count(4096), Ok(4096));
+    assert_eq!(checked_count(65_535), Ok(65_535));
 }

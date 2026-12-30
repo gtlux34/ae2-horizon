@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "#ae2:colored_smart_dense_cable",
-    "minecraft:water_bucket"
+    "#ae2:can_remove_color"
   ],
   "result": {
     "id": "ae2:fluix_smart_dense_cable"

@@ -25,7 +25,9 @@ const ASSEMBLER_OUTPUT: usize = GRID + 1;
 const UPGRADES: usize = 5;
 const UPGRADE_START: usize = ASSEMBLER_OUTPUT + 1;
 const ASSEMBLER_SLOTS: usize = UPGRADE_START + UPGRADES;
-pub(crate) const MAX_REQUEST: u32 = 4096;
+// Use the full unsigned CraftOrder range. CPU capacity, the planning
+// work budget and storage simulation still apply to every request.
+pub(crate) const MAX_REQUEST: u32 = u16::MAX as u32;
 pub(crate) fn provider_slots(host:&dyn Host,level:LevelRef,pos:Pos)->Vec<u32>{
     if let Some(f)=level.block(host,pos).and_then(|b|crate::api::provider(&b.id(host))){
         let mut seen=HashSet::new();

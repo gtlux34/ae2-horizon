@@ -2,8 +2,8 @@
   "template": "minecraft:iron_block",
   "properties": {
     "hardness": 6,
-    "explosion_resistance": 20,
-    "requires_tool": true,
+    "explosion_resistance": 6,
+    "requires_tool": false,
     "sounds": "minecraft:iron_block"
   },
   "state_properties": {

@@ -2,7 +2,7 @@
   "template": "minecraft:budding_amethyst",
   "properties": {
     "hardness": 3.0,
-    "sounds": "minecraft:amethyst_block",
+    "sounds": "minecraft:stone",
     "explosion_resistance": 5.0,
     "requires_tool": true
   }

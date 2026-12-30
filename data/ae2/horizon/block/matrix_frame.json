@@ -4,7 +4,7 @@
     "hardness": -1,
     "light": 0,
     "sounds": "minecraft:glass",
-    "explosion_resistance": 3600000
+    "explosion_resistance": 6000000
   },
   "state_properties": {},
   "default_state": {}

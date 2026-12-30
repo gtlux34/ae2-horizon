@@ -19,9 +19,9 @@
   },
   "properties": {
     "explosion_resistance": 11,
-    "requires_tool": true,
+    "requires_tool": false,
     "light": 0,
     "sounds": "minecraft:iron_block",
-    "hardness": 3.0
+    "hardness": 2.2
   }
 }

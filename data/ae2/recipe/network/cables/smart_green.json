@@ -1,7 +1,7 @@
 {
   "type": "minecraft:crafting_shaped",
   "key": {
-    "a": "#ae2:smart_cable",
+    "a": "ae2:fluix_smart_cable",
     "b": "minecraft:green_dye"
   },
   "pattern": [

@@ -2,8 +2,8 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "ae2:quartz_fiber",
-    "ae2:fluix_crystal",
-    "ae2:fluix_crystal"
+    "#ae2:all_fluix",
+    "#ae2:all_fluix"
   ],
   "result": {
     "count": 4,

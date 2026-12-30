@@ -1,5 +1,10 @@
 # Horizon API gaps
 
+Preview 14 builds with SDK `050b304` and targets Minecraft 26.4.1. The newer
+`fbf1ec3` SDK has Wasm consumer support for [ItemStorage::page](https://github.com/horizon-rust/horizon/pull/30681),
+region exchange, menu_quick_move_v2 and local remeshing. See [the audit](AUDITORIA_14.md)
+for adoption checks. Cross-level transfers still need a shared transaction.
+
 Preview 12 targets SDK `0342a42` (Nightly 2026-12-25, Minecraft 26.4.1).
 Earlier feature notes below were first checked with `c666da0`.
 
@@ -48,7 +53,7 @@ Earlier feature notes below were first checked with `c666da0`.
   chests once per address. Both endpoints must be powered and the rings and singularities
   are checked again before each read. On ee172b7 a cross-level slot write failed while the
   same local transfer succeeded. Remote counts are isolated from planning, API stock,
-  automation, and writable storage. No items are queued between levels.
+  automation, and writable storage. No items are queued between levels. See [the transfer request](https://github.com/horizon-rust/horizon/issues/31148).
 - **Light Detecting Fixture** (`LightDetectorBlock`): `LevelRef::brightness` and `get_sky_darken` give
   `getMaxLocalRawBrightness`; `block_signal` and `update_neighbors` give the signal.
 - **AE2's own recipe types** (`ae2:entropy`, `ae2:transform`, `ae2:quartz_cutting`): Horizon has
@@ -67,7 +72,8 @@ Earlier feature notes below were first checked with `c666da0`.
   a completed swap. Conflicts block subsequent requests. A missing port or unloaded source
   can defer recovery. This does not provide atomic disk saves across levels. Occupied boxes are
   rejected because a cross-level teleport can report true on cancellation and replaces the handle.
-  Pending block ticks are not copied. Transfers are bounded to 4,096 positions in this preview.
+  Pending block ticks are not copied. Preview 14 allows 8,192 positions with up to 4,096 distinct pairs.
+  See [region exchange](https://github.com/horizon-rust/horizon/pull/31016) in SDK fbf1ec3.
 - **Spatial Anchor** uses per-block `TicketOwner` entries on AE2's registered ticket controller.
   Temporary spatial operations request transient tickets. A newly created dimension may need a
   bootstrap through the server's fixed `execute in` command. Only a bootstrap reservation created

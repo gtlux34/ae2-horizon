@@ -104,13 +104,15 @@ try {
     Control screenshot "$run/provider.png"|Out-Null
     Control close|Out-Null
     Control wait 5|Out-Null
-    Control setblock 1 140 1 'ae2:pattern_access_terminal[facing=south]'|Out-Null
+    Control setblock 1 140 1 ae2:fluix_glass_cable|Out-Null
+    Control setblock 1 140 2 'ae2:pattern_access_terminal[facing=south]'|Out-Null
     Control wait 14|Out-Null
-    Control interact 1 140 1 south|Out-Null
+    Control interact 1 140 2 south|Out-Null
     Control wait 10|Out-Null
     Control screenshot "$run/access.png"|Out-Null
     Control close|Out-Null
     Control wait 5|Out-Null
+    Control setblock 1 140 2 minecraft:air|Out-Null
     Control setblock 1 140 1 ae2:cell_workbench|Out-Null
     Control options-set guiScale 1|Out-Null
     Control wait 8|Out-Null
