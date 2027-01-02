@@ -212,6 +212,7 @@ impl Hooks for Mod {
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
+        cables::flush_geometry(host);
         self.terminal_ui.tick(host);
         terminal_view::tick_item_icons(host);
         self.toolbox.client_tick(host);
@@ -221,12 +222,14 @@ impl Hooks for Mod {
         self.terminal_ui.close();
         self.terminal_ui.reload();
         terminal_view::reset_item_icons();
+        cables::reset_geometry();
     }
 
     fn client_player_logging_out(&self, _: &mut dyn ClientHost, _: &mut ClientPlayerLoggingOutEvent) {
         self.terminal_ui.close();
         self.terminal_ui.reload();
         terminal_view::reset_item_icons();
+        cables::reset_geometry();
     }
 
     fn block_animate_tick(&self, host: &mut dyn ClientHost, event: &mut BlockAnimateTickEvent<'_>) {
@@ -247,6 +250,7 @@ impl Hooks for Mod {
     fn client_resources_reloaded(&self, _: &mut dyn ClientHost, _: &mut ClientResourcesReloadedEvent) {
         self.terminal_ui.reload();
         terminal_view::reset_item_icons();
+        cables::reset_geometry();
     }
 
     fn slot_highlight_draw(&self, host: &dyn ClientHost, event: &mut SlotHighlightDrawEvent<'_>) -> Flow {
@@ -460,6 +464,7 @@ impl Hooks for Mod {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         #[cfg(target_arch = "wasm32")]
         if matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
+            spatial::exchange_pending(host);
             transfer_index::advance(host);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -578,6 +583,19 @@ impl BlockPart for Drive {
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for Drive {
+    fn menu_quick_move_v2(&self, _: &mut dyn ServerHost, e: &mut MenuQuickMoveV2Event<'_>) -> Flow {
+        if e.slot < e.container_slots || e.container_slots != DRIVE_SLOTS { return Flow::Continue; }
+        let Some(stack) = e.stack.as_ref() else { return Flow::Continue };
+        if stack.count() != 1 || !(self.cells.contains(&stack.item()) || api::cell_handler(stack).is_some()) {
+            return Flow::Continue;
+        }
+        let Some(bay) = e.entity.items.iter_mut().take(DRIVE_SLOTS).find(|s| s.is_none()) else {
+            return Flow::Continue;
+        };
+        *bay = e.stack.take();
+        Flow::Cancel
+    }
+
     fn can_place_item(&self, event: &mut CanPlaceItemEvent<'_>) -> Option<bool> {
         Some(self.cells.contains(&event.stack.item()) || api::cell_handler(event.stack).is_some())
     }

@@ -2,8 +2,9 @@
 # Launch a disposable local world without changing the player's mod list, options or saves.
 param(
     [string] $Package = "$PSScriptRoot/../target/horizon-mod/ae2_horizon.hmod",
-    [string] $Runtime = "$env:APPDATA/horizon-launcher/versions/nightly-2026-12-27-050b304",
-    [string] $Minecraft = '26.4.1'
+    [string] $Runtime = "$env:APPDATA/horizon-launcher/versions/nightly-2027-01-01-0632bb9",
+    [string] $Minecraft = '26.4.1',
+    [switch] $LoadOnly
 )
 $ErrorActionPreference = 'Stop'
 $client = (Resolve-Path -LiteralPath "$Runtime/horizon-client.exe").Path
@@ -20,7 +21,7 @@ Set-Content -LiteralPath "$game/horizon-mods.txt" -Value 'mod.ae2_horizon:true' 
 Write-Host "Test world and logs in $game"
 
 function Invoke-HorizonControl {
-    $json = & $ctl --socket $socket --timeout 120 @args
+    $json = & $ctl --socket $socket --timeout 300 @args
     if ($LASTEXITCODE) { throw "horizon-ctl failed ($LASTEXITCODE) $args $json" }
     ($json -join [Environment]::NewLine) | ConvertFrom-Json
 }
@@ -35,6 +36,21 @@ try {
     try {
         Invoke-HorizonControl command tp '@p' 4.5 140 3.5 | Out-Null
         Invoke-HorizonControl wait 12 | Out-Null
+        $log = Join-Path $run.FullName 'horizon.log'
+        if (Select-String -Path $log -Pattern 'stopped its group|Mod parts refused|fatal error|panicked|Faulty loot table ae2:' -Quiet) {
+            throw "AE2 failed to initialize. See $log"
+        }
+        if ($LoadOnly) {
+            Invoke-HorizonControl setblock 0 140 0 ae2:drive | Out-Null
+            Invoke-HorizonControl wait 20 | Out-Null
+            $result = Invoke-HorizonControl command execute if block 0 140 0 ae2:drive run say AE2-LOADED
+            if (($result.chat -join '') -notmatch 'AE2-LOADED' -or
+                (Select-String -Path $log -Pattern 'stopped its group|fatal error|panicked' -Quiet)) {
+                throw "Drive test failed. See $log"
+            }
+            Write-Host 'PASS - AE2 initialized and Drive placed'
+            return
+        }
         foreach ($x in 4,5) {
             $chest = if ($x -eq 4) { 'ae2:sky_stone_chest' } else { 'ae2:smooth_sky_stone_chest' }
             Invoke-HorizonControl setblock $x 140 0 "$chest[facing=south]" | Out-Null
@@ -96,10 +112,13 @@ try {
         $charge = (Invoke-HorizonControl command data get block -1 140 0).chat -join ' '
         if ($charge -notmatch 'energy: (\d+)' -or [long]$Matches[1] -lt 180000000) { throw "Charge after rejection $charge" }
         Invoke-HorizonControl setblock 2 141 2 minecraft:diamond_block | Out-Null
+        Invoke-HorizonControl command summon minecraft:pig 2.5 142 2.5 '{NoAI:1b,NoGravity:1b,Tags:["ae2_traveller"]}' | Out-Null
         $capture = Invoke-SpatialPulse
         if ($capture -notmatch 'complete' -or $capture -notmatch 'Slot: 1b' -or $capture -notmatch 'ae2:spatial_plot') {
             throw "Spatial capture failed $capture"
         }
+        $away = (Invoke-HorizonControl command execute in ae2_horizon:spatial_storage positioned 193.5 65 193.5 if entity '@e[tag=ae2_traveller,distance=..2]' run say AE2-AWAY).chat -join ' '
+        if ($away -notmatch 'AE2-AWAY') { throw 'Spatial traveller missing from plot' }
         $empty = (Invoke-HorizonControl command execute if block 1 141 1 minecraft:air if block 2 141 2 minecraft:air run say AE2-EMPTY).chat -join ' '
         if ($empty -notmatch 'AE2-EMPTY') { throw 'Source was not cleared' }
         Invoke-HorizonControl command item replace block -2 140 0 container.0 from block -2 140 0 container.1 | Out-Null
@@ -107,6 +126,8 @@ try {
         $restore = Invoke-SpatialPulse
         if ($restore -notmatch 'complete' -or $restore -notmatch 'Slot: 1b') { throw "Spatial restore failed $restore" }
         Assert-SpatialChest
+        $back = (Invoke-HorizonControl command execute positioned 2.5 142 2.5 if entity '@e[tag=ae2_traveller,distance=..1]' run say AE2-BACK).chat -join ' '
+        if ($back -notmatch 'AE2-BACK') { throw 'Spatial traveller did not return' }
         $returned = (Invoke-HorizonControl command execute if block 2 141 2 minecraft:diamond_block run say AE2-RETURNED).chat -join ' '
         if ($returned -notmatch 'AE2-RETURNED') { throw 'Diamond block did not return' }
         $charge = (Invoke-HorizonControl command data get block -1 140 0).chat -join ' '
@@ -210,6 +231,9 @@ try {
             $item=(Invoke-HorizonControl command data get entity '@e[type=minecraft:item,sort=nearest,limit=1]' Item).chat -join ' '
             if($item -notmatch "ae2:$($reactions[$inputId])"){throw "Failed reaction with $inputId. $item"}
             if($inputId -eq 'certus_quartz_dust' -and $item -notmatch 'count: 2'){throw "Wrong dust yield. $item"}
+        }
+        if (Select-String -Path $log -Pattern 'stopped its group|fatal error|panicked' -Quiet) {
+            throw "AE2 stopped during smoke test. See $log"
         }
         Write-Host 'PASS - four Certus transformations and Fluix dust'
     } finally {

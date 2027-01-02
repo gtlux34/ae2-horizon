@@ -60,13 +60,17 @@ pub(crate) fn open_light(host: &dyn ClientHost, event: &BlockEntitySubmitEvent<'
 
 pub(crate) fn drive(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
     let Some(Tag::IntArray(bays)) = event.entity.nbt.get(&"ae2:bays".into()) else { return };
+    if !bays.iter().take(DRIVE_SLOTS).any(|&data| (1..=10).contains(&(data >> 24))) {
+        event.draw.keep();
+        return;
+    }
     let powered = event.state.property(&host.block_states(), "powered").ok().flatten() == Some("true");
     let previous_light = event.draw.light();
     event.draw.push();
     let facing = orient(host, event);
     let light = front_light(host, event, facing);
     event.draw.set_light(light);
-    let led = Identifier::parse(DRIVE_LED).ok().and_then(|id| host.render_assets().model(&id).ok());
+    let led = powered.then(|| Identifier::parse(DRIVE_LED).ok().and_then(|id| host.render_assets().model(&id).ok())).flatten();
     for (index, &data) in bays.iter().take(DRIVE_SLOTS).enumerate() {
         let tier = (data >> 24) - 1;
         if !(0..10).contains(&tier) {

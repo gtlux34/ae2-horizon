@@ -39,7 +39,9 @@ pub(crate) fn register(registrar: &mut dyn Registrar, interfaces:std::sync::Arc<
         let entity = registrar.block_entity_type(id).blocks(&[id]).build();
         registrar.block_entity_part(&entity, MountedCable { smart, interfaces:interfaces.clone(),power:power.clone() }).expect("register mounted ME cable entity");
         crate::interface::register_mount_storage(registrar, id);
-        let key=registrar.block_key(id);registrar.block_energy(&key,ModEnergyBuffer{ capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
+        let key=registrar.block_key(id);
+        registrar.block_part(key, MountedPlacement);
+        registrar.block_energy(&key,ModEnergyBuffer{ capacity:3_200_000,max_insert:3_200_000,max_extract:3_200_000,insert_faces:[true;6],extract_faces:[false;6]});
         crate::capabilities::register(registrar,&ENERGY,false,BlockProviderOf::EnergyHandler,&key,move|host,at,_,entity|{
             if let Some(tunnel)=crate::p2p::energy(host,at,entity) {return Some(tunnel);}
             // The grid drains the internal buffer without a side. External
@@ -406,8 +408,67 @@ struct MountedCable { smart: bool,power:std::sync::Arc<power::Power>,interfaces:
 #[mod_api::horizon_part]
 impl BlockPart for MountedCable {}
 
+struct MountedPlacement;
+#[mod_api::horizon_part]
+impl BlockPart for MountedPlacement {
+    // Placing another part uses the face handler, never replacement of
+    // the entire carrier (which can contain patterns and upgrades).
+    fn can_be_replaced(&self, _: &dyn LevelHost, _: &mut CanBeReplacedEvent<'_>) -> Option<bool> {
+        Some(false)
+    }
+}
+
+#[derive(Default)]
+struct Geometry {
+    shapes: std::collections::HashMap<BlockEntityRef, u64>,
+    dirty: std::collections::HashSet<[i32;3]>,
+}
+static GEOMETRY: std::sync::LazyLock<std::sync::Mutex<Geometry>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(Geometry::default()));
+
+pub(crate) fn reset_geometry() { *GEOMETRY.lock().unwrap() = Geometry::default(); }
+
+pub(crate) fn flush_geometry(h:&mut dyn ClientHost) {
+    let sections = {
+        let mut g = GEOMETRY.lock().unwrap();
+        if g.dirty.is_empty() { return; }
+        // Limit work per frame without discarding changes in larger networks.
+        let sections: Vec<_> = g.dirty.iter().take(128).copied().collect();
+        for section in &sections { g.dirty.remove(section); }
+        sections
+    };
+    for section in sections { let _ = h.remesh_section(section,false); }
+}
+
 #[mod_api::horizon_part]
 impl BlockEntityPart for MountedCable {
+    fn block_entity_data_received(&self,h:&dyn ClientHost,e:&mut BlockEntityDataReceivedEvent<'_>) {
+        // Only invalidate terrain for a changed cover, part or cable family.
+        // Channel counts and monitor values use the block entity renderer.
+        let Some(pos) = e.entity.position(h) else {return};
+        let Some(data) = e.entity.data(h) else {return};
+        use std::hash::{Hash,Hasher};
+        let mut signature=std::collections::hash_map::DefaultHasher::new();
+        for face in Direction::ALL {
+            installed(&data,face).map(|k| k.index()).hash(&mut signature);
+            for name in [crate::facade::key(face),crate::api::part_key(face).to_owned()] {
+                if let Some(Tag::String(s))=data.get(&name.as_str().into()) {
+                    name.hash(&mut signature);
+                    s.to_string().ok().hash(&mut signature);
+                }
+            }
+        }
+        source_id(&data,MOUNTED).hash(&mut signature);
+        let shape=signature.finish();
+        let mut g=GEOMETRY.lock().unwrap();
+        if g.shapes.get(&e.entity)==Some(&shape) {return;}
+        if g.shapes.len()>=1024 {g.shapes.clear();}
+        g.shapes.insert(e.entity,shape);
+        if e.source==BlockEntityDataSource::UpdatePacket {
+            g.dirty.insert(pos.map(|x|x>>4));
+        }
+    }
+
     fn can_place_item(&self,event:&mut CanPlaceItemEvent<'_>)->Option<bool>{
         let slot=event.slot as usize;
         Some((slot>=66&&slot<86)||slot<66 && Direction::ALL.get(slot/11).is_some_and(|&face|matches!(installed(&event.entity.nbt,face),Some(Kind::Interface|Kind::Provider))))
@@ -435,7 +496,6 @@ impl BlockEntityPart for MountedCable {
         }
         crate::p2p::tick(host, level, event.pos, &event.entity.nbt);
         crate::parts::tick(host, level, event.pos, &event.entity.nbt);
-        let _source = CableTickGuard::enter(level,event.pos,&event.entity.nbt);
         let Some(tick) = level.game_time(host) else { return };
         if tick.rem_euclid(4)==0 {for face in Direction::ALL {if installed(&event.entity.nbt,face)==Some(Kind::Interface) {self.interfaces.queue_mount(level,event.pos,face);}}}
         let offset: i64 = event.pos.iter().map(|&i| i64::from(i)).sum();
@@ -459,6 +519,7 @@ impl BlockEntityPart for MountedCable {
             }
         }
         if Direction::ALL.into_iter().any(|f|installed(&event.entity.nbt,f)==Some(Kind::Provider)){crate::autocrafting::queue_provider(level,event.pos);}
+        let _source = CableTickGuard::enter(level,event.pos,&event.entity.nbt);
         let access = power::access_mounted(host, level, event.pos);
         if let Some((network, mask)) = access.as_ref() { crate::parts::tick_planes(host, level, event.pos, &event.entity.nbt, network, *mask); }
         buses::tick_mounts(host, level, event, tick, access.as_ref().map(|(network, active)| (network, *active)));

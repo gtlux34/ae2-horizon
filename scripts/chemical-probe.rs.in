@@ -1,5 +1,6 @@
 //! Test fixture only. Run in an isolated world.
 mod ports;
+mod service;
 use mod_api::*;
 use ports::{ME_RESOURCE_GRID, RESOURCE_PORT, ResourcePort};
 
@@ -49,13 +50,22 @@ const GAS: &str = "mekanism:oxygen";
 fn check_item_cell(h: &mut dyn ServerHost, level: LevelRef) -> Option<()> {
     let at = ItemPlace::BlockEntity { level, pos: [4,140,0], side: None, slot: 0 };
     let cell = at.capability(h, &ITEM_STORAGE)?;
-    // SDK 050b304 traps on ItemStorage::page in a Wasm consumer.
-    // Use known keys here. The native test covers pagination and stale slots.
+    // Cross the Wasm group boundary with an intentionally tiny page.
+    let service = service::ME_NETWORK.get(h)?;
+    if service.status(h, [4,140,0]).is_some() || service.status(h,[0,140,1]).is_none() { return None; }
     let resource = |id: &str| -> Option<ItemResource> {
         Some(ItemResource::of(&ItemStack::new(h.item_key(&Identifier::parse(id).ok()?)?, 1)?))
     };
     let stone = resource("minecraft:stone")?;
     let dirt = resource("minecraft:dirt")?;
+    let mut page = StoragePage::new(1).ok()?;
+    let next = cell.page(h, 0, &mut page).ok()??;
+    let first = page.entries().first()?.clone();
+    if next != 1 || cell.page(h, next, &mut page).ok()?.is_some() { return None; }
+    let second = page.entries().first()?.clone();
+    let rows = [first, second];
+    if !rows.contains(&(stone.clone(),41)) || !rows.contains(&(dirt.clone(),3)) { return None; }
+    if cell.page(h, u64::MAX, &mut page).ok()?.is_some() || !page.entries().is_empty() { return None; }
     if cell.amount(h, &stone) != Ok(41) || cell.amount(h, &dirt) != Ok(3)
         || cell.space_for(h, &stone) != Ok(0) { return None; }
     let moved: Result<_, ()> = h.transaction(|h, tx| Ok((

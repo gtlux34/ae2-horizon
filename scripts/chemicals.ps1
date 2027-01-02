@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([Parameter(Mandatory)][string]$Packages,
-    [string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-27-050b304")
+    [string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2027-01-01-0632bb9")
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-chem-"+[guid]::NewGuid().ToString('N')))
 $game=Join-Path $run game
@@ -65,7 +65,7 @@ try {
     Write-Host "Probe $report"
     $items=Get-ChildItem "$game/saves" -Recurse -Filter item-cell-test.txt | Get-Content
     if ($items -ne 'counts read only') {throw 'Independent ITEM_STORAGE probe failed'}
-    Write-Host 'PASS - item cell counts and refusal of external writes'
+    Write-Host 'PASS - network service, cell pages, exact counts and refusal of external writes'
     Check-Cell
     if ($report -ne 'saved=750') {throw 'Independent probe failed'}
     Control setblock -2 140 0 ae2:sky_stone_chest|Out-Null

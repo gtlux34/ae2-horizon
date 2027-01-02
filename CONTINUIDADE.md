@@ -1,5 +1,11 @@
 # Onde paramos no AE2 Horizon
 
+## Prévia 15 · 01/01/2027
+
+O alvo local é o SDK `0632bb9` e o Minecraft 26.4.1. O pacote antigo da Preview 14 desativa o grupo Wasm em `Registrar::provide_item_capability` nas nightlies b7fad5b e 0632bb9. Verifique o log após entrar no mundo e faça o teste de Drive com `scripts/smoke.ps1 -LoadOnly`. Os pacotes vinculados precisam do mesmo hash de AE2. Veja [BUILD.md](BUILD.md) e a [API 0.7](docs/API_07.md).
+
+Preserve o registro espacial e os limites de recuperação. Cada troca quântica opera entre duas células de itens e cobra energia local. Fabricação remota, teletransporte de jogadores e divisão de identidades de pilhas rastreadas ficam fora dessa operação.
+
 ## Prévia 14 · 30/12/2026
 
 Parta da `main` com `git pull --ff-only origin main`. O [relatório da auditoria](docs/AUDITORIA_14.md) e o [CSV com 3.044 entradas](docs/AUDITORIA_14.csv) detalham a referência [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7), a cobertura e as diferenças conhecidas. A 26.1.16-beta foi publicada depois para a linha 26.1.2. O launcher consultado é 0.2.163. O jogo local é a nightly fbf1ec3 de 29/12, Minecraft 26.4.1. Mantivemos o SDK 050b304 nesta compilação.

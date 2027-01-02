@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([string]$Package="$PSScriptRoot/../target/horizon-mod/ae2_horizon.hmod",
-[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-29-fbf1ec3")
+[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2027-01-01-0632bb9")
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-bridge-"+[guid]::NewGuid().ToString('N')))
 $game=Join-Path $run game
@@ -76,11 +76,8 @@ function Assert-Bridge([bool]$connected) {
     Control interact 7 110 4|Out-Null
     Control wait 12|Out-Null
     if ((Control screen).screen -ne 'container') { throw 'Terminal did not open' }
-    if($connected){
-        Assert-Items minecraft:emerald 1 300 326
-    }else{
-        Assert-Items minecraft:emerald 0 300 326
-    }
+    Assert-Items minecraft:emerald 1 300 326
+    Assert-Items minecraft:coal ([int]$connected) 300 326
 }
 $launch=Start-World
 try {
@@ -99,14 +96,14 @@ try {
     Control fill 6 110 3 8 110 3 ae2:fluix_glass_cable|Out-Null
     Control setblock 7 110 4 'ae2:crafting_terminal[facing=south]'|Out-Null
     In-Dimension minecraft:the_nether @('setblock',7,110,4,'ae2:drive[facing=south]')|Out-Null
-    In-Dimension minecraft:the_nether @('data','merge','block',7,110,4,'{Items:[{Slot:0b,id:"ae2:item_storage_cell_1k",count:1,components:{"minecraft:custom_data":{"ae2:cell":{k:["minecraft:emerald|0|0|"],a:[L;7L]}}}}]}')|Out-Null
+    In-Dimension minecraft:the_nether @('data','merge','block',7,110,4,'{Items:[{Slot:0b,id:"ae2:item_storage_cell_1k",count:1,components:{"minecraft:custom_data":{"ae2:cell":{k:["minecraft:emerald|0|0|","minecraft:coal|0|0|"],a:[L;7L,4L]}}}}]}')|Out-Null
     Control give minecraft:diamond 3 | Out-Null
     Assert-Bridge $true
     Write-Host 'PASS - remote stock'
     Click-Slot (Find-Slot minecraft:diamond 0 35) shift
     Control wait 12|Out-Null
     Assert-Items minecraft:diamond 3 0 35
-    Click-Slot 300 shift
+    Click-Slot (Find-Slot minecraft:emerald 300 326) shift
     Control wait 10|Out-Null
     Assert-Items minecraft:emerald 0 0 35
     $cell=In-Dimension minecraft:the_nether @('data','get','block',7,110,4)
@@ -121,7 +118,23 @@ try {
     Assert-Items minecraft:diamond 1 300 326
     $local=In-Dimension minecraft:overworld @('data','get','block',8,110,4)
     if ($local -notmatch 'minecraft:diamond' -or $local -notmatch '3L'){throw "Local deposit failed. $local"}
-    Write-Host 'PASS - remote stock is read only and the local drive accepts deposits'
+    Write-Host 'PASS - no local cell refuses remote moves and the local drive accepts deposits'
+    Click-Slot (Find-Slot minecraft:emerald 300 326) shift
+    Control wait 20|Out-Null
+    $local=In-Dimension minecraft:overworld @('data','get','block',8,110,4)
+    $far=In-Dimension minecraft:the_nether @('data','get','block',7,110,4)
+    if($local -notmatch 'minecraft:emerald' -or $local -notmatch '7L' -or $local -notmatch 'minecraft:diamond' -or $far -match 'minecraft:emerald' -or $far -notmatch 'minecraft:coal' -or $far -notmatch '4L'){throw "Bridge failed $local / $far"}
+    Assert-Items minecraft:emerald 0 0 35
+    Write-Host 'PASS - atomic quantum import, seven emeralds, unchanged player inventory'
+    Click-Slot (Find-Slot minecraft:emerald 300 326) 'shift right'
+    Control wait 16|Out-Null
+    $local=In-Dimension minecraft:overworld @('data','get','block',8,110,4)
+    $far=In-Dimension minecraft:the_nether @('data','get','block',7,110,4)
+    if ($local -match 'minecraft:emerald' -or $local -notmatch 'minecraft:diamond' -or $far -notmatch 'minecraft:emerald' -or $far -notmatch '7L' -or $far -notmatch '4L') {throw "Reverse transfer failed $local / $far"}
+    Click-Slot (Find-Slot minecraft:emerald 300 326) shift
+    Control wait 16|Out-Null
+    Assert-Items minecraft:emerald 0 0 35
+    Write-Host 'PASS - reverse transfer and second import'
     Control close|Out-Null
     In-Dimension minecraft:the_nether @('setblock',3,110,4,'minecraft:air') | Out-Null
     Assert-Bridge $false
@@ -144,4 +157,19 @@ try {
     if ((Control screen).screen -ne 'container'){throw 'Anchor panel did not stay open'}
     Control close|Out-Null
     Write-Host 'PASS - anchor panel'
+    Control give minecraft:stone 1 | Out-Null
+    Control give ae2:item_storage_cell_1k 1 | Out-Null
+    Control select 9 | Out-Null
+    Control interact 8 110 4 | Out-Null
+    Control wait 12 | Out-Null
+    Click-Slot (Find-Slot ae2:item_storage_cell_1k 0 35) shift
+    Control wait 8 | Out-Null
+    Assert-Items ae2:item_storage_cell_1k 2 300 309
+    Assert-Items ae2:item_storage_cell_1k 0 0 35
+    Click-Slot (Find-Slot minecraft:stone 0 35) shift
+    Control wait 8 | Out-Null
+    Assert-Items minecraft:stone 0 300 309
+    Assert-Items minecraft:stone 1 0 35
+    Control close | Out-Null
+    Write-Host 'PASS - Drive shift move, no duplicate and no invalid item'
 } finally {Stop-World $launch}

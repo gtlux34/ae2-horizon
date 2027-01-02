@@ -2,7 +2,7 @@
 # Launch a disposable local world without changing the player's mod list, options or saves.
 param(
     [string] $Package = "$PSScriptRoot/../target/horizon-mod/ae2_horizon.hmod",
-    [string] $Runtime = "$env:APPDATA/horizon-launcher/versions/nightly-2026-12-27-050b304",
+    [string] $Runtime = "$env:APPDATA/horizon-launcher/versions/nightly-2027-01-01-0632bb9",
     [string] $Minecraft = '26.4.1'
 )
 $ErrorActionPreference = 'Stop'

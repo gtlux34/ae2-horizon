@@ -8,7 +8,7 @@ import struct
 root = Path(__file__).resolve().parents[1] / "assets"
 prepared = os.environ.get("AE2_TEST_RESOURCES")
 if not prepared and os.environ.get("APPDATA"):
-    prepared = Path(os.environ["APPDATA"]) / "horizon-launcher/versions/nightly-2026-12-27-050b304/.local/horizon-client/26.4.1"
+    prepared = Path(os.environ["APPDATA"]) / "horizon-launcher/versions/nightly-2027-01-01-0632bb9/.local/horizon-client/26.4.1"
 if not prepared or not (Path(prepared) / "assets/minecraft").is_dir():
     raise SystemExit("Set AE2_TEST_RESOURCES to Horizon's prepared 26.4.1 directory")
 vanilla = Path(prepared) / "assets"
@@ -98,6 +98,13 @@ for panel in ("terminal", "crafting_terminal", "pattern_encoding_terminal", "pat
             for axis in (0, 1):
                 assert 0 < band["from"][axis] - light["from"][axis] < 0.1, name
                 assert 0 < light["to"][axis] - band["to"][axis] < 0.1, name
+
+# 26.4.1 reads a single condition object. Legacy arrays silently drop protection.
+for file in (root.parent / "data/ae2/loot_table").rglob("*.json"):
+    for pool in read(file).get("pools", []):
+        assert "conditions" not in pool and "functions" not in pool, file
+        if "condition" in pool:
+            assert isinstance(pool["condition"].get("type"), str), file
 
 gui = set()
 for file in (root.parent / "src").rglob("*.rs"):

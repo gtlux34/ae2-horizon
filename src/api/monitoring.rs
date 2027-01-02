@@ -321,6 +321,8 @@ impl MeResourceGrid for GridStatus {
 }
 
 pub(crate) fn register_grid_status(r: &mut dyn Registrar) {
+    r.declare_service(&ME_NETWORK);
+    r.provide_service(&ME_NETWORK, || Box::new(NetworkService));
     let block = r.block_key(crate::interface::BLOCK);
     r.block_capability(&ME_RESOURCE_GRID, &block, |_, at, _, be| {
         be.map(|_| Box::new(GridStatus(at)) as Box<dyn MeResourceGrid>)
@@ -328,4 +330,42 @@ pub(crate) fn register_grid_status(r: &mut dyn Registrar) {
     r.block_capability(&ME_GRID_STATUS, &block, |_, at, _, be| {
         be.map(|_| Box::new(GridStatus(at)) as Box<dyn MeGridStatus>)
     });
+}
+
+struct NetworkService;
+
+fn service_network(host: &mut dyn ServerHost, pos: Pos) -> Option<MeNetwork> {
+    let level = host.level(host.dimension())?;
+    if !storage::block_is(host, level, pos, crate::interface::BLOCK) { return None; }
+    network_at(host, level, pos)
+}
+
+fn plain_item(host: &dyn Host, id: &str) -> Option<AeKey> {
+    if id.len() > 256 || !id.contains(':') { return None; }
+    host.item_key(&Identifier::parse(id).ok()?)?;
+    Some(AeKey::item(id, "", 0, 0))
+}
+
+impl MeNetworkService for NetworkService {
+    fn status(&self, host: &mut dyn ServerHost, pos: Pos) -> Option<[i64; 3]> {
+        let net = service_network(host, pos)?;
+        Some([net.stored_energy(host), net.energy_capacity(host), i64::from(net.network.channels)])
+    }
+
+    fn count(&self, host: &mut dyn ServerHost, pos: Pos, id: &str) -> Option<i64> {
+        let key = plain_item(host, id)?;
+        Some(service_network(host, pos)?.amount(host, &key))
+    }
+
+    fn crafting(&self, host: &mut dyn ServerHost, pos: Pos, id: &str) -> Option<bool> {
+        let key = plain_item(host, id)?;
+        Some(service_network(host, pos)?.is_crafting(host, &key))
+    }
+
+    fn request(&self, host: &mut dyn ServerHost, pos: Pos, id: &str, amount: u32) -> bool {
+        if !(1..=65535).contains(&amount) || host.transaction_current().is_some() { return false; }
+        let Some(key) = plain_item(host, id) else { return false };
+        let Some(net) = service_network(host, pos) else { return false };
+        !net.is_crafting(host, &key) && net.request_crafting(host, &key, i64::from(amount), None).is_ok()
+    }
 }

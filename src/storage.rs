@@ -11,6 +11,7 @@ const CELL_KEY: &str = "ae2:cell";
 const CONFIG_KEY: &str = "ae2:cell_config";
 
 mod item_view;
+pub(crate) mod bridge;
 pub(crate) use item_view::register_item_view;
 
 pub(crate) fn block_is(host: &dyn Host, level: LevelRef, pos: [i32; 3], id: &str) -> bool {
@@ -202,17 +203,25 @@ fn read_entries(cell: &Tag) -> Option<CellContents> {
     if keys.len() != amounts.len() || keys.len() > 63 {
         return None;
     }
-    let mut contents = CellContents::default();
-    let mut seen = std::collections::HashSet::new();
+    let mut contents = CellContents {
+        keys: Vec::with_capacity(keys.len()), amounts: Vec::with_capacity(keys.len()), item_count: 0,
+    };
     for (entry, &amount) in keys.iter().zip(amounts) {
         let Tag::String(text) = entry else { return None };
         let key = parse_key(&text.to_string().ok()?)?;
-        if amount <= 0 || !seen.insert(key.clone()) {
+        if amount <= 0 {
             return None;
         }
         contents.keys.push(key);
         contents.amounts.push(amount);
         contents.item_count = contents.item_count.checked_add(amount)?;
+    }
+    // Compare borrowed keys only after the backing vector is complete.
+    if contents.keys.len() <= 6 {
+        if contents.keys.iter().enumerate().any(|(i,k)| contents.keys[..i].contains(k)) { return None; }
+    } else {
+        let mut seen = std::collections::HashSet::with_capacity(contents.keys.len());
+        if !contents.keys.iter().all(|k| seen.insert(k)) { return None; }
     }
     Some(contents)
 }
@@ -387,6 +396,18 @@ fn storage_hot_paths() {
     for (i, chunk) in keys.chunks(10).enumerate() {
         storage.network.mount(i as u64, (i % 8) as i32, Box::new(CreativeCell(chunk.to_vec())));
     }
+    let fresh = || {
+        let mut mounted = Storage { cells: Vec::new(), external: Vec::new(), network: NetworkStorage::new() };
+        for (i, chunk) in keys.chunks(10).enumerate() {
+            mounted.network.mount(i as u64, (i % 8) as i32, Box::new(CreativeCell(chunk.to_vec())));
+        }
+        mounted
+    };
+    let indexed = || fresh().unsorted_entries().into_iter().collect::<std::collections::HashMap<_, _>>();
+    let direct = || fresh().terminal_stock();
+    assert_eq!(indexed(), direct());
+    measure("fresh indexed display 2000", || { black_box(indexed()); });
+    measure("fresh direct display 2000", || { black_box(direct()); });
     assert_eq!(storage.unsorted_entries().len(), keys.len());
     measure("64 exact counts", || {
         for k in &keys[..64] { assert_eq!(storage.amount(black_box(k)), i64::from(i32::MAX)); }
@@ -432,7 +453,23 @@ fn amounts_span_multiple_creative_cells_without_u32_truncation() {
     for i in 0..3 {
         storage.network.mount(i,0,Box::new(CreativeCell(vec![key.clone()])));
     }
+    assert_eq!(storage.terminal_stock()[&key], 3 * i64::from(i32::MAX));
     assert_eq!(storage.amount(&key), 3 * i64::from(i32::MAX));
+}
+
+#[test]
+fn display_snapshot_matches_index_with_volatile_and_damage_variants() {
+    let mut storage = Storage { cells: Vec::new(), external: Vec::new(), network: NetworkStorage::new() };
+    let a = AeKey::item("minecraft:iron_pickaxe", "enchanted", 10, 250);
+    let b = AeKey::item("minecraft:iron_pickaxe", "", 20, 250);
+    let c = AeKey::item("minecraft:stone", "", 0, 0);
+    storage.network.mount(0, 1, Box::new(CreativeCell(vec![a.clone(), b.clone()])));
+    storage.network.mount_volatile(1, 0, Box::new(CreativeCell(vec![a.clone(), c.clone()])));
+    let snapshot = storage.terminal_stock();
+    assert_eq!(snapshot[&a], 2 * i64::from(i32::MAX));
+    assert_eq!(snapshot[&b], i64::from(i32::MAX));
+    assert_eq!(snapshot[&c], i64::from(i32::MAX));
+    assert_eq!(snapshot, storage.unsorted_entries().into_iter().collect());
 }
 
 #[test]
@@ -641,7 +678,7 @@ pub(crate) struct Storage {
 }
 
 impl Storage {
-    // Parked levels support reads, but refuse transactional slot writes.
+    // Cross-level transfers require a validated slot pair in bridge::exchange.
     // Return only counts: no writable mount may escape into a crafting plan.
     pub(crate) fn remote_stock(host:&mut dyn ServerHost, access:&crate::power::PoweredStorage) -> Vec<(AeKey,i64)> {
         if access.links.is_empty(){return Vec::new();}
@@ -659,7 +696,10 @@ impl Storage {
         }
         let mut storage=Self {cells:Vec::new(),external:Vec::new(),network:NetworkStorage::new()};
         Self::mount_drives(&mut storage,host,holders);
-        storage.unsorted_entries()
+        let stock = storage.display_counts();
+        let mut entries = Vec::with_capacity(stock.size());
+        entries.extend(stock.into_nonzero());
+        entries
     }
 
     fn mount_drives(storage:&mut Self,host:&mut dyn ServerHost,holders:impl IntoIterator<Item=(LevelRef,[i32;3])>){
@@ -771,9 +811,27 @@ impl Storage {
         self.network.stock().get(key)
     }
 
+    // A page is discarded after drawing. Building the extraction index here
+    // would copy every key and allocate a list of holders that nobody reads.
+    fn display_counts(&self) -> KeyCounter {
+        let mut stock = KeyCounter::new();
+        self.network.available_stacks(&mut stock);
+        stock
+    }
+
+    pub(crate) fn terminal_stock(&self) -> std::collections::HashMap<AeKey, i64> {
+        let stock = self.display_counts();
+        let mut entries = std::collections::HashMap::with_capacity(stock.size());
+        entries.extend(stock.into_nonzero());
+        entries
+    }
+
     pub(crate) fn unsorted_entries(&mut self) -> Vec<(AeKey, i64)> {
-        self.network.stock().iter().filter(|&(_, count)| count != 0)
-            .map(|(key, count)| (key.clone(), count)).collect()
+        let stock = self.network.stock();
+        let mut entries = Vec::with_capacity(stock.size());
+        entries.extend(stock.iter().filter(|&(_,count)| count!=0)
+            .map(|(key,count)| (key.clone(),count)));
+        entries
     }
 
     pub(crate) fn entries(&mut self) -> Vec<(AeKey, i64)> {
@@ -815,14 +873,17 @@ impl Storage {
     pub(crate) fn write(&mut self, host: &mut dyn ServerHost, tx: &Transaction) -> Result<Vec<BlockEntityRef>, ()> {
         let mut changed = Vec::new();
         for (id, cell) in self.cells.iter_mut().enumerate() {
-            let previous = cell.stack.clone();
             let Some(storage) = self.network.get_mut(id as u64) else { continue };
+            let previous;
             let mut contents = None;
             if let Some(addon) = storage.as_any().downcast_mut::<crate::api::AddonCell>() {
                 // An add-on's cell (api::CellHandler) saves itself into its stack.
+                previous = cell.stack.clone();
                 if !addon.0.persist(&*host, &mut cell.stack) { return Err(()); }
             } else {
                 let Some(saved) = storage.as_any().downcast_mut::<BasicCellInventory>().and_then(BasicCellInventory::persist) else { continue };
+                // Skip the component copy for every unmodified cell.
+                previous = cell.stack.clone();
                 write_inventory(&mut cell.stack, &saved)?;
                 contents = Some(saved);
             }

@@ -24,7 +24,7 @@ struct Session {
     crafting: bool,remote:Option<wireless::Handheld>,chest:bool,
     /// A portable cell's terminal: the held cell is the whole storage.
     portable: Option<crate::portable::Held>,
-    displayed: Vec<Option<AeKey>>,
+    displayed: Arc<[Option<AeKey>]>,
     query: Arc<Query>,
     view: View,
     items: Arc<Vec<Option<ItemStack>>>,
@@ -82,7 +82,7 @@ impl Terminals {
         let pattern_rows = if crafting { self.craft_heights.lock().unwrap().get(&uuid).copied().unwrap_or(3) } else { 0 };
         let mut session = Session {
             owner:uuid,window: 0, level, terminal: pos, powered: false, crafting,remote,portable,
-            chest:remote.is_none()&&portable.is_none()&&crate::storage::block_is(host,level,pos,crate::devices::CHEST), displayed: Vec::new(),
+            chest:remote.is_none()&&portable.is_none()&&crate::storage::block_is(host,level,pos,crate::devices::CHEST), displayed: Arc::default(),
             query: Arc::new(Query { compact, pattern_rows, ..Query::default() }), view: View::default(), items: Arc::default(),
         };
         let access = session.refresh_access(host,power);
@@ -163,6 +163,20 @@ impl Terminals {
             slot if slot < storage_slots => {
                 if slot >= session.visible_slots() { return; }
                 if let Some(network) = &access {
+                    if event.mode == QUICK_MOVE && !network.links.is_empty()
+                        && let Some(Some(key)) = session.displayed.get(slot)
+                        && key.key_type()==crate::core::KeyType::Items
+                        && let Some(row) = session.view.counts.iter().find(|row| usize::from(row.slot)==slot)
+                        && (row.remote_only || event.button==1)
+                    {
+                        let moved=crate::storage::bridge::exchange(host,session.level,network,key,!row.remote_only);
+                        if let Some(player)=host.player(event.uuid) {
+                            let text=if moved.is_some() { "gui.ae2.horizon.link.moved" } else { "gui.ae2.horizon.link.refused" };
+                            let _=player.action_bar(host,Text::translate(text,vec![Text::literal(moved.unwrap_or(0).to_string())]));
+                        }
+                        self.update(host,power,event.uuid,session,true);
+                        return;
+                    }
                     let mut storage = Storage::from_network(host, session.level, network);
                     if fluid_click(host,session.level,network,&mut storage,event,&cursor,session.displayed.get(slot).and_then(Option::as_ref)) {
                         self.update(host,power,event.uuid,session,true);
@@ -247,7 +261,7 @@ impl Terminals {
             let Some(player) = host.player(uuid) else { return; };
             session.query = Arc::new(Query { compact: query.compact, pattern_rows: query.pattern_rows, ..Query::default() });
             session.view = View::default();
-            session.displayed.clear();
+            session.displayed=Arc::default();
             let access = session.access(host,power);
             let items = session.view(host, access.as_ref());
             let window = if session.crafting || session.handheld() {
@@ -275,7 +289,7 @@ impl Terminals {
             }
             return;
         }
-        if terminal_view::changed_order(&session.query, &query) { session.displayed.clear(); }
+        if terminal_view::changed_order(&session.query, &query) { session.displayed=Arc::default(); }
         session.query = Arc::new(query);
         session.view.row = session.query.row.max(0);
         self.update(host, power, uuid, session, true);
@@ -286,6 +300,7 @@ impl Terminals {
     }
 
     pub(crate) fn refresh(&self, host: &mut dyn ServerHost, power: &Power, level: LevelRef) {
+        if self.sessions.lock().unwrap().is_empty() { return; }
         let Some(tick) = level.game_time(host).filter(|tick| tick % 4 == 0) else { return };
         // A payload callback can run while its player is temporarily swapped out of the
         // hub's menu table. Apply updates once the level is back in its ordinary tick.
@@ -343,7 +358,11 @@ impl Terminals {
 
     fn update(&self, host: &mut dyn ServerHost, power: &Power, uuid: u128, mut session: Session, force: bool) {
         let access = session.refresh_access(host,power);
-        let previous = session.view.clone();
+        // The session is already a snapshot. Keep only the view fields
+        // that stock_page reads, and reuse the old view for comparison.
+        let previous = std::mem::take(&mut session.view);
+        session.view.window = previous.window;
+        session.view.row = previous.row;
         let view = session.view(host, access.as_ref());
         if !force && view == *session.items && previous == session.view {
             if session.handheld() && let Some(current)=self.sessions.lock().unwrap().get_mut(&uuid)
@@ -462,7 +481,7 @@ impl Session {
     fn view(&mut self, host: &mut dyn ServerHost, access: Option<&PoweredStorage>) -> Vec<Option<ItemStack>> {
         self.powered = access.is_some();
         let (mut view, displayed) = stock_page(host, self.level, self.terminal, self.portable.is_none().then_some(self.owner), access, &self.query, self.visible_slots(), &mut self.view, &self.displayed);
-        self.displayed = displayed;
+        self.displayed = displayed.into();
         view.resize(self.storage_slots(), None);
         if self.crafting {
             if self.remote.is_some() && !self.powered {
@@ -546,8 +565,10 @@ fn remote_page_counts_match_repeated_local_samples() {
 pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], viewer:Option<u128>, access: Option<&PoweredStorage>,
     query: &Query, slots: usize, view: &mut View, previous: &[Option<AeKey>],
 ) -> (Vec<Option<ItemStack>>, Vec<Option<AeKey>>) {
-    let mut storage = access.map(|network| Storage::from_network(host, level, network));
-    let mut stock: HashMap<_, _> = storage.as_mut().map_or_else(Vec::new, Storage::unsorted_entries).into_iter().collect();
+    let (has_cells, mut stock) = access.map(|network| {
+        let storage = Storage::from_network(host, level, network);
+        (storage.has_cells(), storage.terminal_stock())
+    }).unwrap_or_default();
     let craftable: HashSet<_> = access.into_iter().flat_map(|network| crate::autocrafting::craftables(host, level, network)).collect();
     let remote = merge_remote(&mut stock, access.into_iter().flat_map(|net| Storage::remote_stock(host,net)));
     for key in &craftable { stock.entry(key.clone()).or_insert(0); }
@@ -570,7 +591,7 @@ pub(crate) fn stock_page(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 
     view.results = entries.len() as i32;
     view.last_row = entries.len().div_ceil(COLUMNS).saturating_sub(slots / COLUMNS) as i32;
     view.row = view.row.clamp(0, view.last_row);
-    view.status = match (access.is_some(), !remote.is_empty() || storage.as_ref().is_some_and(Storage::has_cells), entries.is_empty()) {
+    view.status = match (access.is_some(), !remote.is_empty() || has_cells, entries.is_empty()) {
         (false, _, _) if level.block_state(host, pos).is_some_and(|state| {
             state.property(&host.block_states(), "powered").ok().flatten() == Some("true")
                 && state.property(&host.block_states(), "with_channel").ok().flatten() == Some("false")
@@ -688,7 +709,8 @@ fn arrange(host: &dyn ServerHost, entries: HashMap<AeKey, i64>, query: &Query) -
     let search = query.search.trim().to_lowercase();
     let aliases: HashSet<_> = query.matching_ids.iter().copied().collect();
     let ranks: HashMap<_, _> = query.localized_order.iter().enumerate().map(|(rank, &id)| (id, rank)).collect();
-    let mut shown: Vec<_> = entries.into_iter().filter_map(|(key, count)| {
+    let mut shown = Vec::with_capacity(entries.len());
+    shown.extend(entries.into_iter().filter_map(|(key, count)| {
         if let Some(namespace) = search.strip_prefix('@')
             && !terminal_view::namespace(key.id()).contains(namespace) { return None; }
         let stack = if matches!(key.key_type(),crate::core::KeyType::Custom(_)){
@@ -700,7 +722,7 @@ fn arrange(host: &dyn ServerHost, entries: HashMap<AeKey, i64>, query: &Query) -
             .map_or_else(|| terminal_view::default_name(key.id(), |key| host.translate(key)), |text| text.render(host))
             .to_lowercase();
         let protocol_id = if aliases.is_empty() && ranks.is_empty() { None } else { terminal_view::item_registry_id(host, key.id()) };
-        let matches = search.starts_with('@') || {
+        let matches = search.is_empty() || search.starts_with('@') || {
             name.contains(&search) || key.id().contains(&search)
                 || matches!(key.key_type(),crate::core::KeyType::Custom(kind) if kind.contains(&search)||crate::api::resource_type(kind).is_some_and(|t|t.unit.to_lowercase().contains(&search)))
                 || key.id().replace('_', " ").contains(&search)
@@ -708,7 +730,7 @@ fn arrange(host: &dyn ServerHost, entries: HashMap<AeKey, i64>, query: &Query) -
         };
         let localized_rank = protocol_id.and_then(|id| ranks.get(&id)).copied().unwrap_or(usize::MAX);
         matches.then_some(Entry { key, count, stack, name, localized_rank })
-    }).collect();
+    }));
     shown.sort_unstable_by(|a, b| {
         let by_name = || a.localized_rank.cmp(&b.localized_rank).then_with(|| a.name.cmp(&b.name));
         let primary = match query.order {

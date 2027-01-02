@@ -352,14 +352,14 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef) {
                     }
                     Some(area)
                 });
-                let clear = region.filter(|r| clear_box(host,level,r.min.map(|v|v+1),r.inner_size()));
+                let clear = region.filter(|r| native(&dimension) || clear_box(host,level,r.min.map(|v|v+1),r.inner_size()));
                 if let Some(area) = clear {
                     if r.clear.is_some_and(|bounds| bounds != (area.min,area.max)) {
                         release(host,&r);
                         status(&r,"bounds_changed");
                         continue;
                     }
-                    if r.clear.is_none() {
+                    if r.clear.is_none() && r.age == 0 {
                         let mut chunks = chunks_of(area.min,area.max);
                         chunks.push([r.pos[0].div_euclid(16),r.pos[2].div_euclid(16)]);
                         chunks.sort_unstable();
@@ -371,12 +371,24 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef) {
                             }
                         }
                     }
-                    // Opening a level is distinct from requesting its chunks. The
-                    // server resolves an unvisited dimension through execute in.
-                    if r.clear.is_none() {
-                        if host.level(LEVEL).is_none() {
-                            host.commands().run_command("execute in ae2_horizon:spatial_storage run forceload query");
+                    // Opening an unvisited dimension synchronously can exceed
+                    // the Wasm tick budget. Let the server resolve it next tick,
+                    // then take the transient ticket once the level exists.
+                    if r.clear.is_none() && host.level(LEVEL).is_none() {
+                        if r.age == 0 {
+                            schedule_open(host);
                         }
+                        if r.age >= WAIT {
+                            release(host, &r);
+                            status(&r, "timeout");
+                            continue;
+                        }
+                        r.age += 1;
+                        keep.push(r);
+                        continue;
+                    }
+                    if r.clear.is_none() {
+                        r.age = 0;
                         let wake = host.level(LEVEL).and_then(|l| l.chunk_ref(host,[0,0]));
                         if let (Some(c),Some(&tickets)) = (wake,TICKETS.get()) {
                             if c.set_transient_forced(host,tickets,r.operation,true,false) {
@@ -408,6 +420,10 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef) {
         }
         QUEUE.lock().unwrap().extend(keep);
     }
+}
+
+fn schedule_open(host: &mut dyn ServerHost) {
+    host.commands().run_command("schedule function ae2:open_spatial_storage 1t replace");
 }
 
 fn chunks_of(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 2]> {
@@ -445,8 +461,8 @@ fn run_queue(host: &mut dyn ServerHost, storage: LevelRef) {
 
 enum Step { Wait, Done, Staged }
 
-// Horizon permits writes only while that dimension is active. Stage the plot
-// in its own tick, then commit the port, AE and source on the source tick.
+// Stage the frame in its own level. Native exchanges run on the global
+// server tick. The fallback commits on the source tick.
 // Keep one transfer in flight to prevent a second cell seeing a partial plot.
 static ACTIVE: Mutex<Option<Transition>> = Mutex::new(None);
 
@@ -467,7 +483,84 @@ impl Transition {
     }
 }
 
-enum Phase { Plot, Source, UndoSource, UndoPlot, Recover(bool) }
+enum Phase { Plot, Exchange, Source, UndoSource, UndoPlot, Recover(bool) }
+
+// The global server callback acts in the overworld. Other dimensions
+// need their home tick for charging and use the original block-only path.
+fn native(dim: &str) -> bool { dim == "minecraft:overworld" }
+
+pub(crate) fn exchange_pending(host: &mut dyn ServerHost) {
+    let mut job = {
+        let mut active = ACTIVE.lock().unwrap();
+        if !matches!(active.as_ref().map(|j| &j.phase), Some(Phase::Exchange)) { return; }
+        active.take().unwrap()
+    };
+    let r = &job.request;
+    let mut rollback_failed = false;
+    let outcome = (|| -> Result<(), RegionExchangeError> {
+        use RegionExchangeError as E;
+        let fail = E::Unsupported;
+        if host.dimension() != r.dimension { return Err(fail); }
+        let home = host.level(&r.dimension).ok_or(E::Stale)?;
+        let plot = host.level(LEVEL).ok_or(E::Stale)?;
+        let (id, size) = plot_info(&job.output).ok_or(fail)?;
+        let dest = plot_origin(id);
+        let grid = crate::power::spatial_network(host,home,r.pos).ok_or(fail)?;
+        let area = grid.region.filter(|a|a.valid && Some((a.min,a.max))==r.clear).ok_or(fail)?;
+        let src = area.min.map(|v| v+1);
+        let port = host.block_entity(home,r.pos).ok_or(fail)?;
+        if !outside(&grid.nodes,area) || grid.storage.energy(host)<area.power
+            || port.item_slot(host,0).ok().flatten().as_ref()!=Some(&job.input)
+            || port.item_slot(host,1).ok()!=Some(None)
+            || !job.plot.changes[..job.plot.written].iter().all(|c|journal::matches(host,c,true))
+        { return Err(fail); }
+        // Re-scan even equal pairs: a protected block could have been
+        // introduced after writing the recovery record.
+        let frame = host.block_key(MATRIX_FRAME).and_then(|k|host.block_state_default(k)).ok_or(fail)?;
+        let check = Swap::plan(host,home,src,plot,dest,size,frame,job.original_table.is_some()).ok_or(fail)?;
+        let mut a = job.source.changes.iter();
+        let mut b = job.plot.changes[job.plot.written..].iter();
+        for change in check.changes {
+            let expected = if change.level==home { a.next() } else { b.next() };
+            if expected.is_none_or(|old|old.pos!=change.pos || old.before!=change.before || old.after!=change.after) {
+                return Err(fail);
+            }
+        }
+        if a.next().is_some() || b.next().is_some() {return Err(fail);}
+        if job.original_table.is_some() && plot.region_occupied(host,dest,size)? { return Err(E::Occupied); }
+        home.exchange_region(host,src,plot,dest,size)?;
+        let paid: Result<(),()> = host.transaction(|h,tx| {
+            if port.item_slot(h,0).ok().flatten().as_ref()!=Some(&job.input)
+                || port.item_slot(h,1).ok()!=Some(None)
+                || !grid.storage.pay_ae(h,tx,area.power)
+                || port.set_item_slot(h,tx,0,None)!=Ok(true)
+                || port.set_item_slot(h,tx,1,Some(job.output.clone()))!=Ok(true) { return Err(()); }
+            Ok(())
+        });
+        if paid.is_err() {
+            // Never replay individual blocks over entities or pending ticks.
+            if home.exchange_region(host,src,plot,dest,size).is_err() {
+                rollback_failed = true;
+                return Err(E::IdentityConflict);
+            }
+            return Err(fail);
+        }
+        Ok(())
+    })();
+    match outcome {
+        Ok(()) => {
+            job.source.written=job.source.changes.len();
+            job.source.notify(host);
+            status(r,"complete"); journal::finish(host,r); release(host,r); return;
+        }
+        Err(_) if rollback_failed => {journal::conflict(host,r);return;}
+        Err(RegionExchangeError::NotLoaded | RegionExchangeError::Busy) if r.age < WAIT => {
+            job.request.age+=1;
+        }
+        Err(err) => { status(r,match err {RegionExchangeError::Occupied=>"occupied", RegionExchangeError::Unsupported=>"unsupported", _=>"exchange_refused"}); job.phase=Phase::UndoPlot; }
+    }
+    *ACTIVE.lock().unwrap()=Some(job);
+}
 
 fn advance(host: &mut dyn ServerHost, current: LevelRef) {
     let Some(mut job) = ACTIVE.lock().unwrap().take() else { return; };
@@ -507,8 +600,15 @@ fn advance(host: &mut dyn ServerHost, current: LevelRef) {
         Phase::Plot if host.dimension()==LEVEL=>{
             let staged=host.transaction(|host,_|{
                 let (id,size)=plot_info(&job.output).ok_or(())?;
-                if !clear_box(host,current,plot_origin(id),size){return Err(());}
-                if !journal::batch(host,&mut job.plot)?{return Ok(false);}
+                let limit = if native(&r.dimension) {
+                    // The shell is outside the exchange. The two interiors must
+                    // remain untouched until the server takes both regions.
+                    job.plot.changes.len().checked_sub(job.source.changes.len()).ok_or(())?
+                } else {
+                    if !clear_box(host,current,plot_origin(id),size){return Err(());}
+                    job.plot.changes.len()
+                };
+                if !journal::batch(host,&mut job.plot,limit)?{return Ok(false);}
                 if let Some(mut table)=job.original_table.clone(){
                     table.insert(id.to_string().as_str().into(),Tag::IntArray(size.to_vec()));
                     table.insert("next".into(),Tag::Int(id.checked_add(1).ok_or(())?));
@@ -517,7 +617,7 @@ fn advance(host: &mut dyn ServerHost, current: LevelRef) {
                 Ok(true)
             });
             match staged{
-                Ok(true)=>{status(r,"checking_source");job.phase=Phase::Source;}
+                Ok(true)=>{status(r,"checking_source");job.phase=if native(&r.dimension) { Phase::Exchange } else { Phase::Source };}
                 Ok(false)=>status(r,"writing_plot"),
                 Err(())=>job.phase=Phase::UndoPlot,
             }
@@ -597,6 +697,7 @@ fn step(host: &mut dyn ServerHost, storage: LevelRef, request: &mut Request) -> 
     let Some((min,max_corner)) = request.clear else {return Step::Wait;};
     let size = std::array::from_fn(|i| max_corner[i]-min[i]-1);
     status(request,"cell_size");
+    if !native(&request.dimension) && size.iter().product::<i32>() > 8192 { return Step::Done; }
     if !fits(size, max) || request.dimension == LEVEL || cell.count() != 1 { return Step::Done; }
     status(request,"plot_registry");
     let Some(table) = plots(host) else { return Step::Done };
@@ -623,7 +724,7 @@ fn step(host: &mut dyn ServerHost, storage: LevelRef, request: &mut Request) -> 
         if !c.loaded(host) { ready=false; }
     }
     if !ready { return Step::Wait; }
-    if !clear_box(host,storage,origin,size) { status(request,"plot_busy"); return Step::Done; }
+    if !native(&request.dimension) && !clear_box(host,storage,origin,size) { status(request,"plot_busy"); return Step::Done; }
     let Some(frame) = host.block_key(MATRIX_FRAME).and_then(|k| host.block_state_default(k)) else { return Step::Done };
     let Some(output) = with_plot(cell.clone(), id, size) else { return Step::Done };
     let Some(mut swap) = Swap::plan(host,level,src_min,storage,origin,size,frame,known.is_none())
@@ -654,8 +755,8 @@ pub(crate) fn shell(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 3]> {
 // or level changes. Read both sides before the first write and keep an undo list.
 type Pos = [i32; 3];
 // Allow longer sparse regions without increasing the synchronous write budget.
-const MAX_VOLUME: i32 = 8192;
-const MAX_SWAPS: usize = 4096;
+const MAX_VOLUME: i32 = 32_768;
+const MAX_SWAPS: usize = 4096; // journal budget, independent of the SDK box limit
 
 fn outside(nodes: &[Pos], region: Region) -> bool {
     !nodes.iter().any(|p| (0..3).all(|i| region.min[i] < p[i] && p[i] < region.max[i]))
@@ -714,8 +815,7 @@ impl Image {
 }
 
 struct Change { level: LevelRef, pos: Pos, before: Image, after: Image }
-// A cross-level teleport can report success after a cancellation, while a
-// parked level cannot resolve the new handle. Refuse occupied regions.
+// Legacy block-only transfers and recovery require an empty box.
 fn clear_box(host: &dyn Host, level: LevelRef, min: Pos, size: Pos) -> bool {
     let max = std::array::from_fn(|i| f64::from(min[i]+size[i]));
     level.entities_in(host, min.map(f64::from), max).is_some_and(|list| list.is_empty())
@@ -745,9 +845,9 @@ impl Swap {
             let left = Image::read(host, a, pa)?;
             let right = Image::read(host, b, pb)?;
             if fresh && !host.block_states().is_air(right.state)? { return None; }
-            if left.state == right.state && left.data == right.data { continue; }
             if [left.state, right.state].into_iter().any(|s|
                 s == frame || host.block_states().destroy_speed(s).is_none_or(|v| v < 0.)) { return None; }
+            if left == right { continue; }
             swaps+=1;
             if swaps>MAX_SWAPS{return None;}
             plan.changes.push(Change { level: a, pos: pa, before: left.clone(), after: right.clone() });
@@ -1065,7 +1165,9 @@ mod tests {
         assert!(fits([16;3],16));
         assert!(fits([128,4,8],128));
         assert!(fits([128,8,8],128));
-        assert!(!fits([128,8,9],128));
+        assert!(fits([128,8,9],128));
+        assert!(fits([128,16,16],128));
+        assert!(!fits([128,16,17],128));
         assert!(!fits([128;3],128));
         assert!(!fits([2,2,3],2));
         assert!(!fits([0,2,2],16));

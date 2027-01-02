@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([string]$Package="$PSScriptRoot/../target/horizon-mod/ae2_horizon.hmod",
-[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-29-fbf1ec3")
+[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2027-01-01-0632bb9")
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-cable-"+[guid]::NewGuid().ToString('N')))
 $game=Join-Path $run game
@@ -109,6 +109,11 @@ try {
     Control wait 30 | Out-Null
     Control screenshot "$run/mounted.png" | Out-Null
     Assert-Block 1 0 'ae2:mounted_fluix_glass_cable[powered=true,east=true,west=true]'
+    Control setblock 4 140 0 ae2:cyan_covered_cable | Out-Null
+    Control command setblock 4 140 0 air destroy | Out-Null
+    Control wait 3 | Out-Null
+    $drop = Control command execute positioned 4.5 140.5 0.5 if entity '@e[type=item,distance=..2,nbt={Item:{id:"ae2:cyan_covered_cable",count:1}}]' run say CABLE-DROP
+    if (($drop.chat -join '') -notmatch 'CABLE-DROP') { throw "Missing covered cable drop" }
     if ($errorsFound.Count) { throw ($errorsFound -join [Environment]::NewLine) }
     Write-Host 'PASS - five cable types, removal, dense rejection and mounted terminal'
 } finally { Stop-World $launch }

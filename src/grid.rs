@@ -825,6 +825,25 @@ impl<S: MeStorage> NetworkStorage<S> {
     fn insert_stored(&mut self, what: &AeKey, amount: i64, mode: Actionable) -> i64 {
         self.ensure_index();
         let mut remaining = amount;
+        // Mounted ids normally identify one storage. Walk those groups directly:
+        // no temporary id lists and no second lookup for each simulated insert.
+        // Keep the historical last-place rule when ids are shadowed.
+        if self.places.len() == self.mounts.values().map(Vec::len).sum::<usize>() {
+            let mut changed = Vec::new();
+            'priority: for group in self.mounts.values_mut() {
+                for preferred in [true, false] {
+                    for (id, store) in group.iter_mut() {
+                        if remaining <= 0 { break 'priority; }
+                        if store.is_preferred_for(what) != preferred { continue; }
+                        let n = store.insert(what, remaining, mode);
+                        remaining -= n;
+                        if n != 0 && mode == Actionable::Modulate { changed.push((*id,n)); }
+                    }
+                }
+            }
+            for (id,n) in changed { self.count(id,what,n); }
+            return amount - remaining;
+        }
         let groups: Vec<Vec<u64>> = self.mounts.values().map(|list| list.iter().map(|(id, _)| *id).collect()).collect();
         for group in groups {
             for preferred in [true, false] {

@@ -87,7 +87,10 @@ pub(crate) fn reset() { LIGHTS.lock().unwrap().clear(); }
 pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, data: &Compound) {
     let light = light_of(data);
     let key = (host.dimension(), pos);
-    let old = LIGHTS.lock().unwrap().insert(key, light);
+    let old = {
+        let mut lights=LIGHTS.lock().unwrap();
+        if light==0 { lights.remove(&key) } else { lights.insert(key, light) }
+    };
     if old.unwrap_or(0) != light { let _ = level.check_light(host, pos); }
 }
 

@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 param([switch]$NamedPress,[string]$Probe="",[string]$Package="$PSScriptRoot/../target/horizon-mod/ae2_horizon.hmod",
-[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2026-12-27-050b304")
+[string]$Runtime="$env:APPDATA/horizon-launcher/versions/nightly-2027-01-01-0632bb9")
 $ErrorActionPreference='Stop'
 $run=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ae2-p13-"+[guid]::NewGuid().ToString('N')))
 $game=Join-Path $run game

@@ -10,11 +10,9 @@
         }
       ],
       "rolls": 1,
-      "conditions": [
-        {
-          "type": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ]
 }

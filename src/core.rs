@@ -435,11 +435,14 @@ impl Variants {
         }
     }
 
-    fn iter(&self) -> Box<dyn Iterator<Item = (&AeKey, i64)> + '_> {
-        match self {
-            Self::Unordered(m) => Box::new(m.iter().map(|(k, v)| (k, *v))),
-            Self::Fuzzy(m) => Box::new(m.iter().map(|(k, v)| (&k.1, *v))),
-        }
+    fn iter(&self) -> impl Iterator<Item = (&AeKey, i64)> + '_ {
+        // One branch per primary key, no heap allocation per variant map.
+        let (plain, fuzzy) = match self {
+            Self::Unordered(m) => (Some(m), None),
+            Self::Fuzzy(m) => (None, Some(m)),
+        };
+        plain.into_iter().flatten().map(|(k,v)| (k,*v))
+            .chain(fuzzy.into_iter().flatten().map(|(k,v)| (&k.1,*v)))
     }
 
     fn values_mut(&mut self) -> Box<dyn Iterator<Item = &mut i64> + '_> {
@@ -588,6 +591,18 @@ impl KeyCounter {
     /// Every entry, zeros included.
     pub fn iter(&self) -> impl Iterator<Item = (&AeKey, i64)> + '_ {
         self.lists.values().flat_map(Variants::iter)
+    }
+
+    /// Consume a one-shot display snapshot without copying each component key.
+    pub(crate) fn into_nonzero(self) -> impl Iterator<Item = (AeKey, i64)> {
+        self.lists.into_values().flat_map(|variants| {
+            let (plain, fuzzy) = match variants {
+                Variants::Unordered(m) => (Some(m), None),
+                Variants::Fuzzy(m) => (None, Some(m)),
+            };
+            plain.into_iter().flatten()
+                .chain(fuzzy.into_iter().flatten().map(|(k, n)| (k.1, n)))
+        }).filter(|(_, n)| *n != 0)
     }
 
     pub fn key_set(&self) -> HashSet<AeKey> {
@@ -847,7 +862,7 @@ impl BasicCellInventory {
         let mut inv = Self {
             cell,
             max_item_types,
-            stored: HashMap::new(),
+            stored: HashMap::with_capacity(saved.keys.len().min(63)),
             stored_item_types: saved.amounts.len() as i64,
             stored_item_count: saved.item_count,
             partition_list,

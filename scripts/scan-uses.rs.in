@@ -7,7 +7,7 @@ fn main() {
     let entry = mod_surface::child::child_entry();
     let a: Vec<_> = std::env::args().collect();
     let surface = Surface::read(&fs::read(&a[1]).unwrap()).unwrap();
-    let input = mod_source::mod_uses::read(Path::new(&a[2])).unwrap();
+    let input = horizon_mod_package::scan::read_mod_input(Path::new(&a[2])).unwrap();
     assert_eq!(input.game_code, Default::default());
     let manifest = ManifestFacts {
         names: input.manifest_names,

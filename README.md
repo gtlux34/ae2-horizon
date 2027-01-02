@@ -1,6 +1,14 @@
 # Applied Energistics 2 para Horizon
 
-Prévia `0.8.7-preview.14` para Horizon [Nightly fbf1ec3](https://github.com/horizon-rust/horizon/commit/fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6), compilada com o SDK [050b304](https://github.com/horizon-rust/horizon/commit/050b30414bdb49c022cc73e0bcdee6af25f6ea6a) de 27/12/2026, Minecraft 26.4.1. A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+Prévia `0.8.7-preview.15` para Horizon Nightly de 01/01/2027, Minecraft 26.4.1, com o [SDK 0632bb9](https://github.com/horizon-rust/horizon/releases/tag/sdk-0632bb989214233e82dcd837950a521c15d97d02). A referência para esta linha do jogo é o [AE2 NeoForge 26.4.1-alpha](https://modrinth.com/mod/ae2/version/4pgZQmq7). Atualize o jogo antes de substituir o pacote antigo. Deixe apenas uma versão do AE2 em `horizon-mods`.
+
+## Preview 15
+
+- Recompilamos o AE2 e os addons vinculados com o novo SDK e o linker Wasm do Horizon. Atualize cliente, servidor e addons juntos. A Preview 14 pode aparecer instalada mesmo após o Horizon ter interrompido o mod durante o carregamento.
+- O ME Drive aceita uma célula por vez com Shift. O terminal transfere itens entre células comuns por uma ponte quântica energizada. Veja os controles abaixo.
+- O armazenamento espacial no Overworld usa a troca de regiões do Horizon. Baús, entidades compatíveis e atualizações agendadas de blocos e fluidos acompanham a região. Faça backup antes de testar em um mundo importante.
+- A [API 0.7](docs/API_07.md) oferece um serviço para consultar redes e solicitar fabricação por uma Interface ME. Outros módulos Wasm podem consultar páginas de uma célula de itens.
+- Reduzimos as cópias de componentes e as alocações no terminal, o trabalho para simular inserções e as atualizações visuais de cabos e Drives vazios.
 
 ## Preview 14
 
@@ -34,8 +42,8 @@ Padrões com recursos personalizados ficam bloqueados até existir entrega exata
 - **Acesso a Padrões** — alterne entre visíveis, com espaço ou todos. O provedor que recebe o último padrão permanece na sessão. A busca inclui nomes traduzidos conforme o idioma disponível ao servidor. O cache pertence à sessão e distingue os componentes do padrão.
 - **Ferramentas** — use uma faca de quartzo, digite um nome, selecione uma barra do inventário e retire a prensa. O Plano de Aniquilação conserva encantamentos por face. O Canhão de Matéria também funciona em ejetores. A tinta colore ovelhas sem causar dano. A munição comum pode atravessar vários blocos conforme a resistência.
 - **Aparência** — os pilares espaciais distinguem eixos, pontas e centro. As tampas dos baús de pedra do céu se movem. O aplicador mostra a tinta e o cartão de memória mostra a frequência P2P. O ícone da fachada reconhece 346 materiais e usa pedra nos demais. A bancada e os barramentos reposicionam os slots ao mudar a escala.
-- **Mundos** — a TNT pequena acelera ao cair e conserva o pavio. O armazenamento espacial aceita até 8.192 posições com até 4.096 pares diferentes. Preserve o registro de recuperação. Entidades e escrita quântica entre dimensões continuam desativadas. O avanço de exploração exige entrada real na dimensão espacial.
-- **Compatibilidade** — instale o ME Requester Lite recompilado junto com o AE2. A revisão 13.2 requer o SDK 050b304 para consultar células via `ITEM_STORAGE`.
+- **Mundos** — No Overworld a região espacial pode ter até 32.768 posições e 4.096 pares diferentes, sujeita aos limites do SDK e do registro de recuperação. A troca recusa jogadores, recipientes abertos e ocupantes incompatíveis. Em outras dimensões o limite continua em 8.192 posições e as áreas devem estar livres. Preserve o registro de recuperação.
+- **Compatibilidade** — Instale o ME Requester Lite compilado junto com o AE2.
 
 ## Correções da prévia 12.1
 
@@ -46,7 +54,7 @@ O jogo fornece a textura de base dos três pós. O pacote define as cores e os p
 ## Como usar a ponte quântica
 
 - **Ponte quântica** — monte dois anéis de 3×3, com oito blocos e uma câmara no centro de cada um. Coloque uma singularidade do mesmo par em cada câmara. Mantenha as duas pontas carregadas e energizadas. Uma terceira ponta com a mesma frequência impede o pareamento.
-- **Consulta entre dimensões** — passe o mouse sobre um item no terminal para ver o estoque das unidades e dos baús ME da outra ponta. O indicador **R** identifica itens disponíveis apenas na rede remota. Quando as duas redes têm o mesmo item, o número no ícone corresponde à rede local. Apenas o estoque local pode ser movimentado ou usado em pedidos entre dimensões. Na mesma dimensão, a ponte continua unindo as redes.
+- **Itens entre dimensões** — O indicador **R** marca um tipo disponível apenas na rede remota. Use Shift + clique esquerdo nesse item para trazê-lo a uma célula local. Use Shift + clique direito em uma linha local para enviá-lo. Cada clique move até uma pilha entre células comuns de itens em Drives ou baús ME. Passe o mouse para ver o estoque remoto. Quando há itens nas duas redes, o número do ícone é local. Retire os itens da rede local antes de usá-los no inventário. A fabricação usa o estoque local. Na mesma dimensão, a ponte continua unindo as redes.
 - **Âncora espacial** — use a mão vazia para abrir o mapa de 11×11 chunks. O centro dourado marca a âncora e os quadrados verdes mostram os chunks mantidos carregados ao redor. O painel informa o total de chunks, os nós e o consumo. Agache-se ao usar para destacar os cantos no mundo.
 
 ## Outros recursos
@@ -54,14 +62,14 @@ O jogo fornece a textura de base dos três pós. O pacote define as cores e os p
 - **CPU de fabricação** — com a CPU ociosa, use um componente de célula de 1k a 256k, um processador de engenharia ou um monitor de armazenamento. Troque a peça com outro componente. Agache e clique com a mão vazia para retirar a melhoria. Reserve espaço no inventário.
 - **Certus** — jogue um cristal carregado na água com pó de Certus para obter dois cristais. Com um bloco de quartzo do AE2, faça um bloco germinante danificado. Repita com o bloco danificado e depois com o lascado até chegar ao imperfeito.
 - **Cartões e células** — na grade, combine o item e cartões compatíveis. Use o item sozinho para retirar o primeiro cartão. A carga pode cair ao retirar um cartão de energia. Para ampliar uma célula, combine-a com um componente maior e recolha o anterior.
-- **Padrões** — o terminal respeita os slots dos provedores de addons e divide listas longas em linhas de nove. A rede pode indexar mais de 256 padrões. O máximo por pedido na Preview 14 é 65.535 unidades. O limite de 256 linhas do plano aparece como aviso.
+- **Padrões** — o terminal respeita os slots dos provedores de addons e divide listas longas em linhas de nove. A rede pode indexar mais de 256 padrões. O máximo por pedido na Preview 15 é 65.535 unidades. O limite de 256 linhas do plano aparece como aviso.
 - **Canais** — edite `config/ae2_horizon/channels.txt` no servidor ou na pasta de jogo local antes de abrir o mundo. Use `DEFAULT`, `X2`, `X3`, `X4` ou `INFINITE`. Valores inválidos usam o padrão.
 - **Progresso** — as metas de 8, 128 e 2.048 canais são verificadas ao abrir o terminal ou consultar a ferramenta de rede. Há 25 avanços principais e 381 desbloqueios de receitas.
 - **Âncora e TNT** — use a mão vazia na âncora para ver chunks e gasto por tick. A TNT acesa desce um bloco a cada quatro ticks se houver ar embaixo.
 
 Ao atualizar um mundo, escolha a opção de backup quando o Horizon avisar da mudança de versão. Para extensões, consulte as mudanças da [API 0.4](docs/API_04.md).
 
-A [API 0.6.0](docs/API_06.md) liga aos barramentos e terminais os recursos que outros mods já expõem. A [API 0.5.0](docs/API_05.md) oferece células e portas de recursos personalizados. A [API 0.4.0](docs/API_04.md) acrescenta uma consulta de energia, canais e estoque de itens simples pela Interface ME para addons independentes. A API vinculada permite acompanhar estoque, energia e pedidos de fabricação, escolher uma CPU e criar células, cartões e barramentos. Há um [exemplo completo](examples/ae2_lab) e um [guia em português e inglês](docs/ADDON_API.md).
+A [API 0.7.0](docs/API_07.md) adiciona o serviço de rede. A [API 0.6.0](docs/API_06.md) liga aos barramentos e terminais os recursos que outros mods já expõem. A [API 0.5.0](docs/API_05.md) oferece células e portas de recursos personalizados. A [API 0.4.0](docs/API_04.md) acrescenta uma consulta de energia, canais e estoque de itens simples pela Interface ME para addons independentes. A API vinculada permite acompanhar estoque, energia e pedidos de fabricação, escolher uma CPU e criar células, cartões e barramentos. Há um [exemplo completo](examples/ae2_lab) e um [guia em português e inglês](docs/ADDON_API.md).
 
 **Se usar o ME Requester Lite**, instale o pacote compilado junto com esta versão do AE2. Um pacote de outra compilação pode ser recusado mesmo com a versão correta no nome. Coloque o bloco `me_requester_lite:requester` na rede ME com energia e um canal disponível. Clique com o botão direito segurando a quantidade desejada de um item. Com a mão vazia, clique de novo para consultar o estado. Para testar, configure oito tábuas de carvalho e guarde três troncos na rede. Com o padrão, provedor, montador e CPU disponíveis, devem sobrar um tronco e oito tábuas. O exemplo é um mod separado de [Thomas Tse](https://github.com/thomasxd24/ae2-horizon-me-requester-lite).
 
@@ -72,7 +80,9 @@ A [API 0.6.0](docs/API_06.md) liga aos barramentos e terminais os recursos que o
 3. Coloque uma Célula de Armazenamento Espacial de capacidade suficiente na entrada. Deixe a saída livre e aplique um pulso de redstone. Aguarde o carregamento dos chunks. A célula formatada sai com o número de série e as dimensões.
 4. Para recuperar a construção, use a célula na entrada de uma estrutura com as mesmas dimensões internas e aplique outro pulso. **A operação troca os dois volumes**. O que estiver na área de destino passa para a célula.
 
-As células 2³, 16³ e 128³ indicam o comprimento máximo de cada eixo. Nesta prévia o limite adicional é de **8.192 posições por operação**, incluindo ar, com no máximo 4.096 pares diferentes entre a origem e o destino. Uma área de 128×8×8 pouco preenchida cabe no limite. A de 128×128×128 excede o que o port processa de uma vez. Antes de acionar a Porta, saia da região e retire criaturas, veículos, itens soltos e blocos indestrutíveis. A transferência de entidades fica desativada porque o Horizon só permite confirmar a posição de uma entidade na dimensão em processamento. A prévia recusa regiões que incluam a própria rede de alimentação. Faça backup antes de usar em construções importantes. Os ticks agendados de blocos não acompanham a troca.
+As células 2³, 16³ e 128³ limitam o comprimento de cada eixo. No Overworld, a operação aceita até **32.768 posições**, incluindo ar, com até 4.096 pares diferentes, 64 colunas de chunks, 1.024 entidades de bloco e 128 entidades por região. O limite de 8 MiB do registro de recuperação e o orçamento de trabalho do servidor também se aplicam. Itens soltos e animais compatíveis, como porcos, podem viajar com os blocos. Os ticks agendados de blocos e fluidos acompanham a troca nativa. Saia da região, feche os recipientes e mantenha a alimentação fora da área. Blocos indestrutíveis, jogadores e entidades incompatíveis impedem a troca.
+
+Em outras dimensões, o caminho anterior admite até **8.192 posições** sem entidades e não transfere ticks agendados. Faça backup antes de testar em construções importantes.
 
 Antes de alterar os blocos, o mod grava um registro por mundo em `spatial-transition.nbt`. Ao reabrir o mundo, mantenha a porta carregada e a célula no lugar. O mod pode reconhecer uma troca já concluída ou desfazer a preparação do destino quando a origem continua intacta. Se os blocos ou a célula divergirem, novas operações ficam bloqueadas para evitar sobrescrever dados. Preserve o registro e faça uma cópia do mundo antes de investigar. O registro não garante recuperação de uma gravação parcial do mundo.
 

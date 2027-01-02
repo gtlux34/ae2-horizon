@@ -9,7 +9,7 @@ static RECOVERY: Mutex<Recovery> = Mutex::new(Recovery::Probe);
 enum Recovery {
     Probe,
     Ready,
-    Pending(Compound),
+    Pending(Compound, u32),
     Blocked,
 }
 fn path() -> ConfigPath {
@@ -172,8 +172,8 @@ pub(super) fn matches(h: &dyn Host, c: &Change, after: bool) -> bool {
             && expected.data.is_some()
             && normalized(found, c.pos) == normalized(expected.clone(), c.pos))
 }
-pub(super) fn batch(h: &mut dyn ServerHost, swap: &mut Swap) -> Result<bool, ()> {
-    let end = (swap.written + BATCH).min(swap.changes.len());
+pub(super) fn batch(h: &mut dyn ServerHost, swap: &mut Swap, limit: usize) -> Result<bool, ()> {
+    let end = (swap.written + BATCH).min(limit);
     while swap.written < end {
         let c = &swap.changes[swap.written];
         if !matches(h, c, false) {
@@ -182,12 +182,12 @@ pub(super) fn batch(h: &mut dyn ServerHost, swap: &mut Swap) -> Result<bool, ()>
         swap.written += 1;
         c.after.put(h, c.level, c.pos)?;
     }
-    Ok(swap.written == swap.changes.len())
+    Ok(swap.written == limit)
 }
 
 // Only roll back a staged plot when the input remains in the port and
 // every source block still matches. Never guess the owner of a moved cell.
-fn recover(h: &mut dyn ServerHost, l: LevelRef, c: &Compound) -> Option<bool> {
+fn recover(h: &mut dyn ServerHost, l: LevelRef, c: &Compound, opening: &mut u32) -> Option<bool> {
     let dim = string(c.get(&"dimension".into())?)?;
     if dim == LEVEL {
         return None;
@@ -233,11 +233,17 @@ fn recover(h: &mut dyn ServerHost, l: LevelRef, c: &Compound) -> Option<bool> {
     if !crate::storage::block_is(h, l, pos, PORT) {
         return None;
     }
-    if h.level(LEVEL).is_none() {
-        h.commands()
-            .run_command("execute in ae2_horizon:spatial_storage run forceload query");
-    }
     let Some(plot_level) = h.level(LEVEL) else {
+        // Recovery can be the first access after a restart. Opening a whole
+        // dimension inside this callback would consume its Wasm tick budget.
+        if *opening == 0 {
+            schedule_open(h);
+        }
+        if *opening >= WAIT {
+            status(&request, "recovery_conflict");
+            return None;
+        }
+        *opening += 1;
         return Some(false);
     };
     let origin = plot_origin(id);
@@ -360,11 +366,11 @@ pub(super) fn ready(h: &mut dyn ServerHost, l: LevelRef) -> bool {
     let next = match state {
         Recovery::Probe => match h.world_data_files().read(&path()) {
             Err(ConfigFileError::NotFound) => Recovery::Ready,
-            Ok(b) => decode(&b).map_or(Recovery::Blocked, Recovery::Pending),
+            Ok(b) => decode(&b).map_or(Recovery::Blocked, |c| Recovery::Pending(c, 0)),
             _ => Recovery::Blocked,
         },
-        Recovery::Pending(c) => match recover(h, l, &c) {
-            Some(false) => Recovery::Pending(c),
+        Recovery::Pending(c, mut opening) => match recover(h, l, &c, &mut opening) {
+            Some(false) => Recovery::Pending(c, opening),
             Some(true) => Recovery::Ready,
             None => Recovery::Blocked,
         },
